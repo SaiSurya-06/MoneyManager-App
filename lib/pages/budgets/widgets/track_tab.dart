@@ -19,7 +19,8 @@ class TrackTab extends ConsumerStatefulWidget {
 }
 
 class _TrackTabState extends ConsumerState<TrackTab> {
-  String _sortBy = 'remaining_asc'; // Default: Critical first (Remaining Low to High)
+  String _sortBy =
+      'remaining_asc'; // Default: Critical first (Remaining Low to High)
 
   void _showExportMenu(
     BuildContext context,
@@ -52,9 +53,11 @@ class _TrackTabState extends ConsumerState<TrackTab> {
               ),
               const Divider(height: 1),
               ListTile(
-                leading: const Icon(Icons.picture_as_pdf, color: Colors.redAccent),
+                leading:
+                    const Icon(Icons.picture_as_pdf, color: Colors.redAccent),
                 title: const Text('Export as PDF Document'),
-                subtitle: const Text('A polished A4 table with health status and highlights.'),
+                subtitle: const Text(
+                    'A polished A4 table with health status and highlights.'),
                 onTap: () async {
                   Navigator.pop(context);
                   try {
@@ -68,7 +71,9 @@ class _TrackTabState extends ConsumerState<TrackTab> {
                   } catch (e) {
                     if (mounted) {
                       ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(content: Text('Failed to export PDF: $e'), backgroundColor: Colors.redAccent),
+                        SnackBar(
+                            content: Text('Failed to export PDF: $e'),
+                            backgroundColor: Colors.redAccent),
                       );
                     }
                   }
@@ -77,7 +82,8 @@ class _TrackTabState extends ConsumerState<TrackTab> {
               ListTile(
                 leading: const Icon(Icons.grid_on, color: Colors.green),
                 title: const Text('Export as CSV Spreadsheet'),
-                subtitle: const Text('A plain CSV file compatible with Excel or Google Sheets.'),
+                subtitle: const Text(
+                    'A plain CSV file compatible with Excel or Google Sheets.'),
                 onTap: () async {
                   Navigator.pop(context);
                   try {
@@ -91,7 +97,9 @@ class _TrackTabState extends ConsumerState<TrackTab> {
                   } catch (e) {
                     if (mounted) {
                       ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(content: Text('Failed to export CSV: $e'), backgroundColor: Colors.redAccent),
+                        SnackBar(
+                            content: Text('Failed to export CSV: $e'),
+                            backgroundColor: Colors.redAccent),
                       );
                     }
                   }
@@ -113,17 +121,21 @@ class _TrackTabState extends ConsumerState<TrackTab> {
 
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final textColor = isDark ? Colors.white : Colors.black87;
-    final currency = ref.watch(authProvider.select((state) => state.profile?.preferredCurrency)) ?? 'INR';
+    final currency = ref.watch(
+            authProvider.select((state) => state.profile?.preferredCurrency)) ??
+        'INR';
     final currentMonth = DateTime.now().toIso8601String().substring(0, 7);
 
     if (budgetsState.isLoading || categoriesState.isLoading) {
-      return const Center(child: CircularProgressIndicator(color: Colors.blueAccent));
+      return const Center(
+          child: CircularProgressIndicator(color: Colors.blueAccent));
     }
 
     if (budgetsState.errorMessage != null) {
       return Center(
         child: TextButton(
-          onPressed: ref.read(budgetsProvider.notifier).loadBudgetsForCurrentMonth,
+          onPressed:
+              ref.read(budgetsProvider.notifier).loadBudgetsForCurrentMonth,
           child: const Text('Could not load budgets. Retry'),
         ),
       );
@@ -136,8 +148,12 @@ class _TrackTabState extends ConsumerState<TrackTab> {
     final sortedBudgets = List.of(budgets);
     if (_sortBy == 'name') {
       sortedBudgets.sort((a, b) {
-        final catA = categories.firstWhere((c) => c.id == a.categoryId, orElse: () => const Category(id: -99, name: '', icon: '', color: '', isDefault: false));
-        final catB = categories.firstWhere((c) => c.id == b.categoryId, orElse: () => const Category(id: -99, name: '', icon: '', color: '', isDefault: false));
+        final catA = categories.firstWhere((c) => c.id == a.categoryId,
+            orElse: () => const Category(
+                id: -99, name: '', icon: '', color: '', isDefault: false));
+        final catB = categories.firstWhere((c) => c.id == b.categoryId,
+            orElse: () => const Category(
+                id: -99, name: '', icon: '', color: '', isDefault: false));
         return catA.name.toLowerCase().compareTo(catB.name.toLowerCase());
       });
     } else if (_sortBy == 'planned_desc') {
@@ -162,194 +178,242 @@ class _TrackTabState extends ConsumerState<TrackTab> {
       });
     }
 
-    return SingleChildScrollView(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (budgetsState.selectedMonth == currentMonth && summary.totalBudgetMinor > 0 && summary.today != null) ...[
-            GlassmorphismCard(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('Available to spend today', style: Theme.of(context).textTheme.titleMedium),
-                  const SizedBox(height: 4),
-                  Text(
-                    CurrencyFormatter.format(
-                            summary.today!.remainingMinor / 100,
-                            currency,
-                            locale: currency == 'INR' ? 'en_IN' : null,
-                          ),
-                    style: Theme.of(context).textTheme.headlineSmall,
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 16),
-          ],
-
-          // Daily Spending Calendar with Rollover
-          const DailySpendingCalendar(),
-
-          const SizedBox(height: 24),
-
-          // 2. Budget vs Actual Header
-          Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
+    final categoriesById = {
+      for (final category in categories) category.id: category
+    };
+    return CustomScrollView(
+      slivers: [
+        SliverToBoxAdapter(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text('Budget vs Actual', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: textColor)),
+              if (budgetsState.selectedMonth == currentMonth &&
+                  summary.totalBudgetMinor > 0 &&
+                  summary.today != null) ...[
+                GlassmorphismCard(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Available to spend today',
+                          style: Theme.of(context).textTheme.titleMedium),
+                      const SizedBox(height: 4),
+                      Text(
+                        CurrencyFormatter.format(
+                          summary.today!.remainingMinor / 100,
+                          currency,
+                          locale: currency == 'INR' ? 'en_IN' : null,
+                        ),
+                        style: Theme.of(context).textTheme.headlineSmall,
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 16),
+              ],
+
+              // Daily Spending Calendar with Rollover
+              const DailySpendingCalendar(),
+
+              const SizedBox(height: 24),
+
+              // 2. Budget vs Actual Header
               Wrap(
+                alignment: WrapAlignment.spaceBetween,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  Text(
-                    '${sortedBudgets.length} Budgets Active',
-                    style: const TextStyle(color: Colors.grey, fontSize: 12),
-                  ),
-                  const SizedBox(width: 8),
-                  IconButton(
-                    icon: const Icon(Icons.share, color: Colors.grey, size: 20),
-                    tooltip: 'Export Report',
-                    onPressed: () => _showExportMenu(context, sortedBudgets, budgetsState.categorySpendings, categories, budgetsState.selectedMonth),
-                  ),
-                  PopupMenuButton<String>(
-                    icon: const Icon(Icons.sort, color: Colors.grey, size: 20),
-                    tooltip: 'Sort Budgets',
-                    onSelected: (val) {
-                      setState(() {
-                        _sortBy = val;
-                      });
-                    },
-                    itemBuilder: (context) => [
-                      const PopupMenuItem(value: 'remaining_asc', child: Text('Critical First (Remaining Low-High)')),
-                      const PopupMenuItem(value: 'remaining_desc', child: Text('Remaining (High-Low)')),
-                      const PopupMenuItem(value: 'planned_desc', child: Text('Planned (High-Low)')),
-                      const PopupMenuItem(value: 'planned_asc', child: Text('Planned (Low-High)')),
-                      const PopupMenuItem(value: 'name', child: Text('Alphabetical (A-Z)')),
+                  Text('Budget vs Actual',
+                      style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
+                          color: textColor)),
+                  Wrap(
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text(
+                        '${sortedBudgets.length} Budgets Active',
+                        style:
+                            const TextStyle(color: Colors.grey, fontSize: 12),
+                      ),
+                      const SizedBox(width: 8),
+                      IconButton(
+                        icon: const Icon(Icons.share,
+                            color: Colors.grey, size: 20),
+                        tooltip: 'Export Report',
+                        onPressed: () => _showExportMenu(
+                            context,
+                            sortedBudgets,
+                            budgetsState.categorySpendings,
+                            categories,
+                            budgetsState.selectedMonth),
+                      ),
+                      PopupMenuButton<String>(
+                        icon: const Icon(Icons.sort,
+                            color: Colors.grey, size: 20),
+                        tooltip: 'Sort Budgets',
+                        onSelected: (val) {
+                          setState(() {
+                            _sortBy = val;
+                          });
+                        },
+                        itemBuilder: (context) => [
+                          const PopupMenuItem(
+                              value: 'remaining_asc',
+                              child:
+                                  Text('Critical First (Remaining Low-High)')),
+                          const PopupMenuItem(
+                              value: 'remaining_desc',
+                              child: Text('Remaining (High-Low)')),
+                          const PopupMenuItem(
+                              value: 'planned_desc',
+                              child: Text('Planned (High-Low)')),
+                          const PopupMenuItem(
+                              value: 'planned_asc',
+                              child: Text('Planned (Low-High)')),
+                          const PopupMenuItem(
+                              value: 'name', child: Text('Alphabetical (A-Z)')),
+                        ],
+                      ),
                     ],
                   ),
                 ],
               ),
+              const SizedBox(height: 12),
             ],
           ),
-          const SizedBox(height: 12),
-
-          if (sortedBudgets.isEmpty)
-            const Padding(
+        ),
+        if (sortedBudgets.isEmpty)
+          const SliverToBoxAdapter(
+            child: Padding(
               padding: EdgeInsets.all(32.0),
               child: Center(
-                child: Text('No category budgets planned yet.', style: TextStyle(color: Colors.grey)),
+                child: Text('No category budgets planned yet.',
+                    style: TextStyle(color: Colors.grey)),
               ),
-            )
-          else
-            ListView.builder(
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              itemCount: sortedBudgets.length,
-              itemBuilder: (context, index) {
-                final budget = sortedBudgets[index];
-                final cat = categories.firstWhere(
-                  (c) => c.id == budget.categoryId,
-                  orElse: () => const Category(id: -99, name: 'Other', icon: 'payments', color: 'E53935', isDefault: true),
-                );
+            ),
+          )
+        else
+          SliverList.builder(
+            itemCount: sortedBudgets.length,
+            itemBuilder: (context, index) {
+              final budget = sortedBudgets[index];
+              final cat = categoriesById[budget.categoryId] ??
+                  const Category(
+                      id: -99,
+                      name: 'Other',
+                      icon: 'payments',
+                      color: 'E53935',
+                      isDefault: true);
 
-                final actualSpent = budgetsState.categorySpendings[budget.categoryId] ?? 0.0;
-                final plannedLimit = budget.limitAmount;
-                final remaining = plannedLimit - actualSpent;
-                final percent = plannedLimit > 0 ? (actualSpent / plannedLimit).clamp(0.0, 1.0) : 0.0;
-                final isOver = remaining < 0;
+              final actualSpent =
+                  budgetsState.categorySpendings[budget.categoryId] ?? 0.0;
+              final plannedLimit = budget.limitAmount;
+              final remaining = plannedLimit - actualSpent;
+              final percent = plannedLimit > 0
+                  ? (actualSpent / plannedLimit).clamp(0.0, 1.0)
+                  : 0.0;
+              final isOver = remaining < 0;
 
-                final categoryColor = Color(int.tryParse('FF${cat.color}', radix: 16) ?? 0xFF1E88E5);
+              final categoryColor = Color(
+                  int.tryParse('FF${cat.color}', radix: 16) ?? 0xFF1E88E5);
 
-                return Container(
-                  margin: const EdgeInsets.only(bottom: 16),
-                  child: GlassmorphismCard(
-                    child: Padding(
-                      padding: const EdgeInsets.all(16.0),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Wrap(
-                            alignment: WrapAlignment.spaceBetween,
-                            crossAxisAlignment: WrapCrossAlignment.center,
-                            spacing: 12,
-                            runSpacing: 8,
-                            children: [
-                              Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Container(
-                                    padding: const EdgeInsets.all(8),
-                                    decoration: BoxDecoration(
-                                      color: categoryColor.withValues(alpha: 0.1),
-                                      shape: BoxShape.circle,
-                                    ),
-                                    child: Icon(Icons.circle, color: categoryColor, size: 10),
+              return Container(
+                margin: const EdgeInsets.only(bottom: 16),
+                child: GlassmorphismCard(
+                  child: Padding(
+                    padding: const EdgeInsets.all(16.0),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Wrap(
+                          alignment: WrapAlignment.spaceBetween,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          spacing: 12,
+                          runSpacing: 8,
+                          children: [
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Container(
+                                  padding: const EdgeInsets.all(8),
+                                  decoration: BoxDecoration(
+                                    color: categoryColor.withValues(alpha: 0.1),
+                                    shape: BoxShape.circle,
                                   ),
-                                  const SizedBox(width: 12),
-                                  Flexible(
-                                    child: Text(
-                                      cat.name,
-                                      style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              Text(
-                                isOver
-                                    ? 'Over by ${CurrencyFormatter.format(-remaining, currency)}'
-                                    : 'Remaining: ${CurrencyFormatter.format(remaining, currency)}',
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w600,
-                                  color: isOver ? Colors.redAccent : Colors.greenAccent,
+                                  child: Icon(Icons.circle,
+                                      color: categoryColor, size: 10),
                                 ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 12),
-
-                          // Linear progress indicator
-                          ClipRRect(
-                            borderRadius: BorderRadius.circular(4),
-                            child: LinearProgressIndicator(
-                              value: percent,
-                              minHeight: 8,
-                              backgroundColor: Colors.grey.withValues(alpha: 0.2),
-                              valueColor: AlwaysStoppedAnimation<Color>(isOver ? Colors.redAccent : Colors.greenAccent),
+                                const SizedBox(width: 12),
+                                Flexible(
+                                  child: Text(
+                                    cat.name,
+                                    style: const TextStyle(
+                                        fontSize: 15,
+                                        fontWeight: FontWeight.bold),
+                                  ),
+                                ),
+                              ],
                             ),
-                          ),
-                          const SizedBox(height: 12),
+                            Text(
+                              isOver
+                                  ? 'Over by ${CurrencyFormatter.format(-remaining, currency)}'
+                                  : 'Remaining: ${CurrencyFormatter.format(remaining, currency)}',
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                                color: isOver
+                                    ? Colors.redAccent
+                                    : Colors.greenAccent,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
 
-                          Wrap(
-                            alignment: WrapAlignment.spaceBetween,
-                            spacing: 12,
-                            runSpacing: 8,
-                            children: [
-                              Text(
-                                'Planned: ${CurrencyFormatter.format(plannedLimit, currency)}',
-                                style: const TextStyle(color: Colors.grey, fontSize: 12),
-                              ),
-                              Text(
-                                'Actual: ${CurrencyFormatter.format(actualSpent, currency)}',
-                                style: TextStyle(
-                                  color: isOver ? Colors.redAccent : textColor.withValues(alpha: 0.8),
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                            ],
+                        // Linear progress indicator
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(4),
+                          child: LinearProgressIndicator(
+                            value: percent,
+                            minHeight: 8,
+                            backgroundColor: Colors.grey.withValues(alpha: 0.2),
+                            valueColor: AlwaysStoppedAnimation<Color>(
+                                isOver ? Colors.redAccent : Colors.greenAccent),
                           ),
-                        ],
-                      ),
+                        ),
+                        const SizedBox(height: 12),
+
+                        Wrap(
+                          alignment: WrapAlignment.spaceBetween,
+                          spacing: 12,
+                          runSpacing: 8,
+                          children: [
+                            Text(
+                              'Planned: ${CurrencyFormatter.format(plannedLimit, currency)}',
+                              style: const TextStyle(
+                                  color: Colors.grey, fontSize: 12),
+                            ),
+                            Text(
+                              'Actual: ${CurrencyFormatter.format(actualSpent, currency)}',
+                              style: TextStyle(
+                                color: isOver
+                                    ? Colors.redAccent
+                                    : textColor.withValues(alpha: 0.8),
+                                fontSize: 12,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
                     ),
                   ),
-                );
-              },
-            ),
-          const SizedBox(height: 30),
-        ],
-      ),
+                ),
+              );
+            },
+          ),
+        const SliverToBoxAdapter(child: SizedBox(height: 30)),
+      ],
     );
   }
 }
