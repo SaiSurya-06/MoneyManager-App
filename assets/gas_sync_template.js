@@ -1,4 +1,4 @@
-// Google Apps Script - Money Manager Partner Sync (High-Reliability Engine v2)
+// Google Apps Script - Money Manager Partner Sync (snapshot protocol v3)
 // Deploy as: Web App | Execute as: Me | Who has access: Anyone
 
 function doGet(e) {
@@ -128,31 +128,29 @@ function doPost(e) {
   }
 }
 
+// Run from the bound editor before deploying a new private test spreadsheet.
+function initializePartnerSharing() {
+  var bound = SpreadsheetApp.getActiveSpreadsheet();
+  if (!bound) throw new Error('Open Apps Script from the intended spreadsheet.');
+  var props = PropertiesService.getScriptProperties();
+  var current = props.getProperty('SPREADSHEET_ID');
+  if (current && current !== bound.getId()) {
+    throw new Error('This project already points to another spreadsheet. Keep the existing binding.');
+  }
+  props.setProperty('SPREADSHEET_ID', bound.getId());
+  getOrCreateSheet('SyncData');
+  getOrCreateSheet('SyncSnapshotsV3');
+}
+
 function getOrCreateSheet(name) {
   name = name || 'SyncData';
-  var ss = null;
-  try {
-    ss = SpreadsheetApp.getActiveSpreadsheet();
-  } catch(e) {
-    ss = null;
-  }
-  
+  var props = PropertiesService.getScriptProperties();
+  var ssId = props.getProperty('SPREADSHEET_ID');
+  var ss = ssId ? SpreadsheetApp.openById(ssId) : SpreadsheetApp.getActiveSpreadsheet();
   if (!ss) {
-    var props = PropertiesService.getScriptProperties();
-    var ssId = props.getProperty('SPREADSHEET_ID');
-    if (ssId) {
-      try {
-        ss = SpreadsheetApp.openById(ssId);
-      } catch(e) {
-        ss = null;
-      }
-    }
-    if (!ss) {
-      ss = SpreadsheetApp.create('MoneyManager Partner Sync');
-      props.setProperty('SPREADSHEET_ID', ss.getId());
-    }
+    throw new Error('Run initializePartnerSharing from the bound spreadsheet editor.');
   }
-  
+
   var sheet = ss.getSheetByName(name);
   if (!sheet) {
     sheet = ss.insertSheet(name);
@@ -286,10 +284,15 @@ function handleSnapshotV3(event) {
   var lock = LockService.getScriptLock();
   if (!lock.tryLock(15000)) return v3Reply({status: 'busy'});
   try {
-    var sheet = getOrCreateSheet('SyncSnapshotsV3');
+    var sheet;
+    try {
+      sheet = getOrCreateSheet('SyncSnapshotsV3');
+    } catch (_) {
+      return v3Reply({status: 'spreadsheet-unavailable'});
+    }
     return v3Reply(processSnapshotV3(sheet, request, Date.now()));
   } catch (_) {
-    return v3Reply({status: 'busy'});
+    return v3Reply({status: 'execution-failed'});
   } finally {
     lock.releaseLock();
   }

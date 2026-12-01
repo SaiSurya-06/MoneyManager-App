@@ -20,6 +20,13 @@ class SnapshotTransport {
   final String room;
   final String _token;
 
+  Future<void> verifyHostSetup() async {
+    // Verify the room is unused and the deployment can access its sheet.
+    // A download on a missing room does not create a room or send a snapshot.
+    await _call('A', 'download', const {}, {'missing'},
+        stage: 'Host preflight');
+  }
+
   Future<void> upload(String slot, String payload,
       void Function(String, double) progress) async {
     if (payload.isEmpty || payload.length > maxPayloadSize) {
@@ -91,16 +98,18 @@ class SnapshotTransport {
   }
 
   Future<Map<String, dynamic>> _call(String slot, String operation,
-      Map<String, Object> fields, Set<String> success) async {
+      Map<String, Object> fields, Set<String> success,
+      {String? stage}) async {
+    final label = stage ?? 'Snapshot $operation';
+    var retryReason = 'The Apps Script is busy. Retry in a moment.';
     final uri = endpoint.replace(queryParameters: {
       ...endpoint.queryParameters,
       'action': 'snapshot_v3',
     });
     for (var attempt = 0; attempt < 3; attempt++) {
       try {
-        final raw = await postSnapshot(
-            uri,
-            jsonEncode({
+        final raw = await _requestDeployment(uri,
+            payload: jsonEncode({
               ...fields,
               'protocol': 3,
               'operation': operation,
@@ -112,7 +121,8 @@ class SnapshotTransport {
         try {
           reply = jsonDecode(raw);
         } on FormatException {
-          throw const FormatException('Unexpected response. Deploy the current partner Apps Script and retry.');
+          throw const FormatException(
+              'Unexpected response. Deploy the current partner Apps Script and retry.');
         }
         if (reply is! Map<String, dynamic>) {
           throw const FormatException(
@@ -120,6 +130,10 @@ class SnapshotTransport {
         }
         final status = reply['status'];
         if (success.contains(status)) return reply;
+        if (status == 'busy') {
+          retryReason =
+              'Apps Script reported busy. Retry and check Apps Script Executions if it persists.';
+        }
         if (status != 'busy') {
           throw FormatException(switch (status) {
             'denied' =>
@@ -128,6 +142,10 @@ class SnapshotTransport {
             'incomplete' =>
               'Upload incomplete or expired. Retry sync to start a new upload.',
             'conflict' => 'Another upload replaced this session. Retry sync.',
+            'spreadsheet-unavailable' =>
+              'The script cannot open its spreadsheet. Run initialization and confirm the deployment owner can edit the private sheet.',
+            'execution-failed' =>
+              'Apps Script execution failed. Check Apps Script Executions, then retry.',
             'corrupt' =>
               'The server rejected the snapshot checksum. Retry sync.',
             _ =>
@@ -135,30 +153,73 @@ class SnapshotTransport {
           });
         }
       } on TimeoutException {
-        // Retrying the same session and chunk is idempotent.
+        retryReason =
+            'The request timed out. Retry and check Apps Script Executions.';
+      } on _RetryableHttpFailure catch (error) {
+        retryReason = error.message;
       } on http.ClientException {
-        // Connection interruptions are retryable.
+        retryReason =
+            'Could not connect to the deployment. Check network access and retry.';
+      } on FormatException catch (error) {
+        throw FormatException('$label — ${error.message}');
       }
-      if (attempt < 2)
+      if (attempt < 2) {
         await Future<void>.delayed(Duration(seconds: 1 << attempt));
+      }
     }
-    throw StateError(
-        'Partner server is unavailable. Retry sync when connected.');
+    throw StateError('$label — $retryReason');
   }
 }
 
+class _RetryableHttpFailure implements Exception {
+  const _RetryableHttpFailure(this.message);
+  final String message;
+}
+
+String partnerDeploymentError(Object error) => switch (error) {
+      _RetryableHttpFailure() => error.message,
+      FormatException() => error.message,
+      StateError() => error.message,
+      TimeoutException() =>
+        'The connection check timed out. Retry and check Apps Script Executions.',
+      http.ClientException() =>
+        'Could not connect to the deployment. Check network access and retry.',
+      _ => 'Could not verify the deployment. Check the Web App and retry.',
+    };
+
 Future<String> postSnapshot(Uri uri, String payload) async {
+  try {
+    return await _requestDeployment(uri, payload: payload);
+  } on _RetryableHttpFailure catch (error) {
+    throw StateError(error.message);
+  }
+}
+
+Future<String> getPartnerCapability(Uri uri, String version) =>
+    _requestDeployment(uri.replace(queryParameters: {
+      ...uri.queryParameters,
+      'action': 'test',
+      'client': version,
+    }));
+
+Future<String> _requestDeployment(Uri uri, {String? payload}) async {
   final client = http.Client();
   try {
-    final request = http.Request('POST', uri)
-      ..followRedirects = false
-      ..headers['content-type'] = 'text/plain; charset=utf-8'
-      ..body = payload;
-    var response =
-        await client.send(request).timeout(const Duration(seconds: 60));
+    final request = http.Request(payload == null ? 'GET' : 'POST', uri)
+      ..followRedirects = false;
+    if (payload != null) {
+      request.headers['content-type'] = 'text/plain; charset=utf-8';
+      request.body = payload;
+    }
+    final timeout = Duration(seconds: payload == null ? 10 : 60);
+    var response = await client.send(request).timeout(timeout);
     if (response.statusCode == 302 || response.statusCode == 303) {
       final location = response.headers['location'];
       final redirect = location == null ? null : uri.resolve(location);
+      if (redirect?.host == 'accounts.google.com') {
+        throw const FormatException(
+            'Google sign-in is required. Check the Web App access setting.');
+      }
       if (uri.host != 'script.google.com' ||
           redirect == null ||
           redirect.scheme != 'https' ||
@@ -174,23 +235,49 @@ Future<String> postSnapshot(Uri uri, String payload) async {
           .timeout(const Duration(seconds: 30));
     }
     if (response.statusCode == 429 || response.statusCode >= 500) {
-      throw http.ClientException('Partner server temporarily unavailable');
+      throw _RetryableHttpFailure(
+          'The deployment returned HTTP ${response.statusCode}. Retry and check Apps Script Executions.');
     }
     if (response.statusCode != 200) {
-      throw const FormatException('Partner server rejected the request.');
+      throw FormatException(switch (response.statusCode) {
+        401 ||
+        403 =>
+          'Google denied Web App access. Check the deployment permissions.',
+        404 ||
+        410 =>
+          'The deployment was not found. Copy the current Web App /exec URL.',
+        _ =>
+          'The deployment returned HTTP ${response.statusCode}. Check the Web App URL.',
+      });
+    }
+    final mime =
+        response.headers['content-type']?.split(';').first.trim().toLowerCase();
+    if (mime == 'text/html') {
+      throw const FormatException(
+          'The deployment returned HTML. Verify Web App access and check Apps Script Executions.');
+    }
+    if (uri.queryParameters['action'] == 'snapshot_v3' &&
+        mime != null &&
+        mime != 'application/json') {
+      throw const FormatException(
+          'Expected a JSON snapshot response. Check the deployed script version.');
     }
     // A snapshot response can include a JSON envelope around the entire payload.
     final bytes = <int>[];
     await for (final chunk
         in response.stream.timeout(const Duration(seconds: 30))) {
       if (bytes.length + chunk.length >
-          SnapshotTransport.maxPayloadSize + 4096) {
+          (payload == null ? 1024 : SnapshotTransport.maxPayloadSize + 4096)) {
         throw const FormatException(
             'Partner server response exceeds the size limit.');
       }
       bytes.addAll(chunk);
     }
-    return utf8.decode(bytes).trim();
+    try {
+      return utf8.decode(bytes).trim();
+    } on FormatException {
+      throw const FormatException('The deployment returned invalid UTF-8.');
+    }
   } finally {
     client.close();
   }

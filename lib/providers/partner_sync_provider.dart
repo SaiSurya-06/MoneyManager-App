@@ -395,62 +395,40 @@ class PartnerSyncNotifier extends StateNotifier<PartnerSyncState> {
     _syncTimer = null;
   }
 
-  Future<bool> _hasSnapshotV3(Uri endpoint) async {
-    final response = await http.get(endpoint.replace(queryParameters: {
-      ...endpoint.queryParameters, 'action': 'test', 'client': '3',
-    })).timeout(const Duration(seconds: 10));
-    if (response.statusCode != 200) throw StateError('Could not reach the partner deployment.');
-    return response.body.trim() == 'ok:snapshot-v3';
+  Future<bool> _hasSnapshotV3(Uri endpoint) async =>
+      await getPartnerCapability(endpoint, '3') == 'ok:snapshot-v3';
+
+  Uri _setupEndpoint(String url) {
+    final uri = Uri.tryParse(url.trim());
+    if (uri == null || uri.scheme != 'https' || uri.host.isEmpty ||
+        uri.userInfo.isNotEmpty || uri.hasFragment) {
+      throw const FormatException('Enter a valid HTTPS Web App URL.');
+    }
+    if (uri.host == 'script.google.com' &&
+        (uri.port != 443 ||
+         !RegExp(r'^/(?:a/[^/]+/)?macros/s/[A-Za-z0-9_-]+/exec$').hasMatch(uri.path))) {
+      throw const FormatException(
+          'Copy the deployed Web App URL ending in /exec from Manage deployments.');
+    }
+    return uri;
+  }
+
+  Future<bool> _verifyCapability(Uri endpoint) async {
+    final body = await getPartnerCapability(endpoint, '3');
+    if (body == 'ok:snapshot-v3') return true;
+    if (body == 'ok' || body == 'ok:post-v1') return false;
+    throw const FormatException(
+        'Unsupported or unexpected server response. Deploy the current Apps Script and retry.');
   }
 
   Future<bool> testConnection(String url) async {
     try {
-      final cleanedUrl = url.trim();
-      if (cleanedUrl.isEmpty) {
-        state = state.copyWith(errorMessage: 'Please enter your Web App URL.');
-        return false;
-      }
-
-      // Enforce HTTPS protocol
-      if (!cleanedUrl.toLowerCase().startsWith('https://')) {
-        state = state.copyWith(errorMessage: 'URL must start with https://');
-        AppLogger.w('Rejected unencrypted HTTP connection attempt', tag: 'PartnerSync');
-        return false;
-      }
-
-      final baseUri = Uri.parse(cleanedUrl);
-      final queryParams = Map<String, dynamic>.from(baseUri.queryParameters);
-      queryParams['action'] = 'test';
-      queryParams['client'] = '2';
-      final uri = baseUri.replace(queryParameters: queryParams);
-
-      final response = await http.get(uri).timeout(const Duration(seconds: 10));
-      if (response.statusCode == 200) {
-        final body = response.body.trim();
-        if (body == 'ok' || body == 'ok:post-v1' || body == 'ok:snapshot-v3') {
-          state = state.copyWith(errorMessage: null);
-          return true;
-        } else if (body.contains('<!DOCTYPE') || body.contains('<html') || body.contains('accounts.google.com')) {
-          state = state.copyWith(
-            errorMessage: 'Permission Denied: Web App must be deployed with "Who has access: Anyone".',
-          );
-          return false;
-        } else {
-          state = state.copyWith(errorMessage: 'Unexpected script response. Verify the Web App deployment.');
-          return false;
-        }
-      } else if (response.statusCode == 401 || response.statusCode == 403) {
-        state = state.copyWith(
-          errorMessage: 'Permission Denied (403): Deploy with "Execute as: Me" and "Who has access: Anyone".',
-        );
-        return false;
-      }
-      AppLogger.w('Test connection non-200 status: ${response.statusCode}', tag: 'PartnerSync');
-      state = state.copyWith(errorMessage: 'Server responded with status HTTP ${response.statusCode}.');
-      return false;
-    } catch (e, stack) {
-      AppLogger.e('Test connection error (${e.runtimeType})', stackTrace: stack, tag: 'PartnerSync');
-      state = state.copyWith(errorMessage: 'Connection timed out or failed. Please check internet and URL.');
+      await _verifyCapability(_setupEndpoint(url));
+      state = state.copyWith(errorMessage: null);
+      return true;
+    } catch (error) {
+      final message = partnerDeploymentError(error);
+      state = state.copyWith(errorMessage: 'Connection check — $message');
       return false;
     }
   }
@@ -462,23 +440,28 @@ class PartnerSyncNotifier extends StateNotifier<PartnerSyncState> {
   }
 
   Future<String?> generateInviteCode(String url) async {
-    final isValid = await testConnection(url);
-    if (!isValid) {
-      state = state.copyWith(errorMessage: 'Connection verification failed. Please check your Web App URL.');
-      return null;
-    }
-
     final previousState = state;
+    final Uri endpoint;
     final bool version3;
     try {
-      version3 = await _hasSnapshotV3(Uri.parse(url.trim()));
-    } catch (_) {
-      state = state.copyWith(errorMessage: 'Could not verify sharing support. Retry the connection.');
+      endpoint = _setupEndpoint(url);
+      version3 = await _verifyCapability(endpoint);
+    } catch (error) {
+      final message = partnerDeploymentError(error);
+      state = state.copyWith(errorMessage: 'Connection check — $message');
       return null;
     }
     final code = _generateRandomKey(version3 ? 24 : 6);
     final secretPassword = _generateRandomKey(16);
     final secretSalt = _generateRandomKey(16);
+    if (version3) {
+      try {
+        await SnapshotTransport(endpoint, code, secretPassword).verifyHostSetup();
+      } catch (error) {
+        state = state.copyWith(errorMessage: partnerDeploymentError(error));
+        return null;
+      }
+    }
 
     final invitePayload = {
       'url': url.trim(),
@@ -886,8 +869,12 @@ class PartnerSyncNotifier extends StateNotifier<PartnerSyncState> {
     final key = '${state.roomCode}__${state.mySlot}_data';
     final endpoint = Uri.parse(state.webAppUrl);
     if (_usesSnapshotV3) {
-      if (state.syncPassword == null || !await _hasSnapshotV3(endpoint)) {
-        throw StateError('This room requires the current Apps Script deployment. Update the Web App and retry.');
+      try {
+        if (state.syncPassword == null || !await _hasSnapshotV3(endpoint)) {
+          throw StateError('This room requires the current Apps Script deployment. Update the Web App and retry.');
+        }
+      } catch (error) {
+        throw StateError('Connection check — ${partnerDeploymentError(error)}');
       }
       await _snapshotTransport.upload(state.mySlot, payload, (message, progress) {
         state = state.copyWith(syncStatusMessage: message, syncProgress: progress);

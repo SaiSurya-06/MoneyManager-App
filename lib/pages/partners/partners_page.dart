@@ -37,6 +37,8 @@ class _PartnersPageState extends ConsumerState<PartnersPage> with SingleTickerPr
   final TextEditingController _searchController = TextEditingController();
 
   bool _isTestingConnection = false;
+  bool _isHosting = false;
+  bool _hostingFailed = false;
   bool _testingSuccess = false;
   String? _generatedInviteCode;
   String _searchQuery = '';
@@ -88,6 +90,7 @@ class _PartnersPageState extends ConsumerState<PartnersPage> with SingleTickerPr
     });
 
     final success = await ref.read(partnerSyncProvider.notifier).testConnection(url);
+    if (!mounted) return;
 
     setState(() {
       _isTestingConnection = false;
@@ -110,8 +113,13 @@ class _PartnersPageState extends ConsumerState<PartnersPage> with SingleTickerPr
       return;
     }
 
+    setState(() => _isHosting = true);
     final code = await ref.read(partnerSyncProvider.notifier).generateInviteCode(url);
     if (!mounted) return;
+    setState(() {
+      _isHosting = false;
+      _hostingFailed = code == null;
+    });
     if (code == null) {
       final error = ref.read(partnerSyncProvider).errorMessage;
       ToastNotification.show(
@@ -443,7 +451,7 @@ class _PartnersPageState extends ConsumerState<PartnersPage> with SingleTickerPr
         ),
         const SizedBox(height: 8),
         Text(
-          'In Apps Script, click Deploy → New Deployment.\n• Select type: Web App\n• Execute as: Me (your email)\n• Who has access: Anyone\nCopy the Web App URL generated at the end.',
+          'In Apps Script, click Deploy → New Deployment.\n• Select type: Web App\n• Execute as: Me (your email)\n• Who has access: Anyone\nFor a new sheet, run initializePartnerSharing from the Apps Script editor and approve spreadsheet access before deploying.\nCopy the Web App URL generated at the end.',
           style: TextStyle(fontSize: 12, color: subTextColor, height: 1.4),
         ),
         const SizedBox(height: 20),
@@ -455,10 +463,12 @@ class _PartnersPageState extends ConsumerState<PartnersPage> with SingleTickerPr
         const SizedBox(height: 8),
         TextField(
           controller: _urlController,
+          enabled: !_isHosting,
           onChanged: (val) {
-            if (_testingSuccess) {
+            if (_testingSuccess || _hostingFailed) {
               setState(() {
                 _testingSuccess = false;
+                _hostingFailed = false;
               });
             }
           },
@@ -476,7 +486,7 @@ class _PartnersPageState extends ConsumerState<PartnersPage> with SingleTickerPr
           children: [
             Expanded(
               child: ElevatedButton(
-                onPressed: _isTestingConnection ? null : _testConnection,
+                onPressed: _isTestingConnection || _isHosting ? null : _testConnection,
                 style: ElevatedButton.styleFrom(
                   backgroundColor: isDark ? const Color(0xFF1E1E2E) : Colors.white,
                   foregroundColor: const Color(0xFFE53935),
@@ -492,14 +502,16 @@ class _PartnersPageState extends ConsumerState<PartnersPage> with SingleTickerPr
             const SizedBox(width: 12),
             Expanded(
               child: ElevatedButton(
-                onPressed: _testingSuccess ? _startHosting : null,
+                onPressed: _testingSuccess && !_isHosting ? _startHosting : null,
                 style: ElevatedButton.styleFrom(
                   backgroundColor: const Color(0xFFE53935),
                   foregroundColor: Colors.white,
                   minimumSize: const Size(0, 48),
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                 ),
-                child: const Text('Start Hosting'),
+                child: Text(_isHosting
+                    ? 'Setting up…'
+                    : _hostingFailed ? 'Retry Hosting' : 'Start Hosting'),
               ),
             ),
           ],
