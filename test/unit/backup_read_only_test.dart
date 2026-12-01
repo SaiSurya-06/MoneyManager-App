@@ -143,6 +143,18 @@ void main() {
       expect(await service.backupToGoogleDrive(format), isTrue);
       await verify(db);
     }
+    final jsonBackup = jsonDecode(
+        await File('${work.path}/simulated_money_manager_backup.json')
+            .readAsString()) as Map;
+    expect({
+      for (final row in jsonBackup['account'] as List)
+        row['id']: row['balance_minor'],
+    }, balances);
+    expect(jsonBackup['transaction_log'], hasLength(6));
+    final csv = await File('${work.path}/simulated_money_manager_backup.csv')
+        .readAsString();
+    expect(const LineSplitter().convert(csv), hasLength(7));
+
     final output = File('${work.path}/selected.db');
     picker.save = (bytes) async {
       await output.writeAsBytes(bytes);
@@ -187,7 +199,26 @@ void main() {
     expect(await pending, isFalse);
     await verify(db);
     await database.close();
-    await verify(await database.database);
+    final reopened = await database.database;
+    await verify(reopened);
+
+    final captured = Completer<Uint8List>();
+    final saveResult = Completer<String?>();
+    picker.save = (bytes) {
+      captured.complete(bytes);
+      return saveResult.future;
+    };
+    final save = service.saveSqliteBackup();
+    final beforeWrite = await captured.future;
+    await post(bank, 0.01, 'income');
+    saveResult.complete(output.path);
+    expect(await save, isTrue);
+    expect(
+        (await reopened.query('account', where: 'id = ?', whereArgs: [bank]))
+            .single['balance_minor'],
+        2200001);
+    await output.writeAsBytes(beforeWrite);
+    expect((await service.validateBackupFile(output)).transactionCount, 6);
   });
 
   test('A cold export reads a version 15 source without running migrations',

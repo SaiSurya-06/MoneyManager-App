@@ -370,9 +370,10 @@ class BackupService {
     for (var tx in txs) {
       final date = tx['date'] as String;
       final title = tx['title'] as String;
-      final amount = (tx['amount_minor'] as int?) != null
-          ? (tx['amount_minor'] as int) / 100
-          : (tx['amount'] as num).toDouble();
+      final amountMinor = tx['amount_minor'] as int?;
+      final amount = amountMinor == null
+          ? (tx['amount'] as num).toDouble()
+          : _formatLedgerMinor(amountMinor);
       final type = tx['type'] as String;
       final categoryName = categoryMap[tx['category_id'] as int] ?? 'Other';
       final accountName = accountMap[tx['account_id'] as int] ?? 'Account';
@@ -402,6 +403,13 @@ class BackupService {
     }
 
     return compute(const ListToCsvConverter().convert, csvData);
+  }
+
+  String _formatLedgerMinor(int minor) {
+    final negative = minor < 0;
+    final digits = minor.toString().replaceFirst('-', '').padLeft(3, '0');
+    final split = digits.length - 2;
+    return '${negative ? '-' : ''}${digits.substring(0, split)}.${digits.substring(split)}';
   }
 
   Future<void> importDataFromCsv(String csvStr) async {
