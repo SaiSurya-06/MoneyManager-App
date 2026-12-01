@@ -24,6 +24,19 @@ A signing lineage requires trusted key custody and depends on Android version an
 
 Do not direct users to remove their installed app until the export and independent restore have been verified. BUG-005 remains a release blocker.
 
-## Build 83 follow-up
+## Profile APK audit and candidate signing
 
-The updater enforces exact signer continuity for the installed production APK. Build 63 can be considered for direct upgrade only if the approved future certificate matches its measured identity and Android device testing passes. Build 28's certificate remains retired. No production signing identity was changed, no signing credentials were read or used in this change, and no production release was requested. See [legacy migration](LEGACY_USER_MIGRATION_GUIDE.md) and [update architecture](APP_UPDATE_ARCHITECTURE.md).
+| Inspected APK | Package | Version | Android code | Certificate SHA-256 |
+| --- | --- | --- | --- | --- |
+| Profile 83 | `com.example.money_manager.profile` | 1.1.2 | 7 | `12c55b317c297a8caaf96760a93f47ee83d3b90a7760733ad708292220efcaea` |
+| Profile 86 | `com.example.money_manager.profile` | 1.1.2 | 7 | `49a36095b3f276293df96f1f3ff53871ac104116239be6b49102351383b22b69` |
+
+Both actual APKs verify with v2. Neither verifies with v3 or v3.1. Android cannot replace one with the other through its standard installer. Ordinary CI artifacts continue to use a development signer. The optional stable internal job signs both isolated packages with a single dedicated certificate. Adopting it establishes a new upgrade baseline. Preserve existing test installations and use a spare device or isolated Android user for the new baseline.
+
+The repository owner can provision the dedicated PKCS12 keystore locally with `keytool -genkeypair -storetype PKCS12 -keyalg RSA -keysize 3072 -validity 10000 -alias money-manager-internal -keystore money-manager-internal.p12`. Keep a secure offline copy. Configure environment `android-internal` with required reviewers and restrict it to the stabilization branch. Set secrets `INTERNAL_KEYSTORE_BASE64`, `INTERNAL_STORE_PASSWORD`, `INTERNAL_KEY_PASSWORD`, and `INTERNAL_KEY_ALIAS` using secure GitHub environment settings. Pin `INTERNAL_CERT_SHA256` from `keytool -list -v -keystore money-manager-internal.p12 -alias money-manager-internal`. Set `PRODUCTION_CERT_SHA256` to the approved production fingerprint for the separation check. Dispatch the stabilization workflow with `sign_internal_apks` enabled for two successive workflow runs. Rerunning one workflow reuses its code.
+
+For production, an authorized owner should inspect the approved keystore using `keytool -list -v -keystore <local-keystore> -alias <release-alias>` on a controlled machine. Compare its SHA-256 with Build 63's measured digest above. When they match, configure or confirm `RELEASE_CERT_SHA256` and the existing secrets in `android-release`. Keep publication disabled. With owner authorization and the candidate on the default branch, dispatch only `build_signed_apk`. Verify the exported APK metadata, signature and checksum before installing. A mismatch means production signing compatibility remains blocked. The retired Build 28 key is excluded.
+
+## Android acceptance still required
+
+Use both successive Profile APKs of the same approved signer, then authorized production-signed APKs. Test normal update, mismatched signer, isolated package, downgrade, cancellation, database migration, restart and a second compatible upgrade. Document exact before/after/restart ledger counts and paise values. No approved internal or production signing credentials were used, and there are no Android installation or financial reconciliation results for this candidate.

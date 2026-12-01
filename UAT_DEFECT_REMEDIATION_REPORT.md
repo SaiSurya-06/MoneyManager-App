@@ -31,3 +31,9 @@ The release owner reported that the prior functional fixes worked on MoneyManage
 ## Production stabilization follow-up
 
 The owner manually verified profile build 83, commit `295dd70`, and reported all other tested workflows working. BUG-003 was reopened after a guest failed initial sync and the host reported corrupt or incomplete data. BUG-005 remains blocked on real compatible signing and update UAT. See [partner investigation](PARTNER_SYNC_ROOT_CAUSE_ANALYSIS.md) and [release readiness](RELEASE_READINESS_REPORT.md).
+
+## Build 86 follow-up
+
+- **BUG-003 — Reopened.** The original Android request is untraced. The authorized deployment passed capability and a synthetic two-slot exchange. New host preflight and stage-specific messages await Android verification.
+- **BUG-005 — Blocked.** Actual Profile APKs 83 and 86 are incompatible. Dedicated internal signing and monotonic versioning are configured. Signing provision and real upgrade reconciliation remain pending.
+- **CR-001 — Implemented.** Settings and Android no longer include the custom update flow. Android installation remains the standard path for compatible downloaded APKs.

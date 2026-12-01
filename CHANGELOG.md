@@ -5,11 +5,13 @@ The project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html
 
 ---
 
-## Partner Sharing and application updates
+## Partner Sharing and native Android upgrades
 
 - Verify staged partner snapshots by room and sender, and require legacy upload read-back before confirming success.
 - Keep retryable partner errors and previously verified snapshots visible without changing personal ledger records.
-- Add production-only GitHub update discovery, detached metadata signatures, verified downloads, and user-confirmed installation.
+- Validate Partner Sharing host setup before sending financial data. Report actionable deployment and snapshot failure stages.
+- Remove the App Updates settings panel and custom APK installer. Android handles installation of manually downloaded, compatible APKs.
+- Set explicit version codes, verify APK package metadata and checksums, and support protected, dedicated internal signing.
 
 ## Build 80 UAT follow-up
 

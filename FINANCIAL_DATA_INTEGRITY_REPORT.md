@@ -29,6 +29,6 @@ Deterministic host SQLite WAL fixture. The transfer and card settlement use a se
 
 These columns reconcile the **active ledger** after each export. CSV is a transaction ledger and omits account balances by design. JSON contains the account amounts. The SQLite copy matched all table checksums outside the backup metadata table. Every active table hash matched through export, cancellation, simulated disk full, an overlapping request, and database reopen. A legitimate income of one paisa posted while the picker was pending stayed in the active ledger. The earlier snapshot still contained exactly six transactions. No real financial data was used.
 
-## Build 83 partner and updater follow-up
+## Build 86 follow-up
 
-Partner downloads validate and apply to isolated view data. Matching names do not authorize account updates or deletion. Legacy cleanup and partner account overwrite paths were removed. The updater streams and verifies an APK in private cache. It does not open or migrate SQLite itself. Native Android update and post-launch database migration reconciliation remain blocked until compatible production-signed test APKs and devices are available.
+Partner data remains isolated from the personal ledger. The live synthetic protocol test compared exact byte payloads in both slots and preserved the prior snapshot after interruption. This test did not use the Android ledger. This change adds no database migration or installer code. Exact before/after/restart reconciliation for an Android in-place upgrade remains pending on devices and compatible signed APKs.

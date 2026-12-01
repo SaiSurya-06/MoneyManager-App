@@ -12,3 +12,9 @@ The automated mock covers failed upload gating, private and archived entry filte
 - Successful legacy acknowledgments now require exact read-back. Guest failures keep the room for Retry Sync. Screen text follows real sync progression and the duplicate simulated transfer was removed.
 - The bundled backend and Flutter transport exchanged 97,004- and 65,004-byte snapshots in a host integration fixture with the real multi-cell helpers and rejected another room credential. The backend unit tests use a synthetic sheet. The Flutter legacy test injects a truncated “successful” server upload. Production-like Apps Script plus two Android devices are required before closure.
 - [Cause and limits](PARTNER_SYNC_ROOT_CAUSE_ANALYSIS.md) · [Deployment instructions](GOOGLE_APPS_SCRIPT_DEPLOYMENT_GUIDE.md)
+
+## Build 86 follow-up
+
+Host setup validates HTTPS and the deployed Google `/exec` URL, detects server capability, and probes v3 spreadsheet access without uploading financial data. The invite remains gated on verified publication of the initial snapshot. The screen offers Retry Hosting and reports which stage failed. The updated template can bind to the intended private sheet explicitly. Spreadsheet access and execution failures have distinct, sanitized statuses; lock contention stays retryable. Existing compatible legacy rooms retain their transport and security checks.
+
+The authorized live backend handled both synthetic slots and retained the prior snapshot during an interrupted upload. This command-line verification used opaque synthetic payloads. Two-device Android invitation, encryption-to-display, privacy and balance acceptance remain pending. The supplied live deployment was not redeployed with the new template.

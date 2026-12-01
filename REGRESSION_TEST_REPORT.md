@@ -86,6 +86,8 @@ The repository workflow runs the full suite, including the authentication, ledge
 | --- | --- | --- |
 | PS-01, 02, 09–16, 18, 19, 22 | Invite gating and exact read-back, signed-envelope tests, synthetic v3 host and guest slots, ordered assembly, duplicate and interrupted requests, digest validation and isolation. Full per-case Android acceptance remains open. | Blocked. No authorized live deployment or Android device pair. |
 | PS-03–08, 17, 20, 21 | Flutter retains the verified room on initial failure, keeps old peer data, uses a shared code entry for QR, and applies verified partner view state without a personal ledger merge. | Blocked. QR, bidirectional display, restart and device data preservation unexecuted. |
-| UP-01, 02, 09–12, 19, 22 | Host mocks cover signed metadata handoff, exact release identity, invalid signatures, checksum mismatch, unapproved redirects, downgrade and dev build exclusion. Native certificate mismatch requires a signed APK/device test. | Blocked. |
-| UP-03–08, 13–18, 20–21 | Production update workflow, cache boundaries, installer authorization and the legacy migration path are documented. No in-place upgrade, install cancellation, failed Android migration or post-upgrade reconciliation was executed. | Blocked. |
 | Build 83 regression suite | CI re-runs the existing Riverpod, SQLite, widget and security tests. The owner reported the preceding Build 83 workflows passed except the two defects in this brief. | Follow-up APK UAT pending. |
+
+## Build 86 follow-up
+
+Host regressions verify the ContentService redirect, Google sign-in detection, the credential-only v3 preflight request and sanitized spreadsheet failures. Apps Script tests cover integrity and staging as well as the case where capability succeeds while spreadsheet access fails. The authorized live experiment exercised both slots and an incomplete upload. Device-level sync, authentication, Settings, performance, Drive and native Android upgrade acceptance remain pending. Older host fixtures and previous owner UAT remain historical evidence.

@@ -8,3 +8,5 @@
 6. Once both the installed and next APKs use the approved compatible signer and the same production package with increasing version codes, test an actual in-place update with synthetic data and retain evidence before release.
 
 The installed-device matrix and approval remain pending. [APK signing evidence](ANDROID_UPGRADE_COMPATIBILITY_REPORT.md)
+
+Profile 83 and 86 are isolated test installations with different signers and the same version code. Keep either existing installation intact while establishing a new internal baseline on a separate device or Android user. Apply the same backup, restore and reconciliation process if historical test data must be migrated.
