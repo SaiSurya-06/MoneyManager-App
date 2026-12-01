@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'budget_guide.dart';
+import 'financial_info.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../providers/planning_state_provider.dart';
 import '../../../widgets/common/glassmorphism_card.dart';
@@ -47,13 +48,13 @@ class _PlanTabState extends ConsumerState<PlanTab> {
               padding: const EdgeInsets.all(20.0),
               child: Column(
                 children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  Wrap(
+                    alignment: WrapAlignment.spaceBetween,
                     children: [
                       Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text('Estimated Monthly Income', style: TextStyle(color: Colors.grey, fontSize: 12)),
+                          const FinancialLabel(FinancialMetric.plannedIncome),
                           const SizedBox(height: 4),
                            Text(
                             CurrencyFormatter.format(totalIncome, 'INR'),
@@ -110,7 +111,7 @@ class _PlanTabState extends ConsumerState<PlanTab> {
           const SizedBox(height: 24),
 
           // 3. Category Budgets Inputs
-          Text('Category Limits', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: textColor)),
+          FinancialLabel(FinancialMetric.category, label: 'Category limits', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: textColor)),
           const SizedBox(height: 12),
           
           _buildCategoryInputsSection(state, notifier),

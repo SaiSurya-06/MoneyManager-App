@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 
 Future<void> showBudgetGuide(BuildContext context) => showDialog<void>(
@@ -16,6 +17,8 @@ Future<void> showFirstBudgetGuide(BuildContext context) async {
     if (await preference.exists()) return;
   } on FileSystemException {
     // The guide is still available when preference storage is unavailable.
+  } on PlatformException {
+    // Planning remains available if Android cannot resolve the directory.
   }
   if (!context.mounted) return;
   await showBudgetGuide(context);

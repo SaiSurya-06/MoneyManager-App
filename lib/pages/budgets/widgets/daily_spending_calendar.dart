@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'financial_info.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import '../../../core/analytics/daily_budget_calculator.dart';
@@ -213,13 +214,15 @@ class _DailySpendingCalendarState extends ConsumerState<DailySpendingCalendar> {
             runSpacing: 12,
             children: [
               if (hasBudget)
-                _buildSummaryMetric(
-                    'Planned', format(summary.totalBudgetMinor), textColor),
-              _buildSummaryMetric('Eligible spending',
+                _buildSummaryMetric(FinancialMetric.monthlyBudget,
+                    format(summary.totalBudgetMinor), textColor),
+              _buildSummaryMetric(FinancialMetric.eligibleSpending,
                   format(summary.totalSpentMinor), textColor),
               if (hasBudget)
                 _buildSummaryMetric(
-                    remaining < 0 ? 'Over budget' : 'Remaining',
+                    remaining < 0
+                        ? FinancialMetric.exceeded
+                        : FinancialMetric.remainingBudget,
                     format(remaining.abs()),
                     remaining < 0
                         ? Theme.of(context).colorScheme.error
@@ -234,11 +237,12 @@ class _DailySpendingCalendarState extends ConsumerState<DailySpendingCalendar> {
     );
   }
 
-  Widget _buildSummaryMetric(String label, String value, Color color) {
+  Widget _buildSummaryMetric(
+      FinancialMetric metric, String value, Color color) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(label),
+        FinancialLabel(metric),
         const SizedBox(height: 4),
         Text(value,
             style: TextStyle(fontWeight: FontWeight.bold, color: color)),
@@ -497,35 +501,37 @@ class _DailySpendingCalendarState extends ConsumerState<DailySpendingCalendar> {
                       children: [
                         _buildBreakdownRow(
                             day.isFuture
-                                ? 'Planned allowance'
-                                : 'Base daily allowance',
+                                ? FinancialMetric.projected
+                                : FinancialMetric.base,
                             CurrencyFormatter.format(
                                 day.baseAllowance, currency)),
                         if (!day.isFuture) ...[
                           const Divider(height: 14),
                           _buildBreakdownRow(
-                              'Previous day’s rollover',
+                              FinancialMetric.rollover,
                               CurrencyFormatter.format(
                                   day.carriedIn, currency)),
                         ],
                         const Divider(height: 14),
                         _buildBreakdownRow(
                             day.isFuture
-                                ? 'Expected available'
-                                : 'Total available',
+                                ? FinancialMetric.projected
+                                : FinancialMetric.available,
+                            label: day.isFuture ? 'Expected available' : null,
                             CurrencyFormatter.format(day.available, currency),
                             isBold: true),
                         const Divider(height: 14),
                         _buildBreakdownRow(
-                            day.isFuture
+                            FinancialMetric.actual,
+                            label: day.isFuture
                                 ? 'Recorded eligible spending'
-                                : 'Eligible spending',
+                                : null,
                             CurrencyFormatter.format(day.actualSpent, currency),
                             color: const Color(0xFFE53935)),
                         if (!day.isFuture) ...[
                           const Divider(height: 14),
                           _buildBreakdownRow(
-                            'Remaining after spending',
+                            FinancialMetric.remainingDay,
                             CurrencyFormatter.format(
                                 day.available - day.actualSpent, currency),
                           ),
@@ -534,7 +540,7 @@ class _DailySpendingCalendarState extends ConsumerState<DailySpendingCalendar> {
                                   day.date.year, day.date.month)) ...[
                             const Divider(height: 14),
                             _buildBreakdownRow(
-                              'Carried to the next day',
+                              FinancialMetric.carry,
                               CurrencyFormatter.format(
                                   day.carriedOut, currency),
                               isBold: true,
@@ -621,14 +627,15 @@ class _DailySpendingCalendarState extends ConsumerState<DailySpendingCalendar> {
     );
   }
 
-  Widget _buildBreakdownRow(String label, String value,
-      {bool isBold = false, Color? color}) {
+  Widget _buildBreakdownRow(FinancialMetric metric, String value,
+      {String? label, bool isBold = false, Color? color}) {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
         Expanded(
-          child: Text(
-            label,
+          child: FinancialLabel(
+            metric,
+            label: label,
             style: TextStyle(
                 fontSize: 12,
                 fontWeight: isBold ? FontWeight.bold : FontWeight.normal),

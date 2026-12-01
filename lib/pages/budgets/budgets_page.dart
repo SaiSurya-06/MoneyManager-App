@@ -11,6 +11,7 @@ import '../../core/utils/currency_formatter.dart';
 import '../../widgets/common/glassmorphism_card.dart';
 import 'widgets/planning_wizard.dart';
 import 'widgets/budget_guide.dart';
+import 'widgets/financial_info.dart';
 import 'widgets/plan_tab.dart';
 import 'widgets/track_tab.dart';
 import 'widgets/adjust_tab.dart';
@@ -496,10 +497,11 @@ class _BudgetsPageState extends ConsumerState<BudgetsPage> {
               spacing: 20,
               runSpacing: 8,
               children: [
-                Text('Planned income: ${CurrencyFormatter.format(incomeMinor / 100, currency)}'),
-                Text('Unallocated income: ${CurrencyFormatter.format((incomeMinor - allocatedMinor) / 100, currency)}'),
+                FinancialValue(FinancialMetric.plannedIncome, CurrencyFormatter.format(incomeMinor / 100, currency)),
+                FinancialValue(FinancialMetric.allocatedIncome, CurrencyFormatter.format(allocatedMinor / 100, currency)),
+                FinancialValue(FinancialMetric.unallocatedIncome, CurrencyFormatter.format((incomeMinor - allocatedMinor) / 100, currency)),
                 if (today != null)
-                  Text('Available to spend today: ${CurrencyFormatter.format(today.remainingMinor / 100, currency)}'),
+                  FinancialValue(FinancialMetric.today, CurrencyFormatter.format(today.remainingMinor / 100, currency)),
               ],
             ),
           ),

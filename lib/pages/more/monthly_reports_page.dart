@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
+import '../budgets/widgets/financial_info.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:printing/printing.dart';
@@ -215,10 +216,12 @@ class _MonthlyReportsPageState extends ConsumerState<MonthlyReportsPage> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        reportTitle,
-                        style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: textColor),
-                      ),
+                      if (isIncExp)
+                        Text(reportTitle,
+                          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: textColor))
+                      else
+                        FinancialLabel(FinancialMetric.utilization, label: reportTitle,
+                          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: textColor)),
                       const SizedBox(height: 2),
                       Text(
                         report.isOutdated

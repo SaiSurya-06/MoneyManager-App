@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'financial_info.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../providers/budgets_provider.dart';
 import '../../../providers/categories_provider.dart';
@@ -48,7 +49,7 @@ class _AdjustTabState extends ConsumerState<AdjustTab> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           // 1. Move Budget / Shifting Section
-          Text('Reallocate Budget', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: textColor)),
+          FinancialLabel(FinancialMetric.category, label: 'Reallocate category budgets', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: textColor)),
           const SizedBox(height: 12),
           
           GlassmorphismCard(

@@ -10,6 +10,7 @@ import '../../../core/utils/pdf_report_helper.dart';
 import '../../../models/category.dart';
 import '../../../models/budget.dart';
 import 'daily_spending_calendar.dart';
+import 'financial_info.dart';
 
 class TrackTab extends ConsumerStatefulWidget {
   const TrackTab({super.key});
@@ -195,7 +196,7 @@ class _TrackTabState extends ConsumerState<TrackTab> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('Available to spend today',
+                      FinancialLabel(FinancialMetric.today,
                           style: Theme.of(context).textTheme.titleMedium),
                       const SizedBox(height: 4),
                       Text(
@@ -388,11 +389,10 @@ class _TrackTabState extends ConsumerState<TrackTab> {
                           spacing: 12,
                           runSpacing: 8,
                           children: [
-                            Text(
-                              'Planned: ${CurrencyFormatter.format(plannedLimit, currency)}',
-                              style: const TextStyle(
-                                  color: Colors.grey, fontSize: 12),
-                            ),
+                            FinancialValue(
+                                FinancialMetric.category,
+                                CurrencyFormatter.format(
+                                    plannedLimit, currency)),
                             Text(
                               'Actual: ${CurrencyFormatter.format(actualSpent, currency)}',
                               style: TextStyle(
