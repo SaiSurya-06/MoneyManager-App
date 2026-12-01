@@ -24,4 +24,4 @@ The debug APK report is manual UAT evidence of lag. Profiling status is **Blocke
 | Large recurrence projections | Synchronous backfill on the UI isolate | Projection for at least 1,000 ledger rows runs on a worker isolate. Superseded results cannot overwrite a newer load. |
 | JSON and CSV encoding | Encoded synchronously after separate reads | One consistent snapshot and off-isolate serialization. |
 
-The internal profile build inherits the debug application's isolated package ID and uses debugging credentials. Use it for the 0, 100, 1,000, 5,000 and 10,000 transaction device matrix with Flutter DevTools and Android frame diagnostics. A production signature is not needed for this profiling build.
+The internal profile build uses the isolated `com.example.money_manager.profile` package ID and the debug APK's development signer. Use it for the 0, 100, 1,000, 5,000 and 10,000 transaction device matrix with Flutter DevTools and Android frame diagnostics. A production signature is not needed for this profiling build.

@@ -68,9 +68,16 @@ jobs:
           flutter build apk --profile --no-pub --android-skip-build-dependency-validation
           apk=build/app/outputs/flutter-apk/app-profile.apk
           tools="$ANDROID_HOME/build-tools/$ANDROID_BUILD_TOOLS"
-          "$tools/apksigner" verify "$apk"
+          profile_certs="$("$tools/apksigner" verify --print-certs "$apk")"
+          debug_certs="$("$tools/apksigner" verify --print-certs build/app/outputs/flutter-apk/app-debug.apk)"
+          cert_digest() {
+            awk -F ': ' '/certificate SHA-256 digest:/ {print $2}' <<< "$1"
+          }
+          profile_digest="$(cert_digest "$profile_certs")"
+          test -n "$profile_digest"
+          test "$profile_digest" = "$(cert_digest "$debug_certs")"
           badging="$("$tools/aapt" dump badging "$apk")"
-          grep -F "package: name='com.example.money_manager.debug'" <<< "$badging"
+          grep -F "package: name='com.example.money_manager.profile'" <<< "$badging"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: github.ref_name == 'fix/production-stabilization'
         with:
