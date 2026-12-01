@@ -27,6 +27,11 @@ class GoogleAuthClient extends http.BaseClient {
   }
 }
 
+class BackupExportException implements Exception {
+  final String message;
+  const BackupExportException(this.message);
+}
+
 class BackupValidationResult {
   final bool isValid;
   final String? errorMessage;
@@ -533,16 +538,39 @@ class BackupService {
 
   // --- High-Level Local Backup & Restore Entry Points ---
 
+  Future<T> _exportStage<T>(
+    String stage,
+    String failureMessage,
+    Future<T> Function() action,
+  ) async {
+    try {
+      return await action();
+    } catch (error, stack) {
+      AppLogger.e(
+        'Backup stage $stage failed (${error.runtimeType})',
+        stackTrace: stack,
+        tag: 'BackupService',
+      );
+      if (error is BackupExportException) rethrow;
+      if ((error is FileSystemException && error.osError?.errorCode == 28) ||
+          (error is DatabaseException && error.toString().contains('SQLITE_FULL'))) {
+        throw const BackupExportException('Not enough storage to create the backup.');
+      }
+      throw BackupExportException(failureMessage);
+    }
+  }
+
   bool _backupInProgress = false;
 
   Future<T> _withExport<T>(Future<T> Function(Directory) export) async {
     if (_backupInProgress) {
-      throw StateError('A backup is already in progress. Please wait.');
+      throw const BackupExportException('A backup is already in progress. Please wait.');
     }
     _backupInProgress = true;
     Directory? scratch;
     try {
-      scratch = await (await getTemporaryDirectory()).createTemp('mm_backup_');
+      scratch = await _exportStage('workspace', 'Unable to prepare temporary backup storage.',
+          () async => (await getTemporaryDirectory()).createTemp('mm_backup_'));
       return await export(scratch);
     } finally {
       try {
@@ -556,14 +584,24 @@ class BackupService {
   }
 
   Future<File> createSqliteSnapshot(File target) async {
+    await _exportStage('snapshot', 'Unable to create a database snapshot. Reopen the app and retry.', () async {
     final db = await AppDatabase.instance.database;
     final versionRow = await db.rawQuery('SELECT sqlite_version() AS version');
     final version = (versionRow.single['version'] as String).split('.').map(int.parse).toList();
 
     if (version[0] > 3 || (version[0] == 3 && version[1] >= 27)) {
       // SQLite includes committed WAL rows and serializes the snapshot itself.
-      await db.execute('VACUUM INTO ?', [target.path]);
-    } else {
+      try {
+        await db.execute('VACUUM INTO ?', [target.path]);
+        return;
+      } on DatabaseException catch (error, stack) {
+        if (error.toString().contains('SQLITE_FULL')) rethrow;
+        AppLogger.w('VACUUM INTO failed (${error.runtimeType}). Trying the locked copy.', tag: 'BackupService');
+        AppLogger.d(stack.toString(), tag: 'BackupService');
+        if (await target.exists()) await target.delete();
+      }
+    }
+    {
       // Android API 26–29 can ship SQLite older than VACUUM INTO. Switch
       // out of WAL so an exclusive transaction can protect a single-file copy.
       final mode = (await db.rawQuery('PRAGMA journal_mode')).single.values.single;
@@ -586,10 +624,13 @@ class BackupService {
       }
     }
 
+    });
+
+    return _exportStage('validation', 'Database backup integrity validation failed.', () async {
     final snapshot = await databaseFactory.openDatabase(target.path);
     try {
       if (!await AppDatabase.instance.verifyIntegrity(snapshot)) {
-        throw StateError('The exported database failed integrity checks.');
+        throw const BackupExportException('Database integrity validation failed. Keep the installed app and its data.');
       }
       final profiles = await snapshot.query('user_profile',
           columns: ['preferred_currency'], orderBy: 'id', limit: 1);
@@ -619,6 +660,7 @@ class BackupService {
       tag: 'BackupService',
     );
     return target;
+    });
   }
 
   String _sqliteBackupName() {
@@ -630,11 +672,11 @@ class BackupService {
   Future<bool> saveSqliteBackup() => _withExport((scratch) async {
     final name = _sqliteBackupName();
     final file = await createSqliteSnapshot(File(p.join(scratch.path, name)));
-    final output = await FilePicker.platform.saveFile(
+    final output = await _exportStage('document_picker', 'Unable to write to the selected destination. Choose another location.', () async => FilePicker.platform.saveFile(
       dialogTitle: 'Save Database Backup',
       fileName: name,
       bytes: await file.readAsBytes(),
-    );
+    ));
     return output != null;
   });
 
@@ -650,10 +692,10 @@ class BackupService {
     } else {
       return false;
     }
-    final result = await Share.shareXFiles(
-      [XFile(file.path, mimeType: format == 'sqlite' ? 'application/octet-stream' : 'text/$format')],
+    final result = await _exportStage('share', 'Unable to open the share sheet. Try Save File instead.', () => Share.shareXFiles(
+      [XFile(file.path, mimeType: format == 'sqlite' ? 'application/vnd.sqlite3' : 'text/$format')],
       subject: 'Money Manager Backup (${format.toUpperCase()})',
-    );
+    ));
     return result.status == ShareResultStatus.success;
   });
 
@@ -964,7 +1006,7 @@ class BackupService {
     if (format == 'sqlite') {
       const name = 'money_manager_backup.db';
       final snapshot = await createSqliteSnapshot(File(p.join(scratch.path, name)));
-      return backupFileToDrive(snapshot, name);
+      return _exportStage('drive_upload', 'Unable to upload the backup to Google Drive.', () => backupFileToDrive(snapshot, name));
     }
     if (format != 'json' && format != 'csv') return false;
     final name = 'money_manager_backup.$format';
@@ -972,7 +1014,7 @@ class BackupService {
     await file.writeAsString(
       format == 'json' ? await exportDataToJson() : await exportDataToCsv(),
     );
-    return backupFileToDrive(file, name);
+    return _exportStage('drive_upload', 'Unable to upload the backup to Google Drive.', () => backupFileToDrive(file, name));
   });
 
   Future<RestoreResult> restoreFromGoogleDriveWithResult(String format) async {

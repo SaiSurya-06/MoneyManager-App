@@ -518,11 +518,15 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
           );
         } else if (destination == 'drive') {
           ToastNotification.show(this.context, 'Could not upload the backup. Please retry.', isError: true);
+        } else {
+          ToastNotification.show(this.context, 'Backup cancelled.');
         }
       }
+    } on BackupExportException catch (error) {
+      if (mounted) ToastNotification.show(this.context, error.message, isError: true);
     } catch (_) {
       if (mounted) {
-        ToastNotification.show(this.context, 'Could not create or send the backup. Check available storage and retry.', isError: true);
+        ToastNotification.show(this.context, 'Unable to complete the backup. Please retry.', isError: true);
       }
     }
   }
