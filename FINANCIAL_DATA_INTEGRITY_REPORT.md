@@ -36,3 +36,17 @@ Partner data remains isolated from the personal ledger. The live synthetic proto
 ## Credit card billing feature
 
 Billing separates the existing card liability using estimates. The SQLite fixture reconciles statement close, payments and purchases to zero paise. Closing a statement creates no transaction and leaves the card, payer, opening balances, net worth and available credit unchanged. [Exact reconciliation fixture](CREDIT_CARD_BILLING_TEST_REPORT.md)
+
+## HSBC settlement regression for CC-UI-001-A
+
+The existing SQLite DAO posted each fee-free settlement against a fresh synthetic ₹150,000 bank account and ₹90,344.01 card liability. Every assertion uses integer minor units. The combined net worth stays ₹59,655.99 through each case. The DAO creates one transfer entry, preserves both opening balances, and creates no expense. Deleting each payment restores the exact starting balances. Editing and backdating case A also reconciled to zero paise.
+
+| Case | Payment | Billed | Unbilled | Outstanding | Remaining limit | Paying bank | Credit balance |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| A | ₹10,000.00 | ₹45,461.00 | ₹34,883.01 | ₹80,344.01 | ₹21,655.99 | ₹140,000.00 | ₹0.00 |
+| B | ₹55,461.00 | ₹0.00 | ₹34,883.01 | ₹34,883.01 | ₹67,116.99 | ₹94,539.00 | ₹0.00 |
+| C | ₹60,000.00 | ₹0.00 | ₹30,344.01 | ₹30,344.01 | ₹71,655.99 | ₹90,000.00 | ₹0.00 |
+| D | ₹90,344.01 | ₹0.00 | ₹0.00 | ₹0.00 | ₹102,000.00 | ₹59,655.99 | ₹0.00 |
+| E | ₹95,000.00 | ₹0.00 | ₹0.00 | ₹0.00 | ₹102,000.00 | ₹55,000.00 | ₹4,655.99 |
+
+Enabling and disabling billing left account rows and transaction history identical after excluding the intended configuration column. These are host results. [Android acceptance matrix](CC_UI_001_REGRESSION_REPORT.md)

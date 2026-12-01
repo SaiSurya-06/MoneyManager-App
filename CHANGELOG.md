@@ -5,6 +5,10 @@ The project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html
 
 ---
 
+## Accounts utilization rendering
+
+- Give the billed and unbilled utilization fills the full track height so both colors paint.
+
 ## Credit card billing cycle
 
 - Configure estimated statements and following-month due days per card.

@@ -30,3 +30,7 @@ Keep production on hold. The backup failure remains **Reopened** until Android S
 ## Credit card billing candidate
 
 Production publication remains on hold. The isolated Profile candidate is for card creation, schedule edits, billing and settlement checks, larger text, and partner privacy UAT. The separate production signing and native Android upgrade blockers still require owner verification. [Credit card billing test report](CREDIT_CARD_BILLING_TEST_REPORT.md)
+
+## CC-UI-001-A
+
+Production remains on hold. Candidate Android bar rendering and the three remaining UAT scenarios require device acceptance. BUG-005 and production credential verification remain separate release blockers. [Candidate evidence and isolated UAT instructions](CC_UI_001_REGRESSION_REPORT.md)

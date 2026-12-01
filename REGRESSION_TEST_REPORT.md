@@ -95,3 +95,9 @@ Host regressions verify the ContentService redirect, Google sign-in detection, t
 ## Credit card billing feature
 
 The isolated feature branch starts at accepted Build 88. Host tests cover schema migration, ledger effects, backup and restore, private metadata, boundary dates and accessible widget layouts. Native Android and live service regression cases remain pending. [Credit card billing test report](CREDIT_CARD_BILLING_TEST_REPORT.md)
+
+## CC-UI-001-A
+
+The Build 91 failure was independently reproduced at the host pixel level. The production source patch is restricted to the Accounts bar layout and color tokens. The [consolidated matrix](CC_UI_001_REGRESSION_REPORT.md) distinguishes Build 91 device evidence, candidate host regressions, and device work still pending against the accepted Build 88 baseline.
+
+The standalone host run with the legacy golden pixel comparison enabled reproduced the same pre-existing PremiumErrorWidget difference on the Build 91 source and the candidate, at 1,497 pixels (0.29%). The widget, golden image and test configuration were left as-is. CI retains its existing golden settings. The new bar pixel checks run in both environments.

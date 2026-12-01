@@ -41,3 +41,7 @@ Candidate commit `f82a3ad4bbdd833a4a5b13652a87cfc6d8efc32a` passed locked depend
 Both downloaded APKs verified with v2 and used development certificate SHA-256 `1e08b05927a7ae15454e38c6d2beba830cea0a5f68c9a394ce28d929ad089167`. The APK checksums matched their artifact sidecars and the bundled Apps Script matched the Build 88 source. Profile 89 cannot update Profile 88 in place because their signing certificates differ.
 
 [GitHub Actions run](https://github.com/SaiSurya-06/MoneyManager-App/actions/runs/46711229847) · [Profile artifact](https://github.com/SaiSurya-06/MoneyManager-App/actions/runs/46711229847/artifacts/15523641907) · [Debug artifact](https://github.com/SaiSurya-06/MoneyManager-App/actions/runs/46711229847/artifacts/15523826870)
+
+## Build 91 rendering follow-up
+
+The CC-UI-001-A host widget tests now sample actual painted pixels, including both themes, 2× text, each single-segment case, fully utilized and exceeded limits, credit, invalid limits and mounted repaint after a purchase, settlement, refund and close. The SQLite suite checks five HSBC settlement amounts, edit/backdate/delete, and exact legacy balance preservation when billing is enabled and disabled. [UAT matrix and before/after evidence](CC_UI_001_REGRESSION_REPORT.md)
