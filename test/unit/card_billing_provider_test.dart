@@ -1,6 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:money_manager/core/credit_cards/card_billing.dart';
 import 'package:money_manager/models/account.dart';
 import 'package:money_manager/models/transaction.dart';
 import 'package:money_manager/providers/accounts_provider.dart';
