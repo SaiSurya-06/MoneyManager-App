@@ -378,6 +378,12 @@ class PartnerSyncNotifier extends StateNotifier<PartnerSyncState> {
       if (_usesSnapshotV3) return await _snapshotTransport.download('B');
       final response = await http.get(_snapshotUri(state.mySlot == 'A' ? 'B' : 'A')).timeout(const Duration(seconds: 10));
       if (response.statusCode == 200) return _parsePartnerResponse(response.body);
+    } on FormatException catch (error) {
+      if (mounted && state.isConnected && !state.isSyncing) {
+        _stopSyncTimer();
+        state = state.copyWith(errorMessage: error.message,
+          syncStatusMessage: 'Retry required');
+      }
     } catch (_) {
       AppLogger.w('Could not check for partner data. Will retry.', tag: 'PartnerSync');
     }
@@ -610,6 +616,7 @@ class PartnerSyncNotifier extends StateNotifier<PartnerSyncState> {
           syncStatusMessage: 'Your data is ready — waiting for partner to connect...',
         );
         await _saveStateLocally();
+        if (mounted && !(_syncTimer?.isActive ?? false)) _startSyncTimer();
         return true;
       }
 
