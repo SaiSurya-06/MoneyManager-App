@@ -133,6 +133,12 @@ void main() {
       expect(container.read(partnerSyncProvider).partnerAuthenticated, isTrue);
       expect(container.read(partnerSyncProvider).partnerName, 'Partner');
 
+      final lastSuccessfulSync = container.read(partnerSyncProvider).lastSyncTime;
+      peerSnapshot = '404';
+      expect(await host.syncNow(), isFalse);
+      expect(container.read(partnerSyncProvider).lastSyncTime, lastSuccessfulSync);
+      expect(container.read(partnerSyncProvider).errorMessage, contains('No partner snapshot'));
+
       peerSnapshot = ShareCodeEncoder.encode({
         'profile': {'name': 'Unsigned replacement'},
         'accounts': [],
@@ -166,7 +172,9 @@ void main() {
           'location': 'https://script.googleusercontent.com/receipt',
         });
       }
-      if (parameters['action'] == 'get') return http.Response(peerSnapshot, 200);
+      if (parameters['action'] == 'get') {
+        return http.Response(peerSnapshot == '404' ? peerSnapshot : "'$peerSnapshot", 200);
+      }
       legacyUploads++;
       expect(parameters['action'], 'set_chunk');
       if (failUpload) return http.Response('<html>Unavailable</html>', 200);

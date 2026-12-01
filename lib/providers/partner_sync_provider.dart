@@ -344,16 +344,19 @@ class PartnerSyncNotifier extends StateNotifier<PartnerSyncState> {
     // When partner's data appears, trigger a full sync and transition to dashboard.
     if (state.mySlot == 'A' && state.partnerName == 'Waiting...') {
       AppLogger.i('Host waiting — polling every 10s for partner join.', tag: 'PartnerSync');
+      var checking = false;
       _syncTimer = Timer.periodic(const Duration(seconds: 10), (timer) async {
         if (!state.isConnected) { timer.cancel(); return; }
         if (state.partnerName != 'Waiting...') { timer.cancel(); return; }
-        if (state.isSyncing) return; // don't overlap
-
-        final partnerArrived = await _checkPartnerDataExists();
-        if (partnerArrived && mounted && timer.isActive && !state.isSyncing) {
-          AppLogger.i('Partner data detected — starting full sync.', tag: 'PartnerSync');
-          // Full sync with flag to bypass the "Waiting..." guard
-          await syncNow(partnerJustJoined: true);
+        if (checking || state.isSyncing) return;
+        checking = true;
+        try {
+          final snapshot = await _pollPartnerSnapshot();
+          if (snapshot != null && mounted && timer.isActive && !state.isSyncing) {
+            await _sync(partnerSnapshot: snapshot);
+          }
+        } finally {
+          checking = false;
         }
       });
       return;
@@ -363,34 +366,14 @@ class PartnerSyncNotifier extends StateNotifier<PartnerSyncState> {
     AppLogger.i('Both partners connected — manual sync available.', tag: 'PartnerSync');
   }
 
-  /// Lightweight check: does partner's data key exist on GAS?
-  /// Makes a single GET request. Returns true if partner has uploaded their data.
-  Future<bool> _checkPartnerDataExists() async {
+  Future<String?> _pollPartnerSnapshot() async {
     try {
-      final partnerSlot = state.mySlot == 'A' ? 'B' : 'A';
-      final key = '${state.roomCode}__${partnerSlot}_data';
-      final baseUri = Uri.parse(state.webAppUrl);
-      final uri = baseUri.replace(queryParameters: {
-        ...Map<String, dynamic>.from(baseUri.queryParameters),
-        'action': 'get',
-        'key': key,
-      });
-      final response = await http.get(uri).timeout(const Duration(seconds: 10));
-      if (response.statusCode == 200) {
-        final body = response.body.trim();
-        // Data exists if it's not a 404/empty/error and looks like valid base64url
-        return body.isNotEmpty &&
-            body != '404' &&
-            !body.startsWith('error:') &&
-            !body.startsWith('Filter error') &&
-            !body.startsWith('<!DOCTYPE') &&
-            !body.startsWith('<html') &&
-            RegExp(r'^[A-Za-z0-9\-_]').hasMatch(body);
-      }
-    } catch (e) {
-      AppLogger.w('Partner data check failed: $e', tag: 'PartnerSync');
+      final response = await http.get(_partnerSnapshotUri()).timeout(const Duration(seconds: 10));
+      if (response.statusCode == 200) return _parsePartnerResponse(response.body);
+    } catch (_) {
+      AppLogger.w('Could not check for partner data. Will retry.', tag: 'PartnerSync');
     }
-    return false;
+    return null;
   }
 
   void _stopSyncTimer() {
@@ -493,7 +476,6 @@ class PartnerSyncNotifier extends StateNotifier<PartnerSyncState> {
       partnerCurrency: 'USD',
       partnerAccounts: [],
       partnerTransactions: [],
-      lastSyncTime: DateTime.now(),
       syncPassword: secretPassword,
       syncSalt: secretSalt,
     );
@@ -564,7 +546,10 @@ class PartnerSyncNotifier extends StateNotifier<PartnerSyncState> {
     }
   }
 
-  Future<bool> syncNow({bool partnerJustJoined = false}) async {
+  Future<bool> syncNow({bool partnerJustJoined = false}) =>
+      _sync(partnerJustJoined: partnerJustJoined);
+
+  Future<bool> _sync({bool partnerJustJoined = false, String? partnerSnapshot}) async {
     if (!state.isConnected) return false;
     if (state.isSyncing) {
       debugPrint('[PartnerSync] Already syncing, skipping duplicate syncNow execution.');
@@ -579,27 +564,29 @@ class PartnerSyncNotifier extends StateNotifier<PartnerSyncState> {
         syncStatusMessage: 'Preparing sync payload...',
       );
 
-      // 1. Always upload local data so partner can always pull fresh host data
-      final localPayload = await _generateLocalPayload();
-      await _uploadData(localPayload);
-      await AppDatabase.clearSyncQueue();
+      // An invite is published after the first host upload. The join poll only
+      // needs to apply the guest snapshot it just fetched.
+      if (partnerSnapshot == null) {
+        final localPayload = await _generateLocalPayload();
+        await _uploadData(localPayload);
+        await AppDatabase.clearSyncQueue();
+      }
 
       // HOST waiting for partner: upload-only guard.
       // Skip if partnerJustJoined=true (called by polling timer after detecting partner data).
-      if (!partnerJustJoined && state.mySlot == 'A' && state.partnerName == 'Waiting...') {
+      if (partnerSnapshot == null && !partnerJustJoined && state.mySlot == 'A' && state.partnerName == 'Waiting...') {
         AppLogger.i('Host upload complete — waiting for partner to join.', tag: 'PartnerSync');
         state = state.copyWith(
           isSyncing: false,
           syncProgress: 1.0,
           syncStatusMessage: 'Your data is ready — waiting for partner to connect...',
-          lastSyncTime: DateTime.now(),
         );
         await _saveStateLocally();
         return true;
       }
 
       // 2. Import partner data (supports incremental sync)
-      final partnerDataStr = await _downloadData();
+      final partnerDataStr = partnerSnapshot ?? await _downloadData();
       if (partnerDataStr != null) {
         state = state.copyWith(
           syncProgress: 0.75,
@@ -735,13 +722,7 @@ class PartnerSyncNotifier extends StateNotifier<PartnerSyncState> {
           _stopSyncTimer();
         }
       } else {
-        // Partner hasn't uploaded yet
-        state = state.copyWith(
-          isSyncing: false,
-          lastSyncTime: DateTime.now(),
-          syncProgress: 1.0,
-          syncStatusMessage: 'Sync completed!',
-        );
+        throw StateError('No partner snapshot is available. Ask your partner to sync and retry.');
       }
 
       await _saveStateLocally();
@@ -1023,7 +1004,7 @@ class PartnerSyncNotifier extends StateNotifier<PartnerSyncState> {
     }
   }
 
-  Future<String?> _downloadData() async {
+  Uri _partnerSnapshotUri() {
     final partnerSlot = state.mySlot == 'A' ? 'B' : 'A';
     final key = '${state.roomCode}__${partnerSlot}_data';
     final baseUri = Uri.parse(state.webAppUrl);
@@ -1031,8 +1012,11 @@ class PartnerSyncNotifier extends StateNotifier<PartnerSyncState> {
     queryParams['action'] = 'get';
     queryParams['key'] = key;
     queryParams.remove('since_version');
-    final uri = baseUri.replace(queryParameters: queryParams);
+    return baseUri.replace(queryParameters: queryParams);
+  }
 
+  Future<String?> _downloadData() async {
+    final uri = _partnerSnapshotUri();
     state = state.copyWith(
       syncProgress: 0.6,
       syncStatusMessage: 'Downloading partner changes...',
@@ -1040,7 +1024,6 @@ class PartnerSyncNotifier extends StateNotifier<PartnerSyncState> {
 
     bool success = false;
     int attempts = 0;
-    String lastError = '';
     String responseBody = '';
 
     while (!success && attempts < 3) {
@@ -1051,11 +1034,9 @@ class PartnerSyncNotifier extends StateNotifier<PartnerSyncState> {
           responseBody = response.body;
           success = true;
           break;
-        } else {
-          lastError = 'HTTP status ${response.statusCode}';
         }
-      } catch (e) {
-        lastError = e.toString();
+      } catch (_) {
+        // Retry transient failures without exposing URLs or response data.
       }
       if (!success && attempts < 3) {
         await Future.delayed(Duration(seconds: attempts * 2));
@@ -1063,43 +1044,26 @@ class PartnerSyncNotifier extends StateNotifier<PartnerSyncState> {
     }
 
     if (!success) {
-      AppLogger.w('Download partner data failed: $lastError', tag: 'PartnerSync');
-      return null;
+      throw StateError('Could not download the partner snapshot. Check your connection and retry.');
+    }
+    return _parsePartnerResponse(responseBody);
+  }
+
+  String? _parsePartnerResponse(String body) {
+    var payload = body.trim();
+    if (payload.isEmpty || payload == '404') return null;
+    if (payload.startsWith('<!DOCTYPE') || payload.startsWith('<html') ||
+        payload.startsWith('error:') || payload.startsWith('Filter error') ||
+        payload.startsWith('Exception') || payload.startsWith('TypeError')) {
+      throw const FormatException('The partner server returned an error. Check the sharing setup and retry.');
     }
 
-    var trimmed = responseBody.trim();
-
-    // GAS HTML error page — script needs redeployment
-    if (trimmed.startsWith('<!DOCTYPE') || trimmed.startsWith('<html')) {
-      AppLogger.e('GAS returned HTML error page — redeploy Web App', tag: 'PartnerSync');
-      return null;  // Silently ignore, don't crash sync
+    // Older spreadsheet scripts prefix data with an apostrophe to preserve text.
+    if (payload.startsWith("'")) payload = payload.substring(1);
+    if (!RegExp(r'^[A-Za-z0-9_-]').hasMatch(payload)) {
+      throw const FormatException('The partner server returned an invalid snapshot.');
     }
-
-    // GAS plain-text error responses (e.g. 'Filter error, bad data', 'error: ...')
-    if (trimmed.isEmpty || trimmed == '404') {
-      AppLogger.i('No partner data on server yet.', tag: 'PartnerSync');
-      return null;
-    }
-    if (trimmed.startsWith('error:') || trimmed.startsWith('Filter error') ||
-        trimmed.startsWith('Exception') || trimmed.startsWith('TypeError')) {
-      AppLogger.w('GAS returned error: $trimmed — partner may not have synced yet.', tag: 'PartnerSync');
-      return null;  // Partner hasn't uploaded yet — treat as no-data, don't crash
-    }
-
-    // Strip leading apostrophe that old GAS template adds to prevent number conversion
-    if (trimmed.startsWith("'")) {
-      trimmed = trimmed.substring(1);
-    }
-
-    // Must start with a valid compressed payload char (base64url: A-Z, a-z, 0-9, -, _)
-    final firstChar = trimmed.isNotEmpty ? trimmed[0] : '';
-    final isBase64Url = RegExp(r'^[A-Za-z0-9\-_]').hasMatch(firstChar);
-    if (!isBase64Url) {
-      AppLogger.w('Partner payload has unexpected format (first char: $firstChar) — ignoring.', tag: 'PartnerSync');
-      return null;
-    }
-
-    return trimmed;
+    return payload;
   }
 
   Future<void> cleanupPartnerDataFromLocalDB() async {
