@@ -1,0 +1,52 @@
+# Regression test report
+
+Host checks ran with Flutter 3.27.4 and Linux SQLite through sqflite FFI. The baseline was main at `032b424`. The candidate application revision was `065bc42`. See the automation summary below for suite outcomes. The Android cases require an isolated installation and synthetic data. For blocked cases, no device or Android build was tested and the actual result is unobserved.
+
+| Case | Module | Preconditions and action | Expected result | Status |
+| --- | --- | --- | --- | --- |
+| R01 | Startup | Cold and warm starts on Android with a seeded database | First frame and lock screen render, launch targets met | Blocked |
+| R02 | PIN | Run legacy verifier, upgrade, incorrect PIN and lockout fixtures on host | Correct PIN works and lockout survives notifier restart | Pass, host PIN tests |
+| R03 | Biometric | Enroll supported biometrics, open login and confirm or cancel | Secure verification and usable cancellation | Blocked |
+| R04 | Profile | Create, edit, switch and restart with multiple profiles | Correct profile and settings persist | Blocked |
+| R05 | Dashboard | Open dashboard with 0 through 10,000 transactions | Totals are correct and navigation stays responsive | Blocked |
+| R06 | Accounts | Create and edit accounts with opening balances in app | Balance updates without ledger loss | Blocked |
+| R07 | Archive | Run archive/restore and history-retention fixtures | Archived entries leave active calculations and retain history | Pass, host account archive tests |
+| R08 | Credit cards | Run purchases and settlement fixture | Liability and bank balance reconcile | Pass, host migration and credit card tests |
+| R09 | Income | Run integer ledger fixtures with income rows | Credit increases balance exactly | Pass, host ledger fixtures |
+| R10 | Expenses | Run ledger and budget tests with eligible and excluded expenses | Debit is exact and eligibility is respected | Pass, host ledger and budget tests |
+| R11 | Transfers | Run between-account and card settlement fixtures | The two sides balance without double counting | Pass, host transfer tests |
+| R12 | Edit/delete | Run transfer edit and deletion fixtures | Old posting is reversed exactly | Pass, host transfer tests |
+| R13 | Recurrence | Set daily, weekly and monthly recurrence, restart and advance device date | Due rows appear once | Blocked |
+| R14 | Quick-add | Resolve active, archived or deleted template accounts in fixture | Correct account shown or unavailable | Pass, host template tests |
+| R15 | Categories | Create and edit parent and child categories on Android | Category display and assigned transactions agree | Blocked |
+| R16 | Money Map | Render seeded Track at 390 × 844 with default dark theme | Monthly figures render with no overflow | Pass, host widget capture |
+| R17 | Rollover | Run daily allowance and carry fixtures | Exact minor-unit carry and deterministic daily allocation | Pass, host rollover tests |
+| R18 | Budget eligibility | Run included and excluded expense fixtures | Excluded spending does not reduce available budget | Pass, host inclusion tests |
+| R19 | Savings | Create and fund a savings goal in the app | Correct balances and progress | Blocked |
+| R20 | Debt | Create and pay down a loan in the app | Schedule and balances reconcile | Blocked |
+| R21 | Analytics | Generate and switch months on 10,000-row Android dataset | Correct current result and acceptable frame times | Blocked |
+| R22 | Reports | Build report from synthetic ledger in host tests | Expected report content and valid PDF | Pass, host PDF tests |
+| R23 | Sharing | Run mocked signed host and guest snapshot exchange | Incomplete transfers fail; only authorized payload applies | Pass, host mock. Two-device workflow blocked. |
+| R24 | AI assistant | Run existing agent planner and pipeline tests | Supported prompts produce expected results and approval gates | Pass, host agent tests |
+| R25 | Local export | Export active WAL fixture and separately test device document picker | Valid standalone snapshot and confirmed destination write | Pass for host snapshot. Android picker and sharing blocked. |
+| R26 | Drive | Sign in and upload/download SQLite from Android | The correct private backup restores | Blocked |
+| R27 | Restore | Restore seeded export on host | Exact counts and balances, with local credentials retained | Pass, host SQLite FFI |
+| R28 | Migrations | Upgrade existing v12 fixture alongside v13/v14 tests | Opening balances, history and precision retained | Pass, host migration tests |
+| R29 | Notifications | Grant Android permissions and exercise daily, weekly and month-end schedules | Expected notifications arrive | Blocked |
+| R30 | Settings/themes | Change density, theme and dynamic text in Android app | No clipping, settings persist | Blocked |
+| R31 | Fresh Android install | Install a candidate APK on an empty device | Application starts and can create first profile | Blocked |
+| R32 | Android upgrade | Inspect both APKs and run replacement with seeded data | Same signer or approved compatible signing lineage with data retained | Fail for published APK signer compatibility. Device install blocked. P0. |
+| R33 | Offline | Disable network and exercise auth, ledger and restore | Local workflows remain available | Blocked |
+| R34 | Large database | Seed 100 through 10,000 rows and profile core interactions | Performance targets and absence of ANRs verified | Blocked. Host 10,000-row export/restore passed without device profiling. |
+| R35 | Security/privacy | Run PIN, snapshot authentication, privacy and corruption fixtures | Lockouts and private data boundaries hold in tested paths | Pass for automated cases. Full Android security and privacy verification blocked. |
+
+Automated checks use synthetic ledgers. Passing host cases above have host evidence only. Android device cases cover physical hardware and OS behavior separately.
+
+## Automation summary
+
+- Lockfile-enforced dependency installation passed.
+- `flutter analyze --no-pub --fatal-infos` passed on the baseline and candidate.
+- The host baseline recorded 105 passed and one failed. The candidate recorded 106 passed and one failed.
+- The same existing `PremiumErrorWidget` golden mismatch occurred on both revisions. The pixel comparison reported 1,497 pixels (0.29%). The candidate did not replace the existing golden.
+- Local Android debug assembly reached Gradle with Android SDK 34 and JDK 17. Gradle exhausted the Cloud filesystem during dependency transforms and produced no APK.
+- No real Android installation, in-place install, or approved signing workflow execution was available in the Cloud run.

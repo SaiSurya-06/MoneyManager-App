@@ -1,0 +1,9 @@
+# Database export and restore
+
+The candidate creates a private temporary SQLite snapshot using `VACUUM INTO` with SQLite 3.27 or newer. On older engines it requires a rollback-journal mode and protects a single-file copy with an exclusive SQLite transaction, restoring the previous WAL mode if it was changed. Metadata is written to the isolated copy. Structural and foreign-key checks, essential-table and schema checks, row counts, file size and SHA-256 run before export handoff.
+
+Settings offers Save File, Share File and Google Drive. Save File passes bytes to the Android document picker, which writes through the selected content provider. The pre-wipe action uses the same Save File path and requires successful save before proceeding to PIN confirmation. Share completion indicates platform handoff. The receiving app controls whether to persist its copy. The service removes its temporary workspace after handoff. SQLite exports contain unencrypted financial data.
+
+Five backup/migration tests passed in the targeted Flutter FFI run. The WAL round trip preserved 10,000 one-minor-unit transactions, 5,001 minor units of opening balance and 15,001 minor units of current balance. It also proved that export did not write metadata to the active database. The existing restore test preserved the destination profile ID and PIN verifier. The existing migration, credit settlement, and corrupt/newer-file validation tests also passed.
+
+The original Android error and stack trace, older Android SQLite fallback, fresh and migrated device exports, destination cancellation and failure, and live Google Drive and sharing remain unverified on Android. A structurally invalid ledger is rejected. Any existing foreign-key inconsistency requires its own data-preserving remediation.

@@ -1,0 +1,16 @@
+# Release readiness
+
+**Hold production publication.** The signer mismatch between the actual Build 28 and Build 63 APKs is confirmed. Continued in-place installation from the retired signer has no verified secure path. A controlled migration requires source-side export and independent destination restore trials, plus explicit release-owner approval.
+
+| Issue | Status | Release evidence still needed |
+| --- | --- | --- |
+| BUG-001 | Fixed — Awaiting Verification | Android cold, warm and PIN timing with median and P95, plus biometric and offline checks |
+| BUG-002 | In Progress | Device profiling across dataset sizes and reproduction of the reported freeze paths |
+| BUG-003 | Fixed — Awaiting Verification | Two isolated Android devices, production-like endpoint and supported peer versions |
+| BUG-004 | Fixed — Awaiting Verification | Light/dark, dynamic text, TalkBack, and phone-width device sweeps |
+| BUG-005 | Blocked | Secure migration approval and witnessed APK install and data-preservation test |
+| BUG-006 | Fixed — Awaiting Verification | Android storage, backup/restore of migrated data, legacy SQLite fallback, and Drive |
+
+The repository includes the [root cause analysis](ROOT_CAUSE_ANALYSIS.md), [performance report](PERFORMANCE_OPTIMIZATION_REPORT.md), [partner sync report](PARTNER_SYNC_REMEDIATION_REPORT.md), [Money Map captures](MONEY_MAP_UX_REDESIGN_REPORT.md), [APK inspection](ANDROID_UPGRADE_COMPATIBILITY_REPORT.md), [SQLite export evidence](DATABASE_EXPORT_RESTORE_REPORT.md), [regression matrix](REGRESSION_TEST_REPORT.md), and [financial reconciliation](FINANCIAL_DATA_INTEGRITY_REPORT.md).
+
+The protected signing workflow is configured for an internal candidate without publication. No approval to publish or execute a migration was supplied.

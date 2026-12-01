@@ -12,3 +12,5 @@ Reviewed the history and file inventory from Build 28 (`a370356`) through Build 
 | BUG-004 | P2 | Open Track at phone widths and larger text, then inspect and select a day. | Monthly and daily information compete for attention. Preserve existing calculator and exclusions while surfacing the monthly summary and day details. | Before-and-after screenshots and usability checks require the rendered app. |
 
 No physical Android device is attached to the Cloud environment. Hardware acceleration for the Android emulator is also unavailable. The artifact inspection does not depend on either.
+
+Host baseline on main with Flutter 3.27.4 and system SQLite FFI passed static analysis. The unmodified suite reported 105 passing tests and one failing PremiumErrorWidget golden (1,497 pixels, 0.29% difference). The reported production timings, exact export error, and two-device symptoms could not be collected from the available environment.

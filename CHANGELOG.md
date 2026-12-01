@@ -5,6 +5,14 @@ The project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html
 
 ---
 
+## Unreleased stabilization candidate
+
+- Defer reminder scheduling and report catch-up outside initial app launch.
+- Reduce repeated Money Map reads and refreshes, and show spending, remaining amounts, and daily details together.
+- Keep partner sync pending or failed when the other snapshot is missing, and verify legacy upload assembly.
+- Save, share and upload validated SQLite snapshots that include committed WAL transactions.
+- Verify signed internal Android candidates and enforce a release version code above the distributed baseline.
+
 ## [2.0.0-prod] - 2026-11-14
 
 ### CRITICAL: Financial Precision & Database Migration (F01)

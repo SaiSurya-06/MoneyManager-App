@@ -1,4 +1,18 @@
-# Money Manager v2.0 Production Release Notes
+# Money Manager stabilization candidate
+
+Publication is pending Android upgrade, backup, and device validation.
+
+- Reminders run after the first frame, and monthly report catch-up starts after sign-in.
+- Money Map Track shows planned, eligible and remaining spending and gives each day a clearer breakdown.
+- Partner Sharing reports when a partner snapshot is missing instead of marking that sync complete.
+- SQLite backups can be saved directly from Settings, shared or uploaded to Google Drive. Save exported files somewhere private because they contain unencrypted financial data.
+
+Build 28 and Build 63 were signed with different Android certificates. Keep the installed app and its data until a supported migration has been verified. See the [upgrade report](ANDROID_UPGRADE_COMPATIBILITY_REPORT.md).
+
+---
+
+## Historical v2.0 notes
+
 
 **Release Date**: November 14, 2026  
 **Build Target**: Android (Production Release Ready)
