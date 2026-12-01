@@ -73,6 +73,11 @@ jobs:
           build_variant debug
           if [[ "$GITHUB_REF_NAME" == 'fix/production-stabilization' ]]; then
             build_variant profile
+            for variant in debug profile; do
+              awk -F ': ' '/certificate SHA-256 digest:/ {print $2}' \
+                "build/app/outputs/flutter-apk/app-$variant.apk.metadata.txt" > "$RUNNER_TEMP/$variant-cert"
+            done
+            cmp "$RUNNER_TEMP/debug-cert" "$RUNNER_TEMP/profile-cert"
           fi
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
@@ -140,7 +145,7 @@ jobs:
             apk="dist/app-$variant.apk"
             "$tools/apksigner" sign --ks "$key" --ks-key-alias "$INTERNAL_KEY_ALIAS" \
               --ks-pass env:INTERNAL_STORE_PASSWORD --key-pass env:INTERNAL_KEY_PASSWORD \
-              --out "$apk" "$source"
+              --v4-signing-enabled false --out "$apk" "$source"
             report="$("$tools/apksigner" verify --verbose --print-certs "$apk")"
             actual="$(awk -F ': ' '/certificate SHA-256 digest:/ {print tolower($2)}' <<< "$report")"
             [[ "$actual" == "$expected" ]]
@@ -180,6 +185,15 @@ jobs:
       - run: flutter pub get --enforce-lockfile
       - name: 🐘 Set up Gradle cache
         uses: gradle/actions/setup-gradle@v4
+      - name: Check publication approval
+        if: inputs.publish_release
+        env:
+          PUBLICATION_ENABLED: ${{ vars.ANDROID_RELEASE_PUBLICATION_ENABLED }}
+        run: |
+          [[ "$PUBLICATION_ENABLED" == 'true' ]] || {
+            echo 'Production publication is on hold in the android-release environment'
+            exit 1
+          }
       - name: Build and verify signed APK
         id: apk
         env:
@@ -201,6 +215,8 @@ jobs:
           retired='91104c4a2ce8535d81f74cf8e5a6d3dcbe99a9ee181d32932fc7164000b78ada'
           [[ "$expected" != "$retired" ]] || { echo 'The previous exposed release certificate has been retired'; exit 1; }
 
+          distributed='be036266d1f5fec18450e0bf3d45ae31bdb87c9ef9581e4b742933718788feea'
+          [[ "$expected" == "$distributed" ]] || { echo 'Release certificate does not match Build 63'; exit 1; }
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           export RELEASE_KEYSTORE_PATH="$RUNNER_TEMP/money-manager-release.keystore"
           trap 'rm -f "$RELEASE_KEYSTORE_PATH"' EXIT
