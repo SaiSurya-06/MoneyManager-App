@@ -32,3 +32,7 @@ These columns reconcile the **active ledger** after each export. CSV is a transa
 ## Build 86 follow-up
 
 Partner data remains isolated from the personal ledger. The live synthetic protocol test compared exact byte payloads in both slots and preserved the prior snapshot after interruption. This test did not use the Android ledger. This change adds no database migration or installer code. Exact before/after/restart reconciliation for an Android in-place upgrade remains pending on devices and compatible signed APKs.
+
+## Credit card billing feature
+
+Billing separates the existing card liability using estimates. The SQLite fixture reconciles statement close, payments and purchases to zero paise. Closing a statement creates no transaction and leaves the card, payer, opening balances, net worth and available credit unchanged. [Exact reconciliation fixture](CREDIT_CARD_BILLING_TEST_REPORT.md)

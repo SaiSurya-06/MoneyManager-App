@@ -91,3 +91,7 @@ The repository workflow runs the full suite, including the authentication, ledge
 ## Build 86 follow-up
 
 Host regressions verify the ContentService redirect, Google sign-in detection, the credential-only v3 preflight request and sanitized spreadsheet failures. Apps Script tests cover integrity and staging as well as the case where capability succeeds while spreadsheet access fails. The authorized live experiment exercised both slots and an incomplete upload. Device-level sync, authentication, Settings, performance, Drive and native Android upgrade acceptance remain pending. Older host fixtures and previous owner UAT remain historical evidence.
+
+## Credit card billing feature
+
+The isolated feature branch starts at accepted Build 88. Host tests cover schema migration, ledger effects, backup and restore, private metadata, boundary dates and accessible widget layouts. Native Android and live service regression cases remain pending. [Credit card billing test report](CREDIT_CARD_BILLING_TEST_REPORT.md)

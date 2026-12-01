@@ -26,3 +26,7 @@ Keep production on hold. The backup failure remains **Reopened** until Android S
 ## Build 86 follow-up
 
 **Production publication remains on hold.** BUG-003 remains open pending the original Android incident trace and two-device acceptance. The authorized live deployment passed synthetic protocol verification. BUG-005 remains blocked on protected signer provisioning and witnessed native Android upgrades with exact financial reconciliation. CR-001 removed the app-specific update flow. Release publication additionally requires the `ANDROID_RELEASE_PUBLICATION_ENABLED` variable to be set to `true` in the protected production environment after approval. [Upgrade evidence](ANDROID_UPGRADE_COMPATIBILITY_REPORT.md)
+
+## Credit card billing candidate
+
+Production publication remains on hold. The isolated Profile candidate is for card creation, schedule edits, billing and settlement checks, larger text, and partner privacy UAT. The separate production signing and native Android upgrade blockers still require owner verification. [Credit card billing test report](CREDIT_CARD_BILLING_TEST_REPORT.md)

@@ -5,6 +5,13 @@ The project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html
 
 ---
 
+## Credit card billing cycle
+
+- Configure estimated statements and following-month due days per card.
+- See billed, unbilled and overdue amounts alongside the existing outstanding and available credit.
+- Preserve unpaid statement dates and allocate posted credits to the oldest statement first.
+- Preserve the billing setup in SQLite and JSON backups.
+
 ## Partner Sharing and native Android upgrades
 
 - Verify staged partner snapshots by room and sender, and require legacy upload read-back before confirming success.
