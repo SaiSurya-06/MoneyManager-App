@@ -26,6 +26,9 @@ class AccountDao {
     try {
       final db = await _dbProvider.database;
       final map = account.toMap();
+      if (account.billingConfiguration != null) {
+        map['billing_configuration'] = account.billingConfiguration;
+      }
       if (!map.containsKey('initial_balance_minor') || map['initial_balance_minor'] == null) {
         map['initial_balance_minor'] = account.balanceMinorUnits;
         map['initial_balance'] = account.balance;
@@ -37,7 +40,10 @@ class AccountDao {
     }
   }
 
-  Future<int> updateAccount(Account account, {bool updateBalance = false}) async {
+  Future<int> updateAccount(Account account, {
+    bool updateBalance = false,
+    bool updateBilling = false,
+  }) async {
     final db = await _dbProvider.database;
     return db.transaction((txn) async {
       final values = account.toMap()
@@ -45,6 +51,9 @@ class AccountDao {
         ..remove('initial_balance_minor')
         ..remove('balance')
         ..remove('balance_minor');
+      if (updateBilling) {
+        values['billing_configuration'] = account.billingConfiguration;
+      }
       if (updateBalance) {
         final id = account.id;
         if (id == null) throw ArgumentError('A saved account is required.');

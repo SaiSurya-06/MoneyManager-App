@@ -23,6 +23,8 @@ class Account with _$Account {
     @JsonKey(name: 'billing_cycle_start_day') int? billingCycleStartDay,
     @JsonKey(name: 'statement_due_day') int? statementDueDay,
     @JsonKey(name: 'minimum_due') double? minimumDue,
+    @JsonKey(includeFromJson: false, includeToJson: false) String? billingConfiguration,
+    @JsonKey(includeFromJson: false, includeToJson: false) int? openingBalanceMinor,
   }) = _Account;
 
   int get balanceMinorUnits => Money.fromMajorUnits(balance).minorUnits;
@@ -80,6 +82,9 @@ class Account with _$Account {
       adjustedMap['minimum_due'] = Money.fromMajorUnits((map['minimum_due'] as num).toDouble()).toMajorUnits();
     }
 
-    return Account.fromJson(adjustedMap);
+    return Account.fromJson(adjustedMap).copyWith(
+      billingConfiguration: map['billing_configuration'] as String?,
+      openingBalanceMinor: map['initial_balance_minor'] as int?,
+    );
   }
 }

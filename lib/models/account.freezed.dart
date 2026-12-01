@@ -42,6 +42,10 @@ mixin _$Account {
   int? get statementDueDay => throw _privateConstructorUsedError;
   @JsonKey(name: 'minimum_due')
   double? get minimumDue => throw _privateConstructorUsedError;
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  String? get billingConfiguration => throw _privateConstructorUsedError;
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  int? get openingBalanceMinor => throw _privateConstructorUsedError;
 
   /// Serializes this Account to a JSON map.
   Map<String, dynamic> toJson() => throw _privateConstructorUsedError;
@@ -71,7 +75,11 @@ abstract class $AccountCopyWith<$Res> {
       @JsonKey(name: 'archived_at') DateTime? archivedAt,
       @JsonKey(name: 'billing_cycle_start_day') int? billingCycleStartDay,
       @JsonKey(name: 'statement_due_day') int? statementDueDay,
-      @JsonKey(name: 'minimum_due') double? minimumDue});
+      @JsonKey(name: 'minimum_due') double? minimumDue,
+      @JsonKey(includeFromJson: false, includeToJson: false)
+      String? billingConfiguration,
+      @JsonKey(includeFromJson: false, includeToJson: false)
+      int? openingBalanceMinor});
 }
 
 /// @nodoc
@@ -103,6 +111,8 @@ class _$AccountCopyWithImpl<$Res, $Val extends Account>
     Object? billingCycleStartDay = freezed,
     Object? statementDueDay = freezed,
     Object? minimumDue = freezed,
+    Object? billingConfiguration = freezed,
+    Object? openingBalanceMinor = freezed,
   }) {
     return _then(_value.copyWith(
       id: freezed == id
@@ -161,6 +171,14 @@ class _$AccountCopyWithImpl<$Res, $Val extends Account>
           ? _value.minimumDue
           : minimumDue // ignore: cast_nullable_to_non_nullable
               as double?,
+      billingConfiguration: freezed == billingConfiguration
+          ? _value.billingConfiguration
+          : billingConfiguration // ignore: cast_nullable_to_non_nullable
+              as String?,
+      openingBalanceMinor: freezed == openingBalanceMinor
+          ? _value.openingBalanceMinor
+          : openingBalanceMinor // ignore: cast_nullable_to_non_nullable
+              as int?,
     ) as $Val);
   }
 }
@@ -186,7 +204,11 @@ abstract class _$$AccountImplCopyWith<$Res> implements $AccountCopyWith<$Res> {
       @JsonKey(name: 'archived_at') DateTime? archivedAt,
       @JsonKey(name: 'billing_cycle_start_day') int? billingCycleStartDay,
       @JsonKey(name: 'statement_due_day') int? statementDueDay,
-      @JsonKey(name: 'minimum_due') double? minimumDue});
+      @JsonKey(name: 'minimum_due') double? minimumDue,
+      @JsonKey(includeFromJson: false, includeToJson: false)
+      String? billingConfiguration,
+      @JsonKey(includeFromJson: false, includeToJson: false)
+      int? openingBalanceMinor});
 }
 
 /// @nodoc
@@ -216,6 +238,8 @@ class __$$AccountImplCopyWithImpl<$Res>
     Object? billingCycleStartDay = freezed,
     Object? statementDueDay = freezed,
     Object? minimumDue = freezed,
+    Object? billingConfiguration = freezed,
+    Object? openingBalanceMinor = freezed,
   }) {
     return _then(_$AccountImpl(
       id: freezed == id
@@ -274,6 +298,14 @@ class __$$AccountImplCopyWithImpl<$Res>
           ? _value.minimumDue
           : minimumDue // ignore: cast_nullable_to_non_nullable
               as double?,
+      billingConfiguration: freezed == billingConfiguration
+          ? _value.billingConfiguration
+          : billingConfiguration // ignore: cast_nullable_to_non_nullable
+              as String?,
+      openingBalanceMinor: freezed == openingBalanceMinor
+          ? _value.openingBalanceMinor
+          : openingBalanceMinor // ignore: cast_nullable_to_non_nullable
+              as int?,
     ));
   }
 }
@@ -295,7 +327,11 @@ class _$AccountImpl extends _Account {
       @JsonKey(name: 'archived_at') this.archivedAt,
       @JsonKey(name: 'billing_cycle_start_day') this.billingCycleStartDay,
       @JsonKey(name: 'statement_due_day') this.statementDueDay,
-      @JsonKey(name: 'minimum_due') this.minimumDue})
+      @JsonKey(name: 'minimum_due') this.minimumDue,
+      @JsonKey(includeFromJson: false, includeToJson: false)
+      this.billingConfiguration,
+      @JsonKey(includeFromJson: false, includeToJson: false)
+      this.openingBalanceMinor})
       : super._();
 
   factory _$AccountImpl.fromJson(Map<String, dynamic> json) =>
@@ -337,10 +373,16 @@ class _$AccountImpl extends _Account {
   @override
   @JsonKey(name: 'minimum_due')
   final double? minimumDue;
+  @override
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  final String? billingConfiguration;
+  @override
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  final int? openingBalanceMinor;
 
   @override
   String toString() {
-    return 'Account(id: $id, name: $name, type: $type, balance: $balance, icon: $icon, color: $color, isShared: $isShared, createdAt: $createdAt, limitAmount: $limitAmount, isArchived: $isArchived, archivedAt: $archivedAt, billingCycleStartDay: $billingCycleStartDay, statementDueDay: $statementDueDay, minimumDue: $minimumDue)';
+    return 'Account(id: $id, name: $name, type: $type, balance: $balance, icon: $icon, color: $color, isShared: $isShared, createdAt: $createdAt, limitAmount: $limitAmount, isArchived: $isArchived, archivedAt: $archivedAt, billingCycleStartDay: $billingCycleStartDay, statementDueDay: $statementDueDay, minimumDue: $minimumDue, billingConfiguration: $billingConfiguration, openingBalanceMinor: $openingBalanceMinor)';
   }
 
   @override
@@ -369,7 +411,11 @@ class _$AccountImpl extends _Account {
             (identical(other.statementDueDay, statementDueDay) ||
                 other.statementDueDay == statementDueDay) &&
             (identical(other.minimumDue, minimumDue) ||
-                other.minimumDue == minimumDue));
+                other.minimumDue == minimumDue) &&
+            (identical(other.billingConfiguration, billingConfiguration) ||
+                other.billingConfiguration == billingConfiguration) &&
+            (identical(other.openingBalanceMinor, openingBalanceMinor) ||
+                other.openingBalanceMinor == openingBalanceMinor));
   }
 
   @JsonKey(includeFromJson: false, includeToJson: false)
@@ -389,7 +435,9 @@ class _$AccountImpl extends _Account {
       archivedAt,
       billingCycleStartDay,
       statementDueDay,
-      minimumDue);
+      minimumDue,
+      billingConfiguration,
+      openingBalanceMinor);
 
   /// Create a copy of Account
   /// with the given fields replaced by the non-null parameter values.
@@ -409,26 +457,27 @@ class _$AccountImpl extends _Account {
 
 abstract class _Account extends Account {
   const factory _Account(
-          {final int? id,
-          required final String name,
-          required final String type,
-          required final double balance,
-          required final String icon,
-          required final String color,
-          @JsonKey(name: 'is_shared') required final bool isShared,
-          @JsonKey(name: 'created_at') required final DateTime createdAt,
-          @JsonKey(name: 'limit_amount') final double? limitAmount,
-          @JsonKey(name: 'is_archived') final bool isArchived,
-          @JsonKey(name: 'archived_at') final DateTime? archivedAt,
-          @JsonKey(name: 'billing_cycle_start_day')
-          final int? billingCycleStartDay,
-          @JsonKey(name: 'statement_due_day') final int? statementDueDay,
-          @JsonKey(name: 'minimum_due') final double? minimumDue}) =
-      _$AccountImpl;
+      {final int? id,
+      required final String name,
+      required final String type,
+      required final double balance,
+      required final String icon,
+      required final String color,
+      @JsonKey(name: 'is_shared') required final bool isShared,
+      @JsonKey(name: 'created_at') required final DateTime createdAt,
+      @JsonKey(name: 'limit_amount') final double? limitAmount,
+      @JsonKey(name: 'is_archived') final bool isArchived,
+      @JsonKey(name: 'archived_at') final DateTime? archivedAt,
+      @JsonKey(name: 'billing_cycle_start_day') final int? billingCycleStartDay,
+      @JsonKey(name: 'statement_due_day') final int? statementDueDay,
+      @JsonKey(name: 'minimum_due') final double? minimumDue,
+      @JsonKey(includeFromJson: false, includeToJson: false)
+      final String? billingConfiguration,
+      @JsonKey(includeFromJson: false, includeToJson: false)
+      final int? openingBalanceMinor}) = _$AccountImpl;
   const _Account._() : super._();
 
-  factory _Account.fromJson(Map<String, dynamic> json) =
-      _$AccountImpl.fromJson;
+  factory _Account.fromJson(Map<String, dynamic> json) = _$AccountImpl.fromJson;
 
   @override
   int? get id;
@@ -466,6 +515,12 @@ abstract class _Account extends Account {
   @override
   @JsonKey(name: 'minimum_due')
   double? get minimumDue;
+  @override
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  String? get billingConfiguration;
+  @override
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  int? get openingBalanceMinor;
 
   /// Create a copy of Account
   /// with the given fields replaced by the non-null parameter values.
