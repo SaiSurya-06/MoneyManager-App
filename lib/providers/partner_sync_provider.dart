@@ -368,7 +368,7 @@ class PartnerSyncNotifier extends StateNotifier<PartnerSyncState> {
 
   Future<String?> _pollPartnerSnapshot() async {
     try {
-      final response = await http.get(_partnerSnapshotUri()).timeout(const Duration(seconds: 10));
+      final response = await http.get(_snapshotUri(state.mySlot == 'A' ? 'B' : 'A')).timeout(const Duration(seconds: 10));
       if (response.statusCode == 200) return _parsePartnerResponse(response.body);
     } catch (_) {
       AppLogger.w('Could not check for partner data. Will retry.', tag: 'PartnerSync');
@@ -847,9 +847,8 @@ class PartnerSyncNotifier extends StateNotifier<PartnerSyncState> {
       final gzipped = base64Url.decode(padded);
       final bytes = GZipCodec().decode(gzipped);
       return utf8.decode(List<int>.from(bytes));
-    } catch (e) {
-      // Fallback: maybe it's plain JSON (legacy payload)
-      AppLogger.w('Decompression failed, treating as raw JSON: $e', tag: 'PartnerSync');
+    } catch (_) {
+      // Older snapshots can arrive without gzip compression.
       return compressed;
     }
   }
@@ -949,7 +948,8 @@ class PartnerSyncNotifier extends StateNotifier<PartnerSyncState> {
       String lastError = '';
 
       // Final chunk triggers GAS payload assembly, so give it a 60s timeout window
-      final timeoutSeconds = (i == total - 1) ? 60 : 45;
+      final isFinalChunk = i == total - 1;
+      final timeoutSeconds = isFinalChunk ? 60 : 45;
 
       while (!success && attempts < 3) {
         try {
@@ -968,7 +968,8 @@ class PartnerSyncNotifier extends StateNotifier<PartnerSyncState> {
 
           if (response.statusCode == 200) {
             final body = response.body.trim();
-            if (body == 'chunk_received' || body == 'assembled' || body == 'ok') {
+            if (body == 'assembled' ||
+                (!isFinalChunk && (body == 'chunk_received' || body == 'ok'))) {
               success = true;
               break;
             } else if (body.startsWith('<!DOCTYPE') || body.startsWith('<html')) {
@@ -977,7 +978,9 @@ class PartnerSyncNotifier extends StateNotifier<PartnerSyncState> {
               AppLogger.e(lastError, tag: 'PartnerSync');
               break; // Don't retry - structural error
             } else {
-              lastError = 'Unexpected server response: $body';
+              lastError = isFinalChunk
+                  ? 'The server did not acknowledge snapshot assembly'
+                  : 'The server did not acknowledge the upload chunk';
             }
           } else {
             lastError = 'HTTP ${response.statusCode}';
@@ -986,11 +989,25 @@ class PartnerSyncNotifier extends StateNotifier<PartnerSyncState> {
           if (e is TimeoutException) {
             lastError = 'Server timed out on Chunk ${i + 1} of $total';
           } else {
-            lastError = e.toString();
+            lastError = 'Connection failed while uploading chunk ${i + 1} of $total';
           }
         }
         if (!success && attempts < 3) {
           await Future.delayed(Duration(seconds: attempts * 2));
+        }
+      }
+
+      if (!success && isFinalChunk) {
+        // Recover an upload whose final acknowledgment was lost, including
+        // older deployments that return only "ok". Compare the published
+        // snapshot so an incomplete upload cannot be reported as successful.
+        try {
+          final receipt = await http.get(_snapshotUri(state.mySlot))
+              .timeout(const Duration(seconds: 10));
+          success = receipt.statusCode == 200 &&
+              _parsePartnerResponse(receipt.body) == payload;
+        } catch (_) {
+          // The upload remains failed when the server cannot confirm it.
         }
       }
 
@@ -1004,9 +1021,8 @@ class PartnerSyncNotifier extends StateNotifier<PartnerSyncState> {
     }
   }
 
-  Uri _partnerSnapshotUri() {
-    final partnerSlot = state.mySlot == 'A' ? 'B' : 'A';
-    final key = '${state.roomCode}__${partnerSlot}_data';
+  Uri _snapshotUri(String slot) {
+    final key = '${state.roomCode}__${slot}_data';
     final baseUri = Uri.parse(state.webAppUrl);
     final queryParams = Map<String, dynamic>.from(baseUri.queryParameters);
     queryParams['action'] = 'get';
@@ -1016,7 +1032,7 @@ class PartnerSyncNotifier extends StateNotifier<PartnerSyncState> {
   }
 
   Future<String?> _downloadData() async {
-    final uri = _partnerSnapshotUri();
+    final uri = _snapshotUri(state.mySlot == 'A' ? 'B' : 'A');
     state = state.copyWith(
       syncProgress: 0.6,
       syncStatusMessage: 'Downloading partner changes...',
