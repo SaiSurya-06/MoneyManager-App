@@ -64,7 +64,7 @@ class _DailySpendingCalendarState extends ConsumerState<DailySpendingCalendar> {
         const SizedBox(height: 12),
 
         // 2. Category Filter Chips Row
-        _buildCategoryFilterRow(categories, isDark),
+        _buildCategoryFilterRow(categories),
 
         const SizedBox(height: 8),
 
@@ -130,7 +130,8 @@ class _DailySpendingCalendarState extends ConsumerState<DailySpendingCalendar> {
     );
   }
 
-  Widget _buildCategoryFilterRow(List<Category> categories, bool isDark) {
+  Widget _buildCategoryFilterRow(List<Category> categories) {
+    final colors = Theme.of(context).colorScheme;
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
       child: Row(
@@ -141,14 +142,15 @@ class _DailySpendingCalendarState extends ConsumerState<DailySpendingCalendar> {
             onSelected: (selected) {
               if (selected) setState(() => _selectedCategoryId = null);
             },
-            selectedColor: const Color(0xFFE53935).withValues(alpha: 0.2),
+            selectedColor: colors.primaryContainer,
             labelStyle: TextStyle(
               fontSize: 12,
               fontWeight: _selectedCategoryId == null
                   ? FontWeight.bold
                   : FontWeight.normal,
-              color:
-                  _selectedCategoryId == null ? const Color(0xFFE53935) : null,
+              color: _selectedCategoryId == null
+                  ? colors.onPrimaryContainer
+                  : null,
             ),
           ),
           const SizedBox(width: 8),
@@ -166,11 +168,11 @@ class _DailySpendingCalendarState extends ConsumerState<DailySpendingCalendar> {
                     _selectedCategoryId = selected ? cat.id : null;
                   });
                 },
-                selectedColor: const Color(0xFFE53935).withValues(alpha: 0.2),
+                selectedColor: colors.primaryContainer,
                 labelStyle: TextStyle(
                   fontSize: 12,
                   fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-                  color: isSelected ? const Color(0xFFE53935) : null,
+                  color: isSelected ? colors.onPrimaryContainer : null,
                 ),
               ),
             );
