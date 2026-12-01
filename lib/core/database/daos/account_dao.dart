@@ -62,7 +62,9 @@ class AccountDao {
         final saved = Account.fromMap(rows.single);
         if (saved.billingConfiguration !=
                 billingPrevious.billingConfiguration ||
-            saved.balanceMinorUnits != billingPrevious.balanceMinorUnits) {
+            saved.balanceMinorUnits != billingPrevious.balanceMinorUnits ||
+            saved.isArchived != billingPrevious.isArchived ||
+            saved.type != billingPrevious.type) {
           throw StateError(
               'The card changed while editing. Reopen it and review the billing split.');
         }

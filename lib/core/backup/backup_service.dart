@@ -12,6 +12,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:csv/csv.dart';
 import 'package:sqflite/sqflite.dart';
 import '../database/database.dart';
+import '../credit_cards/card_billing.dart';
 import '../database/daos/category_dao.dart';
 import '../utils/app_logger.dart';
 
@@ -251,7 +252,23 @@ class BackupService {
     final existing = (await db.rawQuery("SELECT name FROM sqlite_master WHERE type = 'table'"))
         .map((row) => row['name']).toSet();
     for (final table in tables) {
-      if (existing.contains(table)) data[table] = await db.query(table);
+      if (!existing.contains(table)) continue;
+      final rows = await db.query(table);
+      if (table != 'account') {
+        data[table] = rows;
+        continue;
+      }
+      final billing = <Map<String, Object?>>[];
+      data[table] = rows.map((row) {
+        final account = Map<String, Object?>.of(row);
+        final configuration = account.remove('billing_configuration');
+        if (configuration != null) {
+          billing.add({'account_id': account['id'], 'configuration': configuration});
+        }
+        return account;
+      }).toList();
+      // Earlier JSON readers ignore optional top-level entries.
+      if (billing.isNotEmpty) data['credit_card_billing'] = billing;
     }
     return compute(jsonEncode, data);
   }
@@ -321,6 +338,33 @@ class BackupService {
           throw FormatException('Invalid rows in backup table $table.');
         }
         imported[table] = rows.cast<Map<String, dynamic>>();
+      }
+      final billing = data['credit_card_billing'];
+      if (billing != null) {
+        final accounts = imported['account'];
+        if (billing is! List || accounts == null) {
+          throw const FormatException('Billing metadata requires backed-up accounts.');
+        }
+        final accountsById = {for (final row in accounts) row['id']: row};
+        final seen = <int>{};
+        for (final row in billing) {
+          if (row is! Map<String, dynamic>) {
+            throw const FormatException('Invalid credit card billing backup entry.');
+          }
+          final id = row['account_id'];
+          final account = accountsById[id];
+          final configuration = row['configuration'];
+          if (id is! int || account == null || !seen.add(id) ||
+              configuration is! String) {
+            throw const FormatException('Invalid credit card billing backup entry.');
+          }
+          try {
+            BillingConfiguration.decode(configuration);
+          } catch (_) {
+            throw const FormatException('Invalid credit card billing configuration.');
+          }
+          account['billing_configuration'] = configuration;
+        }
       }
       final sourceProfiles = imported.remove('user_profile') ?? const [];
       if (imported.isEmpty) {

@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:convert';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart' hide Transaction;
@@ -476,6 +477,50 @@ void main() {
       expect((await restored.query('account')).single['balance_minor'], 15001);
       expect((await restored.rawQuery(
           'SELECT SUM(amount_minor) FROM transaction_log')).single.values.single, 10000);
+    });
+
+    test('billing configuration survives SQLite and JSON and is optional in legacy backups', () async {
+      const paths = MethodChannel('plugins.flutter.io/path_provider');
+      final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(paths, (_) async => tempDir);
+      addTearDown(() async {
+        await AppDatabase.instance.close();
+        messenger.setMockMethodCallHandler(paths, null);
+      });
+      final active = await AppDatabase.instance.database;
+      const config = '{"enabled":true,"outstanding":100001,"billed":50000,'
+          '"due":"2026-12-05","rules":[["2026-11-30",15,5]]}';
+      await active.insert('account', {
+        'name': 'Card', 'type': 'Credit Card', 'balance': -1000.01,
+        'balance_minor': -100001, 'initial_balance': -1000.01,
+        'initial_balance_minor': -100001, 'limit_amount': 5000,
+        'limit_amount_minor': 500000, 'icon': 'credit_card', 'color': '#D4AF37',
+        'is_shared': 0, 'created_at': '2026-11-30', 'billing_configuration': config,
+      });
+      final before = (await active.query('account')).single;
+      final service = BackupService.instance;
+      final json = await service.exportDataToJson();
+      final csv = await service.exportDataToCsv();
+      expect(csv, isNot(contains('billing_configuration')));
+      final sqlite = await service.createSqliteSnapshot(File('$tempDir/billing.db'));
+      expect((await active.query('account')).single, before);
+      final restored = await service.restoreFromFile(sqlite);
+      expect(restored.success, isTrue, reason: restored.errorMessage);
+      final reopened = await AppDatabase.instance.database;
+      expect((await reopened.query('account')).single['billing_configuration'], config);
+      await service.importDataFromJson(json);
+      expect((await reopened.query('account')).single['balance_minor'], -100001);
+      expect((await reopened.query('account')).single['billing_configuration'], config);
+
+      final legacy = jsonDecode(json) as Map<String, dynamic>;
+      expect((legacy['account'] as List).single.containsKey('billing_configuration'), isFalse);
+      expect((legacy['credit_card_billing'] as List).single['configuration'], config);
+      legacy.remove('credit_card_billing');
+      await service.importDataFromJson(jsonEncode(legacy));
+      final legacyCard = (await reopened.query('account')).single;
+      expect(legacyCard['billing_configuration'], isNull);
+      expect(legacyCard['balance_minor'], -100001);
+      expect(legacyCard['initial_balance_minor'], -100001);
     });
 
     test('Export recovers legacy category references on the snapshot only', () async {

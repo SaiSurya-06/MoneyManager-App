@@ -44,7 +44,8 @@ class AccountBillingCard extends ConsumerWidget {
     }
     final summary =
         ref.watch(cardBillingProvider((account, billingDate(date))));
-    return Padding(
+    return Container(
+      width: double.infinity,
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       child: GlassmorphismCard(
         padding: const EdgeInsets.all(16),

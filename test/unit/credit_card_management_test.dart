@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart' hide Transaction;
 import 'package:money_manager/core/database/database.dart';
+import 'package:money_manager/core/credit_cards/card_billing.dart';
 import 'package:money_manager/core/database/daos/account_dao.dart';
 import 'package:money_manager/core/database/daos/transaction_dao.dart';
 import 'package:money_manager/models/account.dart';
@@ -72,6 +73,85 @@ void main() {
 
   tearDown(() async {
     await db.close();
+  });
+
+  test('v16 migration and billing preserve the ledger through close and real payments', () async {
+    final start = DateTime.utc(2026, 11, 30);
+    Account sample(String type, double balance) => Account(
+      name: type, type: type, balance: balance, icon: 'credit_card',
+      color: '#D4AF37', isShared: false, createdAt: start,
+      limitAmount: type == 'Credit Card' ? 100000 : null,
+    );
+    final bank = await accountDao.insertAccount(sample('Bank', 50000));
+    final id = await accountDao.insertAccount(sample('Credit Card', -20000));
+    final before = await db.query('account', orderBy: 'id');
+    await AppDatabase.instance.upgradeDatabase(db, 16, 17);
+    final migrated = await db.query('account', orderBy: 'id');
+    for (var i = 0; i < before.length; i++) {
+      expect(migrated[i]['billing_configuration'], isNull);
+      expect(Map.of(migrated[i])..remove('billing_configuration'), before[i]);
+    }
+
+    final existing = (await accountDao.getAccount(id))!;
+    final config = BillingConfiguration(
+      enabled: true, initialOutstanding: 2000000, initialBilled: 1000000,
+      initialDue: DateTime.utc(2026, 12, 5),
+      rules: [BillingRule(start, 15, 5)],
+    ).encode();
+    final updated = existing.copyWith(billingConfiguration: config);
+    await expectLater(accountDao.updateAccount(
+      updated.copyWith(billingConfiguration: BillingConfiguration(
+        enabled: true, initialOutstanding: 1999999, initialBilled: 1000000,
+        initialDue: DateTime.utc(2026, 12, 5),
+        rules: [BillingRule(start, 15, 5)],
+      ).encode()), billingPrevious: existing), throwsStateError);
+    await accountDao.updateAccount(updated, billingPrevious: existing);
+    final activated = (await accountDao.getAccount(id))!;
+    expect(activated.billingConfiguration, config);
+    expect(activated.toMap().containsKey('billing_configuration'), isFalse);
+    expect(activated.toJson().containsKey('billingConfiguration'), isFalse);
+    final closed = CardBilling.calculate(activated, [], DateTime.utc(2026, 12, 15));
+    expect((closed.billed, closed.unbilled), (2000000, 0));
+    expect(await db.query('transaction_log'), isEmpty);
+    final afterClose = await db.query('account', orderBy: 'id');
+    for (var i = 0; i < before.length; i++) {
+      expect(Map.of(afterClose[i])..remove('billing_configuration'), before[i]);
+    }
+
+    Future<void> post(String type, int day, double major, {bool payment = false}) async {
+      final date = DateTime.utc(2026, 12, day);
+      await transactionDao.insertTransaction(Transaction(
+        title: type, type: type, date: date, createdAt: date, categoryId: 1,
+        accountId: payment ? bank : id, transferToAccountId: payment ? id : null,
+        isBudgetIncluded: !payment, isPrivate: false, amount: major,
+      ));
+    }
+    Future<void> reconcile(int billed, int unbilled, int bankAmount,
+        int netWorth, int expectedCredit, int day) async {
+      final card = (await accountDao.getAccount(id))!;
+      final rows = await transactionDao.getAllTransactions();
+      final estimate = CardBilling.calculate(card, rows, DateTime.utc(2026, 12, day));
+      expect((estimate.billed, estimate.unbilled, card.pendingPaymentMinorUnits),
+          (billed, unbilled, billed + unbilled));
+      expect(card.availableCreditMinorUnits, expectedCredit);
+      final payer = (await accountDao.getAccount(bank))!;
+      expect(payer.balanceMinorUnits, bankAmount);
+      expect(payer.balanceMinorUnits + card.balanceMinorUnits, netWorth);
+      expect(card.openingBalanceMinor, -2000000);
+      expect(rows.where((row) => row.type == 'expense' && row.isBudgetIncluded).length,
+          day == 1 ? 0 : 1);
+    }
+    await post('transfer', 1, 4000, payment: true);
+    await reconcile(600000, 1000000, 4600000, 3000000, 8400000, 1);
+    await post('expense', 2, 3000);
+    await reconcile(600000, 1300000, 4600000, 2700000, 8100000, 2);
+    await post('transfer', 3, 10000, payment: true);
+    await reconcile(0, 900000, 3600000, 2700000, 9100000, 3);
+
+    await accountDao.archiveAccount(id);
+    expect(await accountDao.getAllAccounts(includeArchived: false), hasLength(1));
+    expect((await accountDao.getAccount(id))!.billingConfiguration, config);
+    await expectLater(accountDao.updateAccount(updated, billingPrevious: existing), throwsStateError);
   });
 
   group('F03: Credit Card Management & Non-Duplicate Accounting Tests', () {
