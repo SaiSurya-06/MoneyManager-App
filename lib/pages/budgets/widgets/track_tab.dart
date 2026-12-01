@@ -271,10 +271,14 @@ class _TrackTabState extends ConsumerState<TrackTab> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          Wrap(
+                            alignment: WrapAlignment.spaceBetween,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            spacing: 12,
+                            runSpacing: 8,
                             children: [
                               Row(
+                                mainAxisSize: MainAxisSize.min,
                                 children: [
                                   Container(
                                     padding: const EdgeInsets.all(8),
@@ -285,9 +289,11 @@ class _TrackTabState extends ConsumerState<TrackTab> {
                                     child: Icon(Icons.circle, color: categoryColor, size: 10),
                                   ),
                                   const SizedBox(width: 12),
-                                  Text(
-                                    cat.name,
-                                    style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+                                  Flexible(
+                                    child: Text(
+                                      cat.name,
+                                      style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+                                    ),
                                   ),
                                 ],
                               ),
@@ -317,8 +323,10 @@ class _TrackTabState extends ConsumerState<TrackTab> {
                           ),
                           const SizedBox(height: 12),
 
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          Wrap(
+                            alignment: WrapAlignment.spaceBetween,
+                            spacing: 12,
+                            runSpacing: 8,
                             children: [
                               Text(
                                 'Planned: ${CurrencyFormatter.format(plannedLimit, currency)}',
