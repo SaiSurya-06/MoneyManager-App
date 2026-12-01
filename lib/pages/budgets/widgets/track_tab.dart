@@ -3,7 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../providers/budgets_provider.dart';
 import '../../../providers/auth_provider.dart';
 import '../../../providers/categories_provider.dart';
-import '../../../providers/money_map_view_model.dart';
+import '../../../providers/monthly_budget_summary_provider.dart';
 import '../../../widgets/common/glassmorphism_card.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/pdf_report_helper.dart';
@@ -109,7 +109,7 @@ class _TrackTabState extends ConsumerState<TrackTab> {
   Widget build(BuildContext context) {
     final budgetsState = ref.watch(budgetsProvider);
     final categoriesState = ref.watch(categoriesProvider);
-    final moneyMapState = ref.watch(moneyMapViewModelProvider);
+    final summary = ref.watch(monthlyBudgetSummaryProvider(null));
 
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final textColor = isDark ? Colors.white : Colors.black87;
@@ -166,19 +166,17 @@ class _TrackTabState extends ConsumerState<TrackTab> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (budgetsState.selectedMonth == currentMonth) ...[
+          if (budgetsState.selectedMonth == currentMonth && summary.totalBudgetMinor > 0 && summary.today != null) ...[
             GlassmorphismCard(
               padding: const EdgeInsets.all(16),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('Safe to spend today', style: Theme.of(context).textTheme.titleMedium),
+                  Text('Available to spend today', style: Theme.of(context).textTheme.titleMedium),
                   const SizedBox(height: 4),
                   Text(
-                    moneyMapState.isLoading
-                        ? 'Calculating…'
-                        : CurrencyFormatter.format(
-                            moneyMapState.safeToSpendToday,
+                    CurrencyFormatter.format(
+                            summary.today!.remainingMinor / 100,
                             currency,
                             locale: currency == 'INR' ? 'en_IN' : null,
                           ),

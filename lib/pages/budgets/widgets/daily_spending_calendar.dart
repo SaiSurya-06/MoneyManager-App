@@ -8,9 +8,7 @@ import '../../../providers/accounts_provider.dart';
 import '../../../providers/auth_provider.dart';
 import '../../../providers/budgets_provider.dart';
 import '../../../providers/categories_provider.dart';
-import '../../../providers/money_intelligence_provider.dart';
-import '../../../providers/planning_state_provider.dart';
-import '../../../providers/transactions_provider.dart';
+import '../../../providers/monthly_budget_summary_provider.dart';
 import '../../../widgets/common/glassmorphism_card.dart';
 
 class DailySpendingCalendar extends ConsumerStatefulWidget {
@@ -32,9 +30,8 @@ class _DailySpendingCalendarState extends ConsumerState<DailySpendingCalendar> {
     final current = _selectedMonthDate;
     final next = DateTime(current.year, current.month + offset);
     final month = DateFormat('yyyy-MM').format(next);
-    ref.read(planningStateProvider.notifier).changeMonth(month);
-    ref.read(budgetsProvider.notifier).selectMonth(month);
-    ref.read(moneyIntelligenceProvider.notifier).selectMonth(month);
+    setState(() => _selectedCategoryId = null);
+    ref.read(selectMoneyMapMonthProvider)(month);
   }
 
   @override
@@ -45,47 +42,17 @@ class _DailySpendingCalendarState extends ConsumerState<DailySpendingCalendar> {
             authProvider.select((state) => state.profile?.preferredCurrency)) ??
         'INR';
 
-    final budgetsState = ref.watch(budgetsProvider);
+    ref.watch(budgetsProvider.select((state) => state.selectedMonth));
     final categories =
         ref.watch(categoriesProvider.select((state) => state.categories));
-    final transactions =
-        ref.watch(transactionsProvider.select((state) => state.transactions));
     final accounts =
         ref.watch(accountsProvider.select((state) => state.accounts));
 
     final accountMap = {for (var a in accounts) a.id: a.name};
     final categoryMap = {for (var c in categories) c.id: c.name};
 
-    // Determine the monthly budget for the selected month and category
-    int monthlyBudgetMinor = 0;
-
-    if (_selectedCategoryId == null) {
-      // Overall monthly budget: sum of all category budgets for this month
-      for (var b in budgetsState.budgets) {
-        monthlyBudgetMinor += b.limitAmountMinor;
-      }
-      // If no category budgets are configured, check planning state
-      if (monthlyBudgetMinor == 0) {
-        final plan = ref.watch(planningStateProvider);
-        final totalNeedsWants = (plan.salary + plan.otherIncome) *
-            ((plan.needsPct + plan.wantsPct) / 100.0);
-        monthlyBudgetMinor = (totalNeedsWants * 100).toInt();
-      }
-    } else {
-      final b = budgetsState.budgets
-          .where((b) => b.categoryId == _selectedCategoryId)
-          .firstOrNull;
-      monthlyBudgetMinor = b?.limitAmountMinor ?? 0;
-    }
-
-    // Calculate daily breakdown using exact minor units
-    final summary = DailySpendingCalculator.calculate(
-      year: _selectedMonthDate.year,
-      month: _selectedMonthDate.month,
-      monthlyBudgetMinor: monthlyBudgetMinor,
-      transactions: transactions,
-      categoryId: _selectedCategoryId,
-    );
+    final summary =
+        ref.watch(monthlyBudgetSummaryProvider(_selectedCategoryId));
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -99,12 +66,12 @@ class _DailySpendingCalendarState extends ConsumerState<DailySpendingCalendar> {
         // 2. Category Filter Chips Row
         _buildCategoryFilterRow(categories, isDark),
 
-        const SizedBox(height: 14),
+        const SizedBox(height: 8),
 
         // 3. Monthly Summary Card
         _buildMonthlySummaryCard(summary, currency, textColor),
 
-        const SizedBox(height: 16),
+        const SizedBox(height: 8),
 
         // 4. Calendar Grid or Agenda View
         if (_isAgendaView || MediaQuery.textScalerOf(context).scale(12) > 16)
@@ -218,7 +185,7 @@ class _DailySpendingCalendarState extends ConsumerState<DailySpendingCalendar> {
     String currency,
     Color textColor,
   ) {
-    final remaining = summary.totalBudgetMinor - summary.totalSpentMinor;
+    final remaining = summary.remainingMinor;
     String format(int minor) => CurrencyFormatter.format(
           minor / 100,
           currency,
@@ -472,6 +439,7 @@ class _DailySpendingCalendarState extends ConsumerState<DailySpendingCalendar> {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
+      showDragHandle: false,
       backgroundColor: isDark ? const Color(0xFF1E1E2E) : Colors.white,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
@@ -509,7 +477,7 @@ class _DailySpendingCalendarState extends ConsumerState<DailySpendingCalendar> {
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    day.isFuture ? 'Future date' : 'Daily spending',
+                    day.isFuture ? 'Projected day' : 'Daily spending',
                     style: const TextStyle(color: Colors.grey, fontSize: 12),
                   ),
                   const SizedBox(height: 16),
@@ -526,35 +494,54 @@ class _DailySpendingCalendarState extends ConsumerState<DailySpendingCalendar> {
                     child: Column(
                       children: [
                         _buildBreakdownRow(
-                            'Base Daily Allowance',
+                            day.isFuture
+                                ? 'Planned allowance'
+                                : 'Base daily allowance',
                             CurrencyFormatter.format(
                                 day.baseAllowance, currency)),
+                        if (!day.isFuture) ...[
+                          const Divider(height: 14),
+                          _buildBreakdownRow(
+                              'Previous day’s rollover',
+                              CurrencyFormatter.format(
+                                  day.carriedIn, currency)),
+                        ],
                         const Divider(height: 14),
-                        _buildBreakdownRow('Previous day’s rollover',
-                            CurrencyFormatter.format(day.carriedIn, currency)),
-                        const Divider(height: 14),
-                        _buildBreakdownRow('Total available',
+                        _buildBreakdownRow(
+                            day.isFuture
+                                ? 'Expected available'
+                                : 'Total available',
                             CurrencyFormatter.format(day.available, currency),
                             isBold: true),
                         const Divider(height: 14),
-                        _buildBreakdownRow('Eligible spending',
+                        _buildBreakdownRow(
+                            day.isFuture
+                                ? 'Recorded eligible spending'
+                                : 'Eligible spending',
                             CurrencyFormatter.format(day.actualSpent, currency),
                             color: const Color(0xFFE53935)),
-                        const Divider(height: 14),
-                        _buildBreakdownRow(
-                          'Remaining after spending',
-                          CurrencyFormatter.format(
-                              day.available - day.actualSpent, currency),
-                        ),
-                        const Divider(height: 14),
-                        _buildBreakdownRow(
-                          'Carried to the next day',
-                          CurrencyFormatter.format(day.carriedOut, currency),
-                          isBold: true,
-                          color: day.carriedOutMinor >= 0
-                              ? const Color(0xFF43A047)
-                              : const Color(0xFFE53935),
-                        ),
+                        if (!day.isFuture) ...[
+                          const Divider(height: 14),
+                          _buildBreakdownRow(
+                            'Remaining after spending',
+                            CurrencyFormatter.format(
+                                day.available - day.actualSpent, currency),
+                          ),
+                          if (day.date.day <
+                              DateUtils.getDaysInMonth(
+                                  day.date.year, day.date.month)) ...[
+                            const Divider(height: 14),
+                            _buildBreakdownRow(
+                              'Carried to the next day',
+                              CurrencyFormatter.format(
+                                  day.carriedOut, currency),
+                              isBold: true,
+                              color: day.carriedOutMinor >= 0
+                                  ? const Color(0xFF43A047)
+                                  : const Color(0xFFE53935),
+                            ),
+                          ],
+                        ],
                       ],
                     ),
                   ),
