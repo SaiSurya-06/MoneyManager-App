@@ -1,4 +1,8 @@
 import 'package:flutter/material.dart';
+import 'financial_info.dart';
+import '../../../providers/monthly_budget_summary_provider.dart';
+import '../../../providers/auth_provider.dart';
+import '../../../core/utils/currency_formatter.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../providers/planning_state_provider.dart';
 import '../../../widgets/common/glassmorphism_card.dart';
@@ -26,13 +30,38 @@ class _ReviewTabState extends ConsumerState<ReviewTab> {
     final state = ref.watch(planningStateProvider);
     final notifier = ref.read(planningStateProvider.notifier);
 
+    final currentMonth = DateTime.now().toIso8601String().substring(0, 7);
+    final checkins = state.checkins
+        .where((checkin) => checkin.weekEndDate.startsWith('${state.selectedMonth}-'))
+        .toList();
+
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final textColor = isDark ? Colors.white : Colors.black87;
 
+    final summary = ref.watch(monthlyBudgetSummaryProvider(null));
+    final currency = ref.watch(authProvider.select((state) => state.profile?.preferredCurrency)) ?? 'INR';
     return SingleChildScrollView(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          if (summary.totalBudgetMinor > 0)
+            GlassmorphismCard(
+              child: Wrap(
+                spacing: 16,
+                runSpacing: 8,
+                children: [
+                  FinancialValue(FinancialMetric.utilization,
+                    '${(100 * summary.totalSpentMinor / summary.totalBudgetMinor).toStringAsFixed(1)}%'),
+                  FinancialValue(
+                    summary.remainingMinor < 0 ? FinancialMetric.exceeded
+                        : state.selectedMonth.compareTo(currentMonth) < 0 ? FinancialMetric.savings
+                        : FinancialMetric.remainingBudget,
+                    CurrencyFormatter.format(summary.remainingMinor.abs() / 100, currency),
+                  ),
+                ],
+              ),
+            ),
+          if (state.selectedMonth == currentMonth) ...[
           // 1. Sunday Weekly Check-in Card
           Text('Sunday Weekly Check-in', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: textColor)),
           const SizedBox(height: 12),
@@ -127,16 +156,18 @@ class _ReviewTabState extends ConsumerState<ReviewTab> {
           ),
           const SizedBox(height: 24),
 
+          ],
+
           // 2. Previous Check-ins History
-          if (state.checkins.isNotEmpty) ...[
+          if (checkins.isNotEmpty) ...[
             Text('Review History', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: textColor)),
             const SizedBox(height: 12),
             ListView.builder(
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
-              itemCount: state.checkins.length,
+              itemCount: checkins.length,
               itemBuilder: (context, index) {
-                final checkin = state.checkins[index];
+                final checkin = checkins[index];
                 
                 String moodEmoji = '😀';
                 if (checkin.mood == 'good') moodEmoji = '🙂';

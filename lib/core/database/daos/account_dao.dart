@@ -1,4 +1,6 @@
 import '../database.dart';
+import '../../credit_cards/card_billing.dart';
+import '../../../models/transaction.dart' as ledger;
 import '../../../models/account.dart';
 import 'package:sqflite/sqflite.dart';
 
@@ -26,7 +28,11 @@ class AccountDao {
     try {
       final db = await _dbProvider.database;
       final map = account.toMap();
-      if (!map.containsKey('initial_balance_minor') || map['initial_balance_minor'] == null) {
+      if (account.billingConfiguration != null) {
+        map['billing_configuration'] = account.billingConfiguration;
+      }
+      if (!map.containsKey('initial_balance_minor') ||
+          map['initial_balance_minor'] == null) {
         map['initial_balance_minor'] = account.balanceMinorUnits;
         map['initial_balance'] = account.balance;
       }
@@ -37,7 +43,11 @@ class AccountDao {
     }
   }
 
-  Future<int> updateAccount(Account account, {bool updateBalance = false}) async {
+  Future<int> updateAccount(
+    Account account, {
+    bool updateBalance = false,
+    Account? billingPrevious,
+  }) async {
     final db = await _dbProvider.database;
     return db.transaction((txn) async {
       final values = account.toMap()
@@ -45,11 +55,41 @@ class AccountDao {
         ..remove('initial_balance_minor')
         ..remove('balance')
         ..remove('balance_minor');
+      if (billingPrevious != null) {
+        final rows = await txn
+            .query('account', where: 'id = ?', whereArgs: [account.id]);
+        if (rows.isEmpty) return 0;
+        final saved = Account.fromMap(rows.single);
+        if (saved.billingConfiguration !=
+                billingPrevious.billingConfiguration ||
+            saved.balanceMinorUnits != billingPrevious.balanceMinorUnits ||
+            saved.isArchived != billingPrevious.isArchived ||
+            saved.type != billingPrevious.type) {
+          throw StateError(
+              'The card changed while editing. Reopen it and review the billing split.');
+        }
+        final encoded = account.billingConfiguration;
+        if (encoded != null && saved.billingConfiguration == null) {
+          final config = BillingConfiguration.decode(encoded);
+          final futureRows = await txn.query('transaction_log',
+              where: 'date > ?', whereArgs: [billingDateKey(config.opened)]);
+          final expected = CardBilling.initialOutstanding(
+              updateBalance ? account : saved,
+              futureRows.map(ledger.Transaction.fromMap),
+              config.opened);
+          if (config.initialOutstanding != expected) {
+            throw StateError(
+                'Transactions changed. Reopen the card and review the initial billing split.');
+          }
+        }
+        values['billing_configuration'] = encoded;
+      }
       if (updateBalance) {
         final id = account.id;
         if (id == null) throw ArgumentError('A saved account is required.');
         final ledger = await txn.query('transaction_log');
-        final net = AppDatabase.getNetTransactionsMinorForAccount(txn, id, ledger);
+        final net =
+            AppDatabase.getNetTransactionsMinorForAccount(txn, id, ledger);
         final opening = account.balanceMinorUnits - net;
         values.addAll({
           'balance': account.balanceMinorUnits / 100,
@@ -59,8 +99,8 @@ class AccountDao {
         });
       }
       final safeMap = await _filterToExistingColumns(txn, 'account', values);
-      return txn.update('account', safeMap,
-          where: 'id = ?', whereArgs: [account.id]);
+      return txn
+          .update('account', safeMap, where: 'id = ?', whereArgs: [account.id]);
     });
   }
 
@@ -82,7 +122,8 @@ class AccountDao {
   Future<int> deleteAccount(int id) async {
     final txCount = await getTransactionCountForAccount(id);
     if (txCount > 0) {
-      throw StateError('Cannot permanently delete account with $txCount associated transactions. Archive the account instead to protect historical records.');
+      throw StateError(
+          'Cannot permanently delete account with $txCount associated transactions. Archive the account instead to protect historical records.');
     }
     try {
       final db = await _dbProvider.database;

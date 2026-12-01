@@ -44,6 +44,7 @@ class BudgetsState {
 
 class BudgetsNotifier extends StateNotifier<BudgetsState> {
   final BudgetDao _budgetDao = BudgetDao();
+  int _loadGeneration = 0;
   BudgetsNotifier(Ref ref)
       : super(BudgetsState(
           budgets: [],
@@ -55,8 +56,12 @@ class BudgetsNotifier extends StateNotifier<BudgetsState> {
   }
 
   Future<void> loadBudgetsForMonth(String month) async {
+    final generation = ++_loadGeneration;
     try {
-      state = state.copyWith(isLoading: true, selectedMonth: month);
+      state = state.selectedMonth == month
+          ? state.copyWith(isLoading: true)
+          : BudgetsState(budgets: [], categorySpendings: {}, selectedMonth: month,
+              isLoading: true);
       final budgets = await _budgetDao.getBudgetsForMonth(month);
       
       // Calculate category spendings for this month (default monthly ones)
@@ -67,17 +72,14 @@ class BudgetsNotifier extends StateNotifier<BudgetsState> {
         spendings[b.categoryId] = await _calculateSpentForBudget(b, month);
       }
 
-      // Calculate rollovers
-      final rollovers = <int, double>{};
-      for (var b in budgets) {
-        rollovers[b.categoryId] = await _calculateRollover(b.categoryId, month);
-      }
+      final rollovers = await _calculateRollovers(budgets, month);
 
       // Overall Budget spending cap logic
       final totalBudgetCatId = await _getOrCreateTotalBudgetCategoryId();
-      final overallSpent = await _calculateOverallSpent(month);
+      final overallSpent = await _calculateOverallSpent(month, totalBudgetCatId);
       spendings[totalBudgetCatId] = overallSpent;
       
+      if (!mounted || generation != _loadGeneration) return;
       state = BudgetsState(
         budgets: budgets,
         categorySpendings: spendings,
@@ -86,6 +88,7 @@ class BudgetsNotifier extends StateNotifier<BudgetsState> {
         isLoading: false,
       );
     } catch (e) {
+      if (!mounted || generation != _loadGeneration) return;
       state = state.copyWith(
         isLoading: false,
         errorMessage: 'Failed to load budgets: $e',
@@ -208,32 +211,32 @@ class BudgetsNotifier extends StateNotifier<BudgetsState> {
     return totalMonthSpent;
   }
 
-  Future<double> _calculateRollover(int categoryId, String currentMonthStr) async {
-    final parts = currentMonthStr.split('-');
-    if (parts.length != 2) return 0.0;
-    final year = int.tryParse(parts[0]) ?? DateTime.now().year;
-    final month = int.tryParse(parts[1]) ?? DateTime.now().month;
-
+  Future<Map<int, double>> _calculateRollovers(List<Budget> budgets, String month) async {
+    if (budgets.isEmpty) return {};
+    final date = DateTime.parse('$month-01');
     final db = await AppDatabase.instance.database;
-    final txRows = await db.query(
+    final rows = await db.query(
       'transaction_log',
-      where: "type = 'expense' AND COALESCE(is_budget_included, 1) = 1 AND category_id = ? AND strftime('%Y-%m', date) = ?",
-      whereArgs: [categoryId, currentMonthStr],
-    );
-    final txs = txRows.map((r) => Transaction.fromMap(r)).toList();
-
-    final budget = await _budgetDao.getBudgetForCategoryAndMonth(categoryId, currentMonthStr);
-    final budgetLimitMinor = budget?.limitAmountMinor ?? ((budget?.limitAmount ?? 0.0) * 100).toInt();
-
-    final summary = DailySpendingCalculator.calculate(
-      year: year,
-      month: month,
-      monthlyBudgetMinor: budgetLimitMinor,
-      transactions: txs,
-      categoryId: categoryId,
+      where: "type = 'expense' AND COALESCE(is_budget_included, 1) = 1 AND strftime('%Y-%m', date) = ?",
+      whereArgs: [month],
     );
 
-    return summary.netRolloverBalance;
+    final byCategory = <int, List<Transaction>>{
+      for (final budget in budgets) budget.categoryId: [],
+    };
+    for (final row in rows) {
+      byCategory[row['category_id']]?.add(Transaction.fromMap(row));
+    }
+    return {
+      for (final budget in budgets)
+        budget.categoryId: DailySpendingCalculator.calculate(
+          year: date.year,
+          month: date.month,
+          monthlyBudgetMinor: budget.limitAmountMinor,
+          transactions: byCategory[budget.categoryId]!,
+          categoryId: budget.categoryId,
+        ).netRolloverBalance,
+    };
   }
 
   Future<int> _getOrCreateTotalBudgetCategoryId() async {
@@ -251,9 +254,8 @@ class BudgetsNotifier extends StateNotifier<BudgetsState> {
     });
   }
 
-  Future<double> _calculateOverallSpent(String month) async {
+  Future<double> _calculateOverallSpent(String month, int totalBudgetCatId) async {
     final db = await AppDatabase.instance.database;
-    final totalBudgetCatId = await _getOrCreateTotalBudgetCategoryId();
     final result = await db.rawQuery('''
       SELECT SUM(amount) as total
       FROM transaction_log

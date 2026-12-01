@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../providers/accounts_provider.dart';
+import '../../providers/card_billing_provider.dart';
 import '../../providers/auth_provider.dart';
 import '../../models/account.dart';
 import '../../core/utils/currency_formatter.dart';
@@ -129,6 +130,10 @@ class _AccountsPageState extends ConsumerState<AccountsPage> {
     final displayedAccounts = _showArchived 
         ? accountsState.archivedAccounts 
         : accountsState.orderedActiveAccounts;
+    final billingEnabled = displayedAccounts.map(isCardBillingEnabled).toList();
+    final billingDay = billingEnabled.contains(true)
+        ? ref.watch(billingTodayProvider)
+        : null;
 
     return Scaffold(
       appBar: AppBar(
@@ -469,11 +474,13 @@ class _AccountsPageState extends ConsumerState<AccountsPage> {
                       padding: const EdgeInsets.symmetric(horizontal: 16.0),
                       sliver: SliverAccountBoxes(
                         itemCount: displayedAccounts.length,
+                        fullWidth: (index) => billingEnabled[index],
                         itemBuilder: (context, index, compact) {
                           final account = displayedAccounts[index];
                           final cardItem = AccountCard(
                             account: account,
                             compact: compact,
+                            billingDay: billingEnabled[index] ? billingDay : null,
                             currency: currency,
                             onTap: () {
                               Navigator.push(

@@ -81,6 +81,10 @@ android {
         debug {
             applicationIdSuffix ".debug"
         }
+        profile {
+            applicationIdSuffix ".profile"
+            signingConfig = signingConfigs.debug
+        }
         release {
             def releaseStore = signingConfigs.release.storeFile
             if (releaseStore != null && releaseStore.exists()) {

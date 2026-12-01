@@ -1,9 +1,6 @@
 import 'package:sqflite/sqflite.dart' show deleteDatabase;
 import 'package:path/path.dart' show join;
-import 'package:path_provider/path_provider.dart' show getApplicationDocumentsDirectory, getTemporaryDirectory;
-import 'dart:io';
-import 'package:file_picker/file_picker.dart';
-import 'package:share_plus/share_plus.dart';
+import 'package:path_provider/path_provider.dart' show getApplicationDocumentsDirectory;
 import 'package:flutter/services.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -256,42 +253,11 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
 
   Future<bool> _backupDatabaseBeforeWipe() async {
     try {
-      final now = DateTime.now();
-      final dateStr = '${now.year}_${now.month.toString().padLeft(2, '0')}_${now.day.toString().padLeft(2, '0')}';
-      final fileName = 'money_manager_backup_$dateStr.db';
-
-      final dbFolder = await getApplicationDocumentsDirectory();
-      final localDbPath = join(dbFolder.path, 'money_manager.db');
-      final dbFile = File(localDbPath);
-      if (!await dbFile.exists()) return false;
-
-      final bytes = await dbFile.readAsBytes();
-
-      // 1. Try FilePicker saveFile
-      final outputPath = await FilePicker.platform.saveFile(
-        dialogTitle: 'Save Database Backup',
-        fileName: fileName,
-        bytes: bytes,
-      );
-
-      if (outputPath != null) {
-        final outputFile = File(outputPath);
-        await outputFile.writeAsBytes(bytes);
-        return true;
+      return await BackupService.instance.saveSqliteBackup();
+    } catch (_) {
+      if (mounted) {
+        ToastNotification.show(context, 'Could not save the database backup. Please retry.', isError: true);
       }
-
-      // 2. Fallback to sharing it (which has "Save to Files")
-      final tempDir = await getTemporaryDirectory();
-      final tempFile = File(join(tempDir.path, fileName));
-      await tempFile.writeAsBytes(bytes);
-
-      await Share.shareXFiles(
-        [XFile(tempFile.path, mimeType: 'application/octet-stream')],
-        subject: 'Money Manager Backup',
-      );
-      return true;
-    } catch (e) {
-      print('Error during _backupDatabaseBeforeWipe: $e');
       return false;
     }
   }
@@ -449,7 +415,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                 style: TextStyle(fontSize: 12, color: Colors.grey),
               ),
               const SizedBox(height: 24),
-              _buildBackupSection(context, 'sqlite', 'SQLite Database (.db)', 'Complete snapshot of all tables.'),
+              _buildBackupSection(context, 'sqlite', 'SQLite Database (.db)', 'Contains unencrypted financial data. Save it somewhere private.'),
               const SizedBox(height: 12),
               _buildBackupSection(context, 'json', 'JSON Database Export (.json)', 'Human-readable portable format.'),
               const SizedBox(height: 12),
@@ -478,6 +444,12 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
           const SizedBox(height: 4),
           Text(subtitle, style: const TextStyle(fontSize: 11, color: Colors.grey)),
           const SizedBox(height: 12),
+          if (format == 'sqlite')
+            OutlinedButton.icon(
+              onPressed: () => _performBackup(context, format, 'save'),
+              icon: const Icon(Icons.save_alt, size: 16),
+              label: const Text('Save File'),
+            ),
           Row(
             children: [
               Expanded(
@@ -515,18 +487,20 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
 
   Future<void> _performBackup(BuildContext context, String format, String destination) async {
     Navigator.pop(context); // Close bottom sheet
-    ToastNotification.show(context, 'Starting backup...');
+    ToastNotification.show(this.context, 'Starting backup...');
 
     try {
       bool success = false;
-      if (destination == 'local') {
+      if (destination == 'save') {
+        success = await BackupService.instance.saveSqliteBackup();
+      } else if (destination == 'local') {
         success = await BackupService.instance.backupToLocal(format);
       } else {
         if (!BackupService.instance.isSignedIn && !BackupService.instance.isSimulatedMode) {
           final signedIn = await BackupService.instance.signIn();
           if (!signedIn) {
             if (mounted) {
-              ToastNotification.show(context, 'Failed to sign in to Google Drive', isError: true);
+              ToastNotification.show(this.context, 'Failed to sign in to Google Drive', isError: true);
             }
             return;
           }
@@ -537,18 +511,22 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       if (mounted) {
         if (success) {
           ToastNotification.show(
-            context,
+            this.context,
             BackupService.instance.isSimulatedMode && destination == 'drive'
                 ? 'Backup simulated successfully (Sandbox Mode).'
                 : 'Backup completed successfully!'
           );
+        } else if (destination == 'drive') {
+          ToastNotification.show(this.context, 'Could not upload the backup. Please retry.', isError: true);
         } else {
-          ToastNotification.show(context, 'Backup failed. Please check permissions.', isError: true);
+          ToastNotification.show(this.context, 'Backup cancelled.');
         }
       }
-    } catch (e) {
+    } on BackupExportException catch (error) {
+      if (mounted) ToastNotification.show(this.context, error.message, isError: true);
+    } catch (_) {
       if (mounted) {
-        ToastNotification.show(context, 'Backup error: $e', isError: true);
+        ToastNotification.show(this.context, 'Unable to complete the backup. Please retry.', isError: true);
       }
     }
   }

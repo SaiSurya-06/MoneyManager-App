@@ -1,7 +1,14 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
+
+import '../../providers/card_billing_provider.dart';
 
 import '../../core/utils/currency_formatter.dart';
 import '../../models/account.dart';
+import '../../theme/app_theme.dart';
 
 class AccountCard extends StatelessWidget {
   final Account account;
@@ -9,6 +16,7 @@ class AccountCard extends StatelessWidget {
   final VoidCallback onTap;
   final VoidCallback? onLongPress;
   final bool compact;
+  final DateTime? billingDay;
 
   const AccountCard({
     super.key,
@@ -17,6 +25,7 @@ class AccountCard extends StatelessWidget {
     required this.onTap,
     this.onLongPress,
     this.compact = false,
+    this.billingDay,
   });
 
   IconData _getIconData(String iconName) {
@@ -54,17 +63,26 @@ class AccountCard extends StatelessWidget {
     final amountStyle = theme.textTheme.titleLarge?.copyWith(
       fontWeight: FontWeight.w800,
     );
-    final limit = account.limitAmount ?? 0;
+    final billing = billingDay != null;
+    final useCompact = compact && !billing;
+    final rawLimit = account.limitAmount ?? 0;
+    final limit = rawLimit.isFinite ? rawLimit : 0.0;
+    final limitMinor =
+        billing && limit > 0 ? account.limitAmountMinorUnits : null;
+    final hasBillingLimit = (limitMinor ?? 0) > 0;
     final showsCreditDetails = account.type == 'Credit Card' && limit > 0;
-    final utilization = showsCreditDetails ? account.balance.abs() / limit : 0.0;
+    final utilization =
+        showsCreditDetails ? account.balance.abs() / limit : 0.0;
     final usedColor = utilization > 0.8
         ? colors.error
         : utilization > 0.5
             ? (isDark ? Colors.orangeAccent : Colors.brown)
             : (isDark ? Colors.greenAccent : Colors.green.shade800);
-    final amount = showsCreditDetails
-        ? limit - account.balance.abs()
-        : account.balance;
+    final amount = billing
+        ? (hasBillingLimit ? account.availableCreditMinorUnits / 100 : 0.0)
+        : (showsCreditDetails
+            ? limit - account.balance.abs()
+            : account.balance);
 
     final amountText = Text(
       CurrencyFormatter.format(amount, currency),
@@ -90,8 +108,8 @@ class AccountCard extends StatelessWidget {
     );
 
     final icon = Container(
-      width: compact ? 34 : 40,
-      height: compact ? 34 : 40,
+      width: useCompact ? 34 : 40,
+      height: useCompact ? 34 : 40,
       decoration: BoxDecoration(
         color: accountColor.withValues(alpha: 0.14),
         borderRadius: BorderRadius.circular(10),
@@ -128,12 +146,14 @@ class AccountCard extends StatelessWidget {
         onTap: onTap,
         onLongPress: onLongPress,
         child: Padding(
-          padding: EdgeInsets.all(compact ? 12 : 16),
-          child: compact
+          padding: EdgeInsets.all(useCompact ? 12 : 16),
+          child: useCompact
               ? Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Align(alignment: AlignmentDirectional.centerStart, child: icon),
+                    Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: icon),
                     const SizedBox(height: 8),
                     Text(
                       account.name,
@@ -144,13 +164,16 @@ class AccountCard extends StatelessWidget {
                       ),
                     ),
                     Text(
-                      account.isArchived ? '${account.type} · Archived' : account.type,
+                      account.isArchived
+                          ? '${account.type} · Archived'
+                          : account.type,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: detailStyle,
                     ),
                     const SizedBox(height: 7),
-                    Text(showsCreditDetails ? 'Remaining limit' : 'Balance', style: detailStyle),
+                    Text(showsCreditDetails ? 'Remaining limit' : 'Balance',
+                        style: detailStyle),
                     FittedBox(
                       fit: BoxFit.scaleDown,
                       alignment: AlignmentDirectional.centerStart,
@@ -179,11 +202,16 @@ class AccountCard extends StatelessWidget {
                     final stacked = constraints.maxWidth < 320 ||
                         MediaQuery.textScalerOf(context).scale(16) > 21;
                     final amountBlock = Column(
-                      crossAxisAlignment:
-                          stacked ? CrossAxisAlignment.start : CrossAxisAlignment.end,
+                      crossAxisAlignment: stacked
+                          ? CrossAxisAlignment.start
+                          : CrossAxisAlignment.end,
                       children: [
-                        if (showsCreditDetails) Text('Remaining limit', style: detailStyle),
-                        amountText,
+                        if (billing || showsCreditDetails)
+                          Text('Remaining limit', style: detailStyle),
+                        if (billing && !hasBillingLimit)
+                          Text('Unavailable', style: detailStyle)
+                        else
+                          amountText,
                       ],
                     );
                     return Column(
@@ -197,7 +225,8 @@ class AccountCard extends StatelessWidget {
                             Expanded(
                               child: stacked
                                   ? Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
                                       children: [
                                         details,
                                         const SizedBox(height: 6),
@@ -212,7 +241,18 @@ class AccountCard extends StatelessWidget {
                             ],
                           ],
                         ),
-                        if (showsCreditDetails) ...[
+                        if (billing) ...[
+                          const SizedBox(height: 10),
+                          Divider(height: 1, color: colors.outlineVariant),
+                          const SizedBox(height: 10),
+                          _BilledCreditDetails(
+                            account: account,
+                            day: billingDay!,
+                            limitMinor: hasBillingLimit ? limitMinor : null,
+                            currency: currency,
+                            style: detailStyle,
+                          ),
+                        ] else if (showsCreditDetails) ...[
                           const SizedBox(height: 10),
                           Divider(height: 1, color: colors.outlineVariant),
                           const SizedBox(height: 10),
@@ -232,15 +272,140 @@ class AccountCard extends StatelessWidget {
   }
 }
 
+class _BilledCreditDetails extends ConsumerWidget {
+  const _BilledCreditDetails({
+    required this.account,
+    required this.day,
+    required this.limitMinor,
+    required this.currency,
+    required this.style,
+  });
+
+  final Account account;
+  final DateTime day;
+  final int? limitMinor;
+  final String currency;
+  final TextStyle? style;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final summary = ref.watch(cardBillingProvider((account, day)));
+    final outstanding = account.pendingPaymentMinorUnits;
+    final limit = limitMinor;
+    String money(int amount) =>
+        CurrencyFormatter.format(amount / 100, currency);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        summary.when(
+          skipLoadingOnReload: false,
+          loading: () => Text('Updating billing amounts…', style: style),
+          error: (_, __) => Text(
+              'Billing amounts unavailable. Open the card for details.',
+              style: style),
+          data: (value) {
+            final due = value.oldestDue;
+            final dueLabel =
+                due == null ? '' : ' — Due ${DateFormat.yMMMMd().format(due)}';
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Billed: ${money(value.billed)}$dueLabel', style: style),
+                Text('Unbilled: ${money(value.unbilled)}', style: style),
+                if (value.credit > 0)
+                  Text('Credit balance: ${money(value.credit)}', style: style),
+                if (limit != null) ...[
+                  const SizedBox(height: 8),
+                  CreditLimitSegments(
+                    billed: value.billed / limit,
+                    unbilled: value.unbilled / limit,
+                    available:
+                        math.max(0, account.availableCreditMinorUnits) / limit,
+                  ),
+                ],
+              ],
+            );
+          },
+        ),
+        const SizedBox(height: 6),
+        Text('Total outstanding: ${money(outstanding)}',
+            style: style?.copyWith(fontWeight: FontWeight.w700)),
+        if (limit != null)
+          Text(
+              'Utilized: ${(outstanding * 100 / limit).toStringAsFixed(0)}% of ${money(limit)}',
+              style: style),
+      ],
+    );
+  }
+}
+
+class CreditLimitSegments extends StatelessWidget {
+  const CreditLimitSegments({
+    super.key,
+    required this.billed,
+    required this.unbilled,
+    required this.available,
+  });
+
+  final double billed;
+  final double unbilled;
+  final double available;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final red = math.min(1.0, billed);
+    final yellow = math.min(1.0 - red, unbilled);
+    String percent(double value) => '${(value * 100).toStringAsFixed(2)}%';
+
+    return Semantics(
+      container: true,
+      label: 'Credit limit breakdown. Billed ${percent(billed)}, '
+          'unbilled ${percent(unbilled)}, available credit ${percent(available)}.'
+          '${billed + unbilled > 1 ? ' Display capped at the credit limit.' : ''}',
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(6),
+        child: LayoutBuilder(
+          builder: (context, constraints) => SizedBox(
+            width: constraints.maxWidth,
+            height: 6,
+            child: ColoredBox(
+              color: colors.onSurface.withValues(alpha: 0.16),
+              child: Row(
+                // Childless fills need the track's full height to paint.
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  SizedBox(
+                    width: constraints.maxWidth * red,
+                    child: const ColoredBox(color: AppColors.expense),
+                  ),
+                  SizedBox(
+                    width: constraints.maxWidth * yellow,
+                    child: const ColoredBox(color: AppColors.gold),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class SliverAccountBoxes extends StatelessWidget {
   const SliverAccountBoxes({
     super.key,
     required this.itemCount,
     required this.itemBuilder,
+    this.fullWidth,
   });
 
   final int itemCount;
-  final Widget Function(BuildContext context, int index, bool compact) itemBuilder;
+  final bool Function(int index)? fullWidth;
+  final Widget Function(BuildContext context, int index, bool compact)
+      itemBuilder;
 
   @override
   Widget build(BuildContext context) {
@@ -255,18 +420,46 @@ class SliverAccountBoxes extends StatelessWidget {
             separatorBuilder: (_, __) => const SizedBox(height: 12),
           );
         }
-        return SliverGrid(
-          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: constraints.crossAxisExtent >= 720 ? 3 : 2,
-            crossAxisSpacing: 12,
-            mainAxisSpacing: 12,
-            mainAxisExtent: 214,
-          ),
-          delegate: SliverChildBuilderDelegate(
-            (context, index) => itemBuilder(context, index, true),
-            childCount: itemCount,
-          ),
+        final gridDelegate = SliverGridDelegateWithFixedCrossAxisCount(
+          crossAxisCount: constraints.crossAxisExtent >= 720 ? 3 : 2,
+          crossAxisSpacing: 12,
+          mainAxisSpacing: 12,
+          mainAxisExtent: 214,
         );
+        Widget grid(int start, int count) => SliverGrid(
+              gridDelegate: gridDelegate,
+              delegate: SliverChildBuilderDelegate(
+                (context, index) => itemBuilder(context, start + index, true),
+                childCount: count,
+              ),
+            );
+
+        final predicate = fullWidth;
+        if (predicate == null) return grid(0, itemCount);
+        final groups = <Widget>[];
+        var start = 0;
+        while (start < itemCount) {
+          final wide = predicate(start);
+          var end = start + 1;
+          while (end < itemCount && predicate(end) == wide) {
+            end++;
+          }
+          final offset = start;
+          final count = end - start;
+          if (groups.isNotEmpty) {
+            groups.add(const SliverToBoxAdapter(child: SizedBox(height: 12)));
+          }
+          groups.add(wide
+              ? SliverList.separated(
+                  itemCount: count,
+                  itemBuilder: (context, index) =>
+                      itemBuilder(context, offset + index, false),
+                  separatorBuilder: (_, __) => const SizedBox(height: 12),
+                )
+              : grid(offset, count));
+          start = end;
+        }
+        return SliverMainAxisGroup(slivers: groups);
       },
     );
   }

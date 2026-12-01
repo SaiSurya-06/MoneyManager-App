@@ -17,8 +17,8 @@ import 'transactions_provider.dart';
 import 'categories_provider.dart';
 import 'auth_provider.dart';
 import '../core/sync/sync_client.dart';
-import '../core/database/daos/account_dao.dart';
-import '../core/database/daos/transaction_dao.dart';
+import '../core/sync/snapshot_transport.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import '../core/utils/app_logger.dart';
 
 String _encryptSnapshot((String, String, String) input) =>
@@ -234,6 +234,11 @@ class PartnerSyncState {
 class PartnerSyncNotifier extends StateNotifier<PartnerSyncState> {
   final Ref _ref;
   Timer? _syncTimer;
+  final _credentials = const FlutterSecureStorage();
+  bool get _usesSnapshotV3 => state.roomCode.length == 24;
+  SnapshotTransport get _snapshotTransport => SnapshotTransport(
+    Uri.parse(state.webAppUrl), state.roomCode, state.syncPassword!,
+  );
 
   String _cleanExceptionMessage(dynamic error) {
     final msg = error.toString();
@@ -273,15 +278,18 @@ class PartnerSyncNotifier extends StateNotifier<PartnerSyncState> {
         'partnerAccounts': state.partnerAccounts.map((a) => a.toMap()..['pending_payment'] = a.pendingPayment).toList(),
         'partnerTransactions': state.partnerTransactions.map((t) => t.toMap()).toList(),
         'lastSyncTime': state.lastSyncTime?.toIso8601String(),
-        'syncPassword': state.syncPassword,
-        'syncSalt': state.syncSalt,
         'partnerAuthenticated': state.partnerAuthenticated,
         'conflicts': state.conflicts.map((c) => c.toMap()).toList(),
         'partnerVersion': state.partnerVersion,
       });
-      await file.writeAsString(jsonStr);
+      if (state.syncPassword != null && state.syncPassword!.isNotEmpty) {
+        await _credentials.write(key: 'partner-room-${state.roomCode}',
+          value: jsonEncode([state.syncPassword, state.syncSalt]));
+      }
+      final pending = await File('${file.path}.tmp').writeAsString(jsonStr, flush: true);
+      await pending.rename(file.path);
     } catch (e) {
-      debugPrint('Error saving partner sync state: $e');
+      AppLogger.w('Could not save partner sync state.', tag: 'PartnerSync');
     }
   }
 
@@ -300,10 +308,10 @@ class PartnerSyncNotifier extends StateNotifier<PartnerSyncState> {
             .map((t) => PartnerTransaction.fromMap(t as Map<String, dynamic>))
             .toList();
 
-        final conflictsList = (data['conflicts'] as List? ?? [])
-            .map((c) => ConflictRecord.fromMap(c as Map<String, dynamic>))
-            .toList();
-
+        final room = data['roomCode'] as String? ?? '';
+        final stored = room.isEmpty ? null : await _credentials.read(key: 'partner-room-$room');
+        final credentials = stored == null ? null : jsonDecode(stored) as List<dynamic>;
+        if (!mounted || state.isConnected || state.isSyncing) return;
         state = PartnerSyncState(
           isConnected: data['isConnected'] as bool? ?? false,
           roomCode: data['roomCode'] as String? ?? '',
@@ -317,20 +325,19 @@ class PartnerSyncNotifier extends StateNotifier<PartnerSyncState> {
           lastSyncTime: data['lastSyncTime'] != null
               ? DateTime.tryParse(data['lastSyncTime'] as String)
               : null,
-          syncPassword: data['syncPassword'] as String?,
-          syncSalt: data['syncSalt'] as String?,
+          syncPassword: (credentials?[0] ?? data['syncPassword']) as String?,
+          syncSalt: (credentials?[1] ?? data['syncSalt']) as String?,
           partnerAuthenticated: data['partnerAuthenticated'] == true,
-          conflicts: conflictsList,
           partnerVersion: data['partnerVersion'] as int? ?? 0,
         );
 
         if (state.isConnected) {
           _startSyncTimer();
-          Future.microtask(() => cleanupPartnerDataFromLocalDB());
+          if (stored == null && data['syncPassword'] != null) await _saveStateLocally();
         }
       }
     } catch (e) {
-      debugPrint('Error loading partner sync state: $e');
+      AppLogger.w('Could not load partner sync state.', tag: 'PartnerSync');
     }
   }
 
@@ -344,16 +351,19 @@ class PartnerSyncNotifier extends StateNotifier<PartnerSyncState> {
     // When partner's data appears, trigger a full sync and transition to dashboard.
     if (state.mySlot == 'A' && state.partnerName == 'Waiting...') {
       AppLogger.i('Host waiting — polling every 10s for partner join.', tag: 'PartnerSync');
+      var checking = false;
       _syncTimer = Timer.periodic(const Duration(seconds: 10), (timer) async {
         if (!state.isConnected) { timer.cancel(); return; }
         if (state.partnerName != 'Waiting...') { timer.cancel(); return; }
-        if (state.isSyncing) return; // don't overlap
-
-        final partnerArrived = await _checkPartnerDataExists();
-        if (partnerArrived && mounted && timer.isActive && !state.isSyncing) {
-          AppLogger.i('Partner data detected — starting full sync.', tag: 'PartnerSync');
-          // Full sync with flag to bypass the "Waiting..." guard
-          await syncNow(partnerJustJoined: true);
+        if (checking || state.isSyncing) return;
+        checking = true;
+        try {
+          final snapshot = await _pollPartnerSnapshot();
+          if (snapshot != null && mounted && timer.isActive && !state.isSyncing) {
+            await _sync(partnerSnapshot: snapshot);
+          }
+        } finally {
+          checking = false;
         }
       });
       return;
@@ -363,34 +373,21 @@ class PartnerSyncNotifier extends StateNotifier<PartnerSyncState> {
     AppLogger.i('Both partners connected — manual sync available.', tag: 'PartnerSync');
   }
 
-  /// Lightweight check: does partner's data key exist on GAS?
-  /// Makes a single GET request. Returns true if partner has uploaded their data.
-  Future<bool> _checkPartnerDataExists() async {
+  Future<String?> _pollPartnerSnapshot() async {
     try {
-      final partnerSlot = state.mySlot == 'A' ? 'B' : 'A';
-      final key = '${state.roomCode}__${partnerSlot}_data';
-      final baseUri = Uri.parse(state.webAppUrl);
-      final uri = baseUri.replace(queryParameters: {
-        ...Map<String, dynamic>.from(baseUri.queryParameters),
-        'action': 'get',
-        'key': key,
-      });
-      final response = await http.get(uri).timeout(const Duration(seconds: 10));
-      if (response.statusCode == 200) {
-        final body = response.body.trim();
-        // Data exists if it's not a 404/empty/error and looks like valid base64url
-        return body.isNotEmpty &&
-            body != '404' &&
-            !body.startsWith('error:') &&
-            !body.startsWith('Filter error') &&
-            !body.startsWith('<!DOCTYPE') &&
-            !body.startsWith('<html') &&
-            RegExp(r'^[A-Za-z0-9\-_]').hasMatch(body);
+      if (_usesSnapshotV3) return await _snapshotTransport.download('B');
+      final response = await http.get(_snapshotUri(state.mySlot == 'A' ? 'B' : 'A')).timeout(const Duration(seconds: 10));
+      if (response.statusCode == 200) return _parsePartnerResponse(response.body);
+    } on FormatException catch (error) {
+      if (mounted && state.isConnected && !state.isSyncing) {
+        _stopSyncTimer();
+        state = state.copyWith(errorMessage: error.message,
+          syncStatusMessage: 'Retry required');
       }
-    } catch (e) {
-      AppLogger.w('Partner data check failed: $e', tag: 'PartnerSync');
+    } catch (_) {
+      AppLogger.w('Could not check for partner data. Will retry.', tag: 'PartnerSync');
     }
-    return false;
+    return null;
   }
 
   void _stopSyncTimer() {
@@ -398,60 +395,40 @@ class PartnerSyncNotifier extends StateNotifier<PartnerSyncState> {
     _syncTimer = null;
   }
 
-  String _generateRoomCode() {
-    const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
-    final rnd = Random.secure();
-    return List.generate(6, (index) => chars[rnd.nextInt(chars.length)]).join();
+  Future<bool> _hasSnapshotV3(Uri endpoint) async =>
+      await getPartnerCapability(endpoint, '3') == 'ok:snapshot-v3';
+
+  Uri _setupEndpoint(String url) {
+    final uri = Uri.tryParse(url.trim());
+    if (uri == null || uri.scheme != 'https' || uri.host.isEmpty ||
+        uri.userInfo.isNotEmpty || uri.hasFragment) {
+      throw const FormatException('Enter a valid HTTPS Web App URL.');
+    }
+    if (uri.host == 'script.google.com' &&
+        (uri.port != 443 ||
+         !RegExp(r'^/(?:a/[^/]+/)?macros/s/[A-Za-z0-9_-]+/exec$').hasMatch(uri.path))) {
+      throw const FormatException(
+          'Copy the deployed Web App URL ending in /exec from Manage deployments.');
+    }
+    return uri;
+  }
+
+  Future<bool> _verifyCapability(Uri endpoint) async {
+    final body = await getPartnerCapability(endpoint, '3');
+    if (body == 'ok:snapshot-v3') return true;
+    if (body == 'ok' || body == 'ok:post-v1') return false;
+    throw const FormatException(
+        'Unsupported or unexpected server response. Deploy the current Apps Script and retry.');
   }
 
   Future<bool> testConnection(String url) async {
     try {
-      final cleanedUrl = url.trim();
-      if (cleanedUrl.isEmpty) {
-        state = state.copyWith(errorMessage: 'Please enter your Web App URL.');
-        return false;
-      }
-
-      // Enforce HTTPS protocol
-      if (!cleanedUrl.toLowerCase().startsWith('https://')) {
-        state = state.copyWith(errorMessage: 'URL must start with https://');
-        AppLogger.w('Rejected unencrypted HTTP connection attempt', tag: 'PartnerSync');
-        return false;
-      }
-
-      final baseUri = Uri.parse(cleanedUrl);
-      final queryParams = Map<String, dynamic>.from(baseUri.queryParameters);
-      queryParams['action'] = 'test';
-      queryParams['client'] = '2';
-      final uri = baseUri.replace(queryParameters: queryParams);
-
-      final response = await http.get(uri).timeout(const Duration(seconds: 10));
-      if (response.statusCode == 200) {
-        final body = response.body.trim();
-        if (body == 'ok' || body == 'ok:post-v1') {
-          state = state.copyWith(errorMessage: null);
-          return true;
-        } else if (body.contains('<!DOCTYPE') || body.contains('<html') || body.contains('accounts.google.com')) {
-          state = state.copyWith(
-            errorMessage: 'Permission Denied: Web App must be deployed with "Who has access: Anyone".',
-          );
-          return false;
-        } else {
-          state = state.copyWith(errorMessage: 'Unexpected script response: $body');
-          return false;
-        }
-      } else if (response.statusCode == 401 || response.statusCode == 403) {
-        state = state.copyWith(
-          errorMessage: 'Permission Denied (403): Deploy with "Execute as: Me" and "Who has access: Anyone".',
-        );
-        return false;
-      }
-      AppLogger.w('Test connection non-200 status: ${response.statusCode}', tag: 'PartnerSync');
-      state = state.copyWith(errorMessage: 'Server responded with status HTTP ${response.statusCode}.');
-      return false;
-    } catch (e, stack) {
-      AppLogger.e('Test connection error', error: e, stackTrace: stack, tag: 'PartnerSync');
-      state = state.copyWith(errorMessage: 'Connection timed out or failed. Please check internet and URL.');
+      await _verifyCapability(_setupEndpoint(url));
+      state = state.copyWith(errorMessage: null);
+      return true;
+    } catch (error) {
+      final message = partnerDeploymentError(error);
+      state = state.copyWith(errorMessage: 'Connection check — $message');
       return false;
     }
   }
@@ -463,16 +440,28 @@ class PartnerSyncNotifier extends StateNotifier<PartnerSyncState> {
   }
 
   Future<String?> generateInviteCode(String url) async {
-    final isValid = await testConnection(url);
-    if (!isValid) {
-      state = state.copyWith(errorMessage: 'Connection verification failed. Please check your Web App URL.');
+    final previousState = state;
+    final Uri endpoint;
+    final bool version3;
+    try {
+      endpoint = _setupEndpoint(url);
+      version3 = await _verifyCapability(endpoint);
+    } catch (error) {
+      final message = partnerDeploymentError(error);
+      state = state.copyWith(errorMessage: 'Connection check — $message');
       return null;
     }
-
-    final previousState = state;
-    final code = _generateRoomCode();
+    final code = _generateRandomKey(version3 ? 24 : 6);
     final secretPassword = _generateRandomKey(16);
     final secretSalt = _generateRandomKey(16);
+    if (version3) {
+      try {
+        await SnapshotTransport(endpoint, code, secretPassword).verifyHostSetup();
+      } catch (error) {
+        state = state.copyWith(errorMessage: partnerDeploymentError(error));
+        return null;
+      }
+    }
 
     final invitePayload = {
       'url': url.trim(),
@@ -493,7 +482,6 @@ class PartnerSyncNotifier extends StateNotifier<PartnerSyncState> {
       partnerCurrency: 'USD',
       partnerAccounts: [],
       partnerTransactions: [],
-      lastSyncTime: DateTime.now(),
       syncPassword: secretPassword,
       syncSalt: secretSalt,
     );
@@ -510,7 +498,9 @@ class PartnerSyncNotifier extends StateNotifier<PartnerSyncState> {
   }
 
   Future<bool> joinWithInviteCode(String inviteCode) async {
+    if (state.isSyncing || state.isConnected) return false;
     try {
+      if (inviteCode.length > 8192) throw const FormatException('Invitation code is too large.');
       state = state.copyWith(isSyncing: true, errorMessage: null);
 
       final invitePayload = ShareCodeEncoder.decode(inviteCode);
@@ -520,7 +510,8 @@ class PartnerSyncNotifier extends StateNotifier<PartnerSyncState> {
       final syncPassword = invitePayload['password'] as String? ?? '';
       final syncSalt = invitePayload['salt'] as String? ?? '';
 
-      if (url.isEmpty || room.isEmpty) {
+      if (url.isEmpty || !RegExp(r'^(?:[A-Za-z0-9]{6}|[A-Za-z0-9]{24})$').hasMatch(room) ||
+          parentSlot != 'A' || syncPassword.isEmpty || syncSalt.isEmpty) {
         throw Exception('Invalid invite code parameters.');
       }
 
@@ -530,6 +521,10 @@ class PartnerSyncNotifier extends StateNotifier<PartnerSyncState> {
       final isValid = await testConnection(url);
       if (!isValid) {
         throw Exception('Could not connect to the host spreadsheet script.');
+      }
+
+      if (room.length == 24 && !await _hasSnapshotV3(Uri.parse(url))) {
+        throw StateError('The host must deploy the current Apps Script before this room can sync.');
       }
 
       state = PartnerSyncState(
@@ -546,14 +541,12 @@ class PartnerSyncNotifier extends StateNotifier<PartnerSyncState> {
       );
 
       _startSyncTimer();
-      final success = await syncNow();
-      if (!success) {
-        throw Exception('Connected but failed to sync initial data.');
-      }
-
-      return true;
+      // Keep the verified room attached even if transfer fails. The existing
+      // Sync action can retry without asking the host to create a new room.
+      await _saveStateLocally();
+      return await syncNow();
     } catch (e) {
-      final errorMsg = _cleanExceptionMessage(e);
+      final errorMsg = e is FormatException ? 'Invalid invitation or deployment response.' : _cleanExceptionMessage(e);
       state = state.copyWith(
         isSyncing: false,
         isConnected: false,
@@ -564,7 +557,10 @@ class PartnerSyncNotifier extends StateNotifier<PartnerSyncState> {
     }
   }
 
-  Future<bool> syncNow({bool partnerJustJoined = false}) async {
+  Future<bool> syncNow({bool partnerJustJoined = false}) =>
+      _sync(partnerJustJoined: partnerJustJoined);
+
+  Future<bool> _sync({bool partnerJustJoined = false, String? partnerSnapshot}) async {
     if (!state.isConnected) return false;
     if (state.isSyncing) {
       debugPrint('[PartnerSync] Already syncing, skipping duplicate syncNow execution.');
@@ -579,58 +575,49 @@ class PartnerSyncNotifier extends StateNotifier<PartnerSyncState> {
         syncStatusMessage: 'Preparing sync payload...',
       );
 
-      // 1. Always upload local data so partner can always pull fresh host data
-      final localPayload = await _generateLocalPayload();
-      await _uploadData(localPayload);
-      await AppDatabase.clearSyncQueue();
+      // An invite is published after the first host upload. The join poll only
+      // needs to apply the guest snapshot it just fetched.
+      final joining = state.mySlot == 'B' && state.lastSyncTime == null;
+      // A guest must validate the host before publishing guest data.
+      final initialHostPayload = joining ? await _downloadData() : null;
+      if (joining && initialHostPayload == null) {
+        throw StateError('The host snapshot is unavailable. Ask the host to sync, then retry.');
+      }
+      if (partnerSnapshot == null && !joining) {
+        final localPayload = await _generateLocalPayload();
+        await _uploadData(localPayload);
+        await AppDatabase.clearSyncQueue();
+      }
 
       // HOST waiting for partner: upload-only guard.
       // Skip if partnerJustJoined=true (called by polling timer after detecting partner data).
-      if (!partnerJustJoined && state.mySlot == 'A' && state.partnerName == 'Waiting...') {
+      if (partnerSnapshot == null && !partnerJustJoined && state.mySlot == 'A' && state.partnerName == 'Waiting...') {
         AppLogger.i('Host upload complete — waiting for partner to join.', tag: 'PartnerSync');
         state = state.copyWith(
           isSyncing: false,
           syncProgress: 1.0,
           syncStatusMessage: 'Your data is ready — waiting for partner to connect...',
-          lastSyncTime: DateTime.now(),
         );
         await _saveStateLocally();
+        if (mounted && !(_syncTimer?.isActive ?? false)) _startSyncTimer();
         return true;
       }
 
       // 2. Import partner data (supports incremental sync)
-      final partnerDataStr = await _downloadData();
+      final partnerDataStr = initialHostPayload ?? partnerSnapshot ?? await _downloadData();
       if (partnerDataStr != null) {
         state = state.copyWith(
           syncProgress: 0.75,
-          syncStatusMessage: 'Processing partner payload...',
+          syncStatusMessage: 'Verifying partner snapshot…',
         );
 
-        // Decompress the gzip+base64url payload, then parse as JSON
-        Map<String, dynamic> decoded;
+        final Map<String, dynamic> decodedEnvelope;
         try {
-          final decompressed = _decompressPayload(partnerDataStr);
-          decoded = jsonDecode(decompressed) as Map<String, dynamic>;
+          decodedEnvelope = ShareCodeEncoder.decode(partnerDataStr);
         } catch (_) {
-          // Legacy fallback: try ShareCodeEncoder (old format)
-          try {
-            decoded = ShareCodeEncoder.decode(partnerDataStr);
-          } catch (e) {
-            final errStr = e.toString();
-            if (errStr.contains('Invalid base64 padding') || errStr.contains('FormatException')) {
-              throw Exception('Partner payload on server is corrupted or incomplete. Ask partner to tap Sync to re-upload.');
-            }
-            throw Exception('Failed to parse partner payload: $e');
-          }
+          throw const FormatException('Partner snapshot format is incomplete or corrupt. Ask your partner to sync again.');
         }
-
-        // Handle incremental sync response
-        if (decoded.containsKey('changes') && decoded.containsKey('isIncremental')) {
-          final changes = decoded['changes'] as Map<String, dynamic>;
-          final version = decoded['version'] as int? ?? 0;
-          decoded = changes;
-          state = state.copyWith(partnerVersion: version);
-        }
+        var decoded = decodedEnvelope;
         final signature = decoded['signature'];
         final ciphertext = decoded['encrypted'];
         final password = state.syncPassword;
@@ -638,7 +625,7 @@ class PartnerSyncNotifier extends StateNotifier<PartnerSyncState> {
         final partnerSlot = state.mySlot == 'A' ? 'B' : 'A';
         final sender = '${state.roomCode}__${partnerSlot}_data';
         final encryption = EncryptionService.instance;
-        if (signature != null || state.partnerAuthenticated) {
+        if (signature != null || state.partnerAuthenticated || password?.isNotEmpty == true || _usesSnapshotV3) {
           if (signature is! String ||
               ciphertext is! String ||
               password == null ||
@@ -655,6 +642,9 @@ class PartnerSyncNotifier extends StateNotifier<PartnerSyncState> {
           decoded = jsonDecode(json) as Map<String, dynamic>;
         }
 
+        if (decoded['profile'] is! Map || decoded['accounts'] is! List || decoded['transactions'] is! List) {
+          throw const FormatException('The partner snapshot is missing its required fields.');
+        }
         final profile = decoded['profile'] as Map<String, dynamic>? ?? {};
         final name = profile['name'] as String? ?? 'Partner';
         final currency = profile['currency'] as String? ?? 'USD';
@@ -679,10 +669,16 @@ class PartnerSyncNotifier extends StateNotifier<PartnerSyncState> {
 
         state = state.copyWith(
           syncProgress: 0.85,
-          syncStatusMessage: 'Reconciling shared transactions...',
+          syncStatusMessage: 'Applying verified partner data…',
         );
 
-        // 3. Reconcile partner data into local database
+        if (joining) {
+          final localPayload = await _generateLocalPayload();
+          await _uploadData(localPayload);
+          await AppDatabase.clearSyncQueue();
+        }
+
+        // 3. Apply verified data to the isolated partner view
         final oldPartnerTxs = state.partnerTransactions;
         final syncClient = SyncClient(_ref);
         await syncClient.reconcile(
@@ -693,30 +689,6 @@ class PartnerSyncNotifier extends StateNotifier<PartnerSyncState> {
           partnerPlanningMeta: partnerPlanningMeta,
         );
 
-        // 4. Bidirectional conflict detection for accounts with matching names
-        final List<ConflictRecord> detectedConflicts = [];
-        final localAccounts = _ref.read(accountsProvider).accounts;
-        for (var partnerAccount in accountsList) {
-          final matchingLocal = localAccounts.cast<Account?>().firstWhere(
-            (a) => a != null && a.name.toLowerCase().trim() == partnerAccount.name.toLowerCase().trim(),
-            orElse: () => null,
-          );
-          if (matchingLocal != null) {
-            final hasDiff = (matchingLocal.balance - partnerAccount.balance).abs() > 0.01 ||
-                matchingLocal.limitAmount != partnerAccount.limitAmount;
-            if (hasDiff) {
-              detectedConflicts.add(
-                ConflictRecord(
-                  type: 'account',
-                  name: matchingLocal.name,
-                  localData: matchingLocal.toMap(),
-                  partnerData: partnerAccount.toMap(),
-                ),
-              );
-            }
-          }
-        }
-
         state = state.copyWith(
           partnerName: name,
           partnerCurrency: currency,
@@ -725,7 +697,7 @@ class PartnerSyncNotifier extends StateNotifier<PartnerSyncState> {
           partnerTransactions: txList,
           isSyncing: false,
           lastSyncTime: DateTime.now(),
-          conflicts: detectedConflicts,
+          conflicts: const [],
           partnerVersion: state.partnerVersion + 1,
           partnerAuthenticated: signature != null,
           syncProgress: 1.0,
@@ -735,23 +707,19 @@ class PartnerSyncNotifier extends StateNotifier<PartnerSyncState> {
           _stopSyncTimer();
         }
       } else {
-        // Partner hasn't uploaded yet
-        state = state.copyWith(
-          isSyncing: false,
-          lastSyncTime: DateTime.now(),
-          syncProgress: 1.0,
-          syncStatusMessage: 'Sync completed!',
-        );
+        throw StateError('No partner snapshot is available. Ask your partner to sync and retry.');
       }
 
       await _saveStateLocally();
       return true;
     } catch (e) {
-      final errorMsg = _cleanExceptionMessage(e);
+      if (!mounted) return false;
+      final errorMsg = e is FormatException ? e.message
+          : e is StateError ? e.message : 'Partner transfer failed. Retry Sync.';
       state = state.copyWith(
         isSyncing: false,
         syncProgress: 0.0,
-        syncStatusMessage: null,
+        syncStatusMessage: 'Retry required',
         errorMessage: 'Sync failed: $errorMsg',
       );
       return false;
@@ -759,23 +727,10 @@ class PartnerSyncNotifier extends StateNotifier<PartnerSyncState> {
   }
 
   Future<void> resolveConflict(ConflictRecord conflict, bool keepLocal) async {
-    final updatedConflicts = List<ConflictRecord>.from(state.conflicts)
-      ..removeWhere((c) => c.name == conflict.name && c.type == conflict.type);
-
-    state = state.copyWith(conflicts: updatedConflicts);
+    // Legacy conflict records are display-only. Never copy a partner account
+    // into the personal ledger, even when two names happen to match.
+    state = state.copyWith(conflicts: const []);
     await _saveStateLocally();
-
-    if (!keepLocal) {
-      if (conflict.type == 'account') {
-        final partnerAccount = Account.fromMap(conflict.partnerData);
-        final localAccounts = _ref.read(accountsProvider).accounts;
-        final matchingLocal = localAccounts.firstWhere((a) => a.name == conflict.name);
-        final updatedAccount = partnerAccount.copyWith(id: matchingLocal.id);
-        await _ref.read(accountsProvider.notifier).updateAccount(updatedAccount, updateBalance: true);
-      }
-    }
-    // Perform manual sync to push the resolved state
-    await syncNow();
   }
 
   Future<String> _generateLocalPayload() async {
@@ -799,7 +754,13 @@ class PartnerSyncNotifier extends StateNotifier<PartnerSyncState> {
       ..sort((a, b) => b.date.compareTo(a.date));
 
     final sharedTxs = sortedTxs
-        .where((tx) => !tx.isPrivate && sharedAccountIds.contains(tx.accountId))
+        .where((tx) {
+          final destination = tx.transferToAccountId ??
+              AppDatabase.parseCreditCardTargetAccountId(tx.note ?? '') ??
+              AppDatabase.parseDestAccountId(tx.note ?? '');
+          return !tx.isPrivate && sharedAccountIds.contains(tx.accountId) &&
+              (destination == null || sharedAccountIds.contains(destination));
+        })
         .toList();
 
     // Find account names
@@ -833,8 +794,9 @@ class PartnerSyncNotifier extends StateNotifier<PartnerSyncState> {
 
     final password = state.syncPassword;
     final salt = state.syncSalt ?? 'default_salt';
-    // Legacy invite codes without keys keep their existing transport.
-    if (password == null || password.isEmpty) return _compressPayload(rawJson);
+    if (password == null || password.isEmpty) {
+      throw StateError('This room has obsolete credentials. Reconnect with a current encrypted invitation.');
+    }
 
     final sender = '${state.roomCode}__${state.mySlot}_data';
     final ciphertext = await compute(_encryptSnapshot, (rawJson, password, salt));
@@ -853,24 +815,6 @@ class PartnerSyncNotifier extends StateNotifier<PartnerSyncState> {
     final gzipped = GZipCodec().encode(bytes);
     // Use URL-safe base64 (no +/= chars that break URL query params)
     return base64Url.encode(gzipped);
-  }
-
-  /// Decompress a payload produced by [_compressPayload]
-  String _decompressPayload(String compressed) {
-    try {
-      // Pad base64url string if needed
-      final padded = compressed.padRight(
-        compressed.length + (4 - compressed.length % 4) % 4,
-        '=',
-      );
-      final gzipped = base64Url.decode(padded);
-      final bytes = GZipCodec().decode(gzipped);
-      return utf8.decode(List<int>.from(bytes));
-    } catch (e) {
-      // Fallback: maybe it's plain JSON (legacy payload)
-      AppLogger.w('Decompression failed, treating as raw JSON: $e', tag: 'PartnerSync');
-      return compressed;
-    }
   }
 
   List<String> _splitIntoChunks(String text, int chunkSize) {
@@ -907,44 +851,40 @@ class PartnerSyncNotifier extends StateNotifier<PartnerSyncState> {
       'action': 'set_snapshot',
       'key': key,
     });
-    final client = http.Client();
-    try {
-      final request = http.Request('POST', uri)
-        ..followRedirects = false
-        ..headers['content-type'] = 'text/plain; charset=utf-8'
-        ..body = payload;
-      var response = await client.send(request).timeout(const Duration(seconds: 60));
-      // Apps Script ContentService returns the result at a one-time GET URL.
-      if (response.statusCode == 302 || response.statusCode == 303) {
-        final location = response.headers['location'];
-        final redirect = location == null ? null : uri.resolve(location);
-        if (uri.host != 'script.google.com' ||
-            redirect == null ||
-            redirect.scheme != 'https' ||
-            redirect.host != 'script.googleusercontent.com' ||
-            redirect.userInfo.isNotEmpty ||
-            redirect.port != 443) {
-          throw StateError('Unexpected redirect from the partner server.');
-        }
-        await response.stream.drain<void>().timeout(const Duration(seconds: 15));
-        final follow = http.Request('GET', redirect)..followRedirects = false;
-        response = await client.send(follow).timeout(const Duration(seconds: 30));
-      }
-      final body = await response.stream.bytesToString().timeout(const Duration(seconds: 30));
-      if (response.statusCode != 200 || body.trim() != 'assembled') {
-        throw StateError('The partner server did not confirm the snapshot upload.');
-      }
-    } finally {
-      client.close();
+    if (await postSnapshot(uri, payload) != 'assembled') {
+      throw StateError('The partner server did not confirm the snapshot upload.');
+    }
+  }
+
+  Future<void> _verifyLegacyUpload(String payload) async {
+    state = state.copyWith(syncStatusMessage: 'Verifying uploaded data…');
+    final response = await http.get(_snapshotUri(state.mySlot))
+        .timeout(const Duration(seconds: 15));
+    if (response.statusCode != 200 || _parsePartnerResponse(response.body) != payload) {
+      throw StateError('The deployed script did not return the complete upload. Deploy the current Apps Script and retry.');
     }
   }
 
   Future<void> _uploadData(String payload) async {
     final key = '${state.roomCode}__${state.mySlot}_data';
     final endpoint = Uri.parse(state.webAppUrl);
+    if (_usesSnapshotV3) {
+      try {
+        if (state.syncPassword == null || !await _hasSnapshotV3(endpoint)) {
+          throw StateError('This room requires the current Apps Script deployment. Update the Web App and retry.');
+        }
+      } catch (error) {
+        throw StateError('Connection check — ${partnerDeploymentError(error)}');
+      }
+      await _snapshotTransport.upload(state.mySlot, payload, (message, progress) {
+        state = state.copyWith(syncStatusMessage: message, syncProgress: progress);
+      });
+      return;
+    }
     if (await _supportsPostUploads(endpoint)) {
       state = state.copyWith(syncStatusMessage: 'Uploading partner snapshot...');
       await _uploadSnapshot(endpoint, key, payload);
+      await _verifyLegacyUpload(payload);
       return;
     }
 
@@ -968,7 +908,8 @@ class PartnerSyncNotifier extends StateNotifier<PartnerSyncState> {
       String lastError = '';
 
       // Final chunk triggers GAS payload assembly, so give it a 60s timeout window
-      final timeoutSeconds = (i == total - 1) ? 60 : 45;
+      final isFinalChunk = i == total - 1;
+      final timeoutSeconds = isFinalChunk ? 60 : 45;
 
       while (!success && attempts < 3) {
         try {
@@ -987,7 +928,8 @@ class PartnerSyncNotifier extends StateNotifier<PartnerSyncState> {
 
           if (response.statusCode == 200) {
             final body = response.body.trim();
-            if (body == 'chunk_received' || body == 'assembled' || body == 'ok') {
+            if (body == 'assembled' ||
+                (!isFinalChunk && (body == 'chunk_received' || body == 'ok'))) {
               success = true;
               break;
             } else if (body.startsWith('<!DOCTYPE') || body.startsWith('<html')) {
@@ -996,7 +938,9 @@ class PartnerSyncNotifier extends StateNotifier<PartnerSyncState> {
               AppLogger.e(lastError, tag: 'PartnerSync');
               break; // Don't retry - structural error
             } else {
-              lastError = 'Unexpected server response: $body';
+              lastError = isFinalChunk
+                  ? 'The server did not acknowledge snapshot assembly'
+                  : 'The server did not acknowledge the upload chunk';
             }
           } else {
             lastError = 'HTTP ${response.statusCode}';
@@ -1005,11 +949,25 @@ class PartnerSyncNotifier extends StateNotifier<PartnerSyncState> {
           if (e is TimeoutException) {
             lastError = 'Server timed out on Chunk ${i + 1} of $total';
           } else {
-            lastError = e.toString();
+            lastError = 'Connection failed while uploading chunk ${i + 1} of $total';
           }
         }
         if (!success && attempts < 3) {
           await Future.delayed(Duration(seconds: attempts * 2));
+        }
+      }
+
+      if (!success && isFinalChunk) {
+        // Recover an upload whose final acknowledgment was lost, including
+        // older deployments that return only "ok". Compare the published
+        // snapshot so an incomplete upload cannot be reported as successful.
+        try {
+          final receipt = await http.get(_snapshotUri(state.mySlot))
+              .timeout(const Duration(seconds: 10));
+          success = receipt.statusCode == 200 &&
+              _parsePartnerResponse(receipt.body) == payload;
+        } catch (_) {
+          // The upload remains failed when the server cannot confirm it.
         }
       }
 
@@ -1021,26 +979,32 @@ class PartnerSyncNotifier extends StateNotifier<PartnerSyncState> {
         throw Exception('Upload chunk ${i + 1} of $total failed: $lastError');
       }
     }
+    await _verifyLegacyUpload(payload);
   }
 
-  Future<String?> _downloadData() async {
-    final partnerSlot = state.mySlot == 'A' ? 'B' : 'A';
-    final key = '${state.roomCode}__${partnerSlot}_data';
+  Uri _snapshotUri(String slot) {
+    final key = '${state.roomCode}__${slot}_data';
     final baseUri = Uri.parse(state.webAppUrl);
     final queryParams = Map<String, dynamic>.from(baseUri.queryParameters);
     queryParams['action'] = 'get';
     queryParams['key'] = key;
     queryParams.remove('since_version');
-    final uri = baseUri.replace(queryParameters: queryParams);
+    return baseUri.replace(queryParameters: queryParams);
+  }
 
+  Future<String?> _downloadData() async {
+    final uri = _snapshotUri(state.mySlot == 'A' ? 'B' : 'A');
     state = state.copyWith(
       syncProgress: 0.6,
       syncStatusMessage: 'Downloading partner changes...',
     );
 
+    if (_usesSnapshotV3) {
+      return _snapshotTransport.download(state.mySlot == 'A' ? 'B' : 'A');
+    }
+
     bool success = false;
     int attempts = 0;
-    String lastError = '';
     String responseBody = '';
 
     while (!success && attempts < 3) {
@@ -1051,11 +1015,9 @@ class PartnerSyncNotifier extends StateNotifier<PartnerSyncState> {
           responseBody = response.body;
           success = true;
           break;
-        } else {
-          lastError = 'HTTP status ${response.statusCode}';
         }
-      } catch (e) {
-        lastError = e.toString();
+      } catch (_) {
+        // Retry transient failures without exposing URLs or response data.
       }
       if (!success && attempts < 3) {
         await Future.delayed(Duration(seconds: attempts * 2));
@@ -1063,145 +1025,34 @@ class PartnerSyncNotifier extends StateNotifier<PartnerSyncState> {
     }
 
     if (!success) {
-      AppLogger.w('Download partner data failed: $lastError', tag: 'PartnerSync');
-      return null;
+      throw StateError('Could not download the partner snapshot. Check your connection and retry.');
     }
-
-    var trimmed = responseBody.trim();
-
-    // GAS HTML error page — script needs redeployment
-    if (trimmed.startsWith('<!DOCTYPE') || trimmed.startsWith('<html')) {
-      AppLogger.e('GAS returned HTML error page — redeploy Web App', tag: 'PartnerSync');
-      return null;  // Silently ignore, don't crash sync
-    }
-
-    // GAS plain-text error responses (e.g. 'Filter error, bad data', 'error: ...')
-    if (trimmed.isEmpty || trimmed == '404') {
-      AppLogger.i('No partner data on server yet.', tag: 'PartnerSync');
-      return null;
-    }
-    if (trimmed.startsWith('error:') || trimmed.startsWith('Filter error') ||
-        trimmed.startsWith('Exception') || trimmed.startsWith('TypeError')) {
-      AppLogger.w('GAS returned error: $trimmed — partner may not have synced yet.', tag: 'PartnerSync');
-      return null;  // Partner hasn't uploaded yet — treat as no-data, don't crash
-    }
-
-    // Strip leading apostrophe that old GAS template adds to prevent number conversion
-    if (trimmed.startsWith("'")) {
-      trimmed = trimmed.substring(1);
-    }
-
-    // Must start with a valid compressed payload char (base64url: A-Z, a-z, 0-9, -, _)
-    final firstChar = trimmed.isNotEmpty ? trimmed[0] : '';
-    final isBase64Url = RegExp(r'^[A-Za-z0-9\-_]').hasMatch(firstChar);
-    if (!isBase64Url) {
-      AppLogger.w('Partner payload has unexpected format (first char: $firstChar) — ignoring.', tag: 'PartnerSync');
-      return null;
-    }
-
-    return trimmed;
+    return _parsePartnerResponse(responseBody);
   }
 
-  Future<void> cleanupPartnerDataFromLocalDB() async {
-    try {
-      final partnerTxs = state.partnerTransactions;
-      final partnerAccounts = state.partnerAccounts;
-      if (partnerTxs.isEmpty && partnerAccounts.isEmpty) return;
-
-      final accountDao = AccountDao();
-      final transactionDao = TransactionDao();
-
-      // 1. Get all local accounts and transactions
-      final localAccounts = _ref.read(accountsProvider).accounts;
-      final localTxs = _ref.read(transactionsProvider).transactions;
-
-      // Identify joint account names
-      final jointAccountNames = <String>{};
-      final localAccountMap = <String, Account>{};
-      
-      for (var acc in localAccounts) {
-        if (acc.isShared) {
-          localAccountMap[acc.name.toLowerCase().trim()] = acc;
-        }
-      }
-
-      for (var pAcc in partnerAccounts) {
-        final nameKey = pAcc.name.toLowerCase().trim();
-        if (localAccountMap.containsKey(nameKey)) {
-          jointAccountNames.add(nameKey);
-        }
-      }
-
-      // 2. Identify partner transactions to delete
-      // We ONLY delete transactions that belong to partner accounts that are NOT joint accounts!
-      final nonJointPartnerTxs = partnerTxs.where((ptx) =>
-        !jointAccountNames.contains(ptx.accountName.toLowerCase().trim())
-      ).toList();
-
-      if (nonJointPartnerTxs.isEmpty && partnerAccounts.isEmpty) return;
-
-      final partnerTxKeys = nonJointPartnerTxs.map((ptx) =>
-        "${ptx.title.toLowerCase().trim()}_${ptx.amount.toStringAsFixed(2)}_${ptx.type}_${ptx.date.toIso8601String().substring(0, 10)}_${ptx.accountName.toLowerCase().trim()}"
-      ).toSet();
-
-      // Map local accounts by ID for fast lookup
-      final localAccountIdMap = {for (var a in localAccounts) a.id: a};
-
-      final List<Transaction> txsToDelete = [];
-      for (var tx in localTxs) {
-        final acc = localAccountIdMap[tx.accountId];
-        if (acc == null) continue;
-        final key = "${tx.title.toLowerCase().trim()}_${tx.amount.toStringAsFixed(2)}_${tx.type}_${tx.date.toIso8601String().substring(0, 10)}_${acc.name.toLowerCase().trim()}";
-        if (partnerTxKeys.contains(key)) {
-          txsToDelete.add(tx);
-        }
-      }
-
-      // Delete transactions from SQLite
-      for (var tx in txsToDelete) {
-        await transactionDao.deleteTransaction(tx);
-      }
-
-      // 3. Reload transactions provider
-      await _ref.read(transactionsProvider.notifier).loadTransactions();
-      final updatedLocalTxs = _ref.read(transactionsProvider).transactions;
-
-      // 4. Identify partner accounts to delete
-      // We delete any account in SQLite whose name matches a partner account name,
-      // provided it is NOT a joint account (i.e. it was imported by the sync client).
-      final partnerAccountNames = partnerAccounts.map((pa) => pa.name.toLowerCase().trim()).toSet();
-      
-      final txCounts = <int, int>{};
-      for (var tx in updatedLocalTxs) {
-        txCounts[tx.accountId] = (txCounts[tx.accountId] ?? 0) + 1;
-      }
-
-      for (var acc in localAccounts) {
-        if (acc.id == null) continue;
-        final nameKey = acc.name.toLowerCase().trim();
-        // If it matches a partner account and is NOT a joint account
-        if (partnerAccountNames.contains(nameKey) && !jointAccountNames.contains(nameKey)) {
-          final count = txCounts[acc.id] ?? 0;
-          if (count == 0) {
-            await accountDao.deleteAccount(acc.id!);
-          }
-        }
-      }
-
-      // 5. Reload accounts and transactions providers to refresh UI
-      await _ref.read(accountsProvider.notifier).loadAccounts();
-      await _ref.read(transactionsProvider.notifier).loadTransactions();
-
-      debugPrint('[PartnerSync] Cleanup of database completed successfully.');
-    } catch (e, stack) {
-      debugPrint('[PartnerSync] Error during database cleanup: $e\n$stack');
+  String? _parsePartnerResponse(String body) {
+    var payload = body.trim();
+    if (payload.isEmpty || payload == '404') return null;
+    if (payload.startsWith('<!DOCTYPE') || payload.startsWith('<html') ||
+        payload.startsWith('error:') || payload.startsWith('Filter error') ||
+        payload.startsWith('Exception') || payload.startsWith('TypeError')) {
+      throw const FormatException('The partner server returned an error. Check the sharing setup and retry.');
     }
+
+    // Older spreadsheet scripts prefix data with an apostrophe to preserve text.
+    if (payload.startsWith("'")) payload = payload.substring(1);
+    payload = payload.replaceAll(RegExp(r'\s+'), '');
+    if (!RegExp(r'^[A-Za-z0-9_-]+={0,2}$').hasMatch(payload)) {
+      throw const FormatException('The partner server returned an invalid snapshot.');
+    }
+    return payload;
   }
 
   Future<void> disconnect() async {
+    if (state.isSyncing) return;
     _stopSyncTimer();
-    await cleanupPartnerDataFromLocalDB();
-    
+    final room = state.roomCode;
+
     state = PartnerSyncState(
       isConnected: false,
       roomCode: '',
@@ -1218,6 +1069,7 @@ class PartnerSyncNotifier extends StateNotifier<PartnerSyncState> {
       if (await file.exists()) {
         await file.delete();
       }
+      await _credentials.delete(key: 'partner-room-$room');
     } catch (_) {}
   }
 

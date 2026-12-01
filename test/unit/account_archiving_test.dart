@@ -1,4 +1,6 @@
 import 'dart:convert';
+import 'dart:io';
+import 'package:flutter/services.dart';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart' hide Transaction;
@@ -14,6 +16,7 @@ import 'package:money_manager/models/transaction.dart';
 import 'package:money_manager/models/user_profile.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   late Database db;
   late AccountDao accountDao;
   late TransactionDao transactionDao;
@@ -300,7 +303,24 @@ void main() {
     expect(accounts.firstWhere((account) => account.id == entry.transferToAccountId).balance, 20);
     expect(entry.isBudgetIncluded, isFalse);
 
-    final csv = await service.exportDataToCsv();
+    // Export uses a separate read-only connection to a persisted ledger.
+    final exportFolder = await Directory.systemTemp.createTemp('csv_round_trip_');
+    final persistedPath = '${exportFolder.path}/source.db';
+    await db.execute('VACUUM INTO ?', [persistedPath]);
+    final persisted = await databaseFactory.openDatabase(persistedPath);
+    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    const pathChannel = MethodChannel('plugins.flutter.io/path_provider');
+    messenger.setMockMethodCallHandler(pathChannel, (_) async => exportFolder.path);
+    final String csv;
+    try {
+      AppDatabase.setMockDatabase(persisted);
+      csv = await service.exportDataToCsv();
+    } finally {
+      AppDatabase.setMockDatabase(db);
+      messenger.setMockMethodCallHandler(pathChannel, null);
+      await persisted.close();
+      await exportFolder.delete(recursive: true);
+    }
     await service.importDataFromCsv(csv);
     final before = await db.query('transaction_log');
     const badRow = 'invalid,Coffee,5,expense,Other,Checking,,none,,no,,yes';

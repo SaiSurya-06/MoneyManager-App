@@ -15,7 +15,7 @@ class GlassmorphismCard extends StatelessWidget {
     super.key,
     required this.child,
     this.borderRadius = 20.0,
-    this.blur = 15.0,
+    this.blur = 0.0,
     this.color,
     this.borderColor,
     this.padding = const EdgeInsets.all(20.0),

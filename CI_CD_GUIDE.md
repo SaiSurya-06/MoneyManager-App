@@ -19,6 +19,6 @@ Resolve release signing before publishing an update. Existing Android installati
 
 ## Publish
 
-In GitHub Actions, manually run **Flutter CI/CD** from the default branch with **Publish a signed APK from the default branch** enabled. The release job starts after CI succeeds and any environment approval is granted. It verifies the certificate, application ID, and version and publishes the APK and SHA-256 checksum to GitHub Releases.
+In GitHub Actions, manually run **Flutter CI/CD** from the default branch with **Build and verify a signed APK for internal testing** to create a private workflow artifact. The protected `android-release` environment controls access to signing credentials. To publish after release-owner approval, enable **Publish a signed APK from the default branch**. The workflow verifies the certificate, application ID, version, and APK checksum.
 
-Release version names come from `pubspec.yaml`. For version 1.1.2 and workflow run 70, the release is named **Money Manager 1.1.2 (Build 70)** and the asset is `Money-Manager-1.1.2-build70.apk`. The workflow run number provides the Android version code. Check that this exceeds the version code used by the intended distribution channel when migrating to a new workflow or release channel.
+Release version names come from `pubspec.yaml`. For version 1.1.2 and workflow run 70, the release is named **Money Manager 1.1.2 (Build 70)** and the asset is `Money-Manager-1.1.2-build70.apk`. The workflow run number provides the Android version code. Set the environment variable `RELEASE_PREVIOUS_VERSION_CODE` to the highest Android version code in the intended distribution channel. The workflow defaults to 63 and rejects candidates that do not exceed the configured value.

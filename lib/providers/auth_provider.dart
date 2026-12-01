@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 import 'dart:typed_data';
@@ -89,6 +90,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
   final LocalAuthentication _localAuth = LocalAuthentication();
   final FlutterSecureStorage _secureStorage = const FlutterSecureStorage();
 
+  Future<void>? _profileCheck;
   bool _verifyingPin = false;
   bool _settingUpPin = false;
 
@@ -103,6 +105,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
         if (timeParts.length == 2) {
           final hour = int.parse(timeParts[0]);
           final minute = int.parse(timeParts[1]);
+          await NotificationService.instance.initialize();
           await NotificationService.instance.scheduleDailyReminder(hour, minute);
         }
       } catch (e) {
@@ -110,6 +113,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
       }
     } else {
       try {
+        await NotificationService.instance.initialize();
         await NotificationService.instance.cancelDailyReminder();
       } catch (e) {
         AppLogger.w('Failed to cancel daily reminder', error: e, tag: 'AuthProvider');
@@ -117,10 +121,18 @@ class AuthNotifier extends StateNotifier<AuthState> {
     }
   }
 
-  Future<void> checkProfile() async {
+  Future<void> checkProfile() =>
+      _profileCheck ??= _loadProfiles().whenComplete(() {
+        _profileCheck = null;
+      });
+
+  Future<void> _loadProfiles() async {
     try {
-      final profiles = await _profileDao.getAllProfiles();
-      final isBioAvailable = await _checkBiometricsAvailability();
+      final profileLoad = _profileDao.getAllProfiles();
+      final biometricsCheck = _checkBiometricsAvailability();
+      final profiles = await profileLoad;
+      final isBioAvailable = await biometricsCheck;
+      if (!mounted) return;
       
       if (profiles.isEmpty) {
         state = AuthState(
@@ -151,12 +163,12 @@ class AuthNotifier extends StateNotifier<AuthState> {
           isBiometricAvailable: isBioAvailable,
         );
         if (activeProfile != null) {
-          await _scheduleReminderIfEnabled(activeProfile);
+          unawaited(_scheduleReminderIfEnabled(activeProfile));
         }
       }
     } catch (e, stack) {
       AppLogger.e('Database error checking profile', error: e, stackTrace: stack, tag: 'AuthProvider');
-      state = state.copyWith(errorMessage: 'Database error: $e');
+      if (mounted) state = state.copyWith(errorMessage: 'Could not load your profile.');
     }
   }
 

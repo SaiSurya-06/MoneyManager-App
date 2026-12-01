@@ -5,10 +5,13 @@ import '../../providers/money_intelligence_provider.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/budgets_provider.dart';
 import '../../providers/categories_provider.dart';
-import '../../providers/money_map_view_model.dart';
+import '../../providers/monthly_budget_summary_provider.dart';
+import '../../core/utils/money.dart';
 import '../../core/utils/currency_formatter.dart';
 import '../../widgets/common/glassmorphism_card.dart';
 import 'widgets/planning_wizard.dart';
+import 'widgets/budget_guide.dart';
+import 'widgets/financial_info.dart';
 import 'widgets/plan_tab.dart';
 import 'widgets/track_tab.dart';
 import 'widgets/adjust_tab.dart';
@@ -27,16 +30,7 @@ class _BudgetsPageState extends ConsumerState<BudgetsPage> {
   int _selectedTab = 0;
   bool _showWizard = false;
 
-  String _getGreeting() {
-    final hour = DateTime.now().hour;
-    if (hour < 12) {
-      return 'Good Morning';
-    } else if (hour < 17) {
-      return 'Good Afternoon';
-    } else {
-      return 'Good Evening';
-    }
-  }
+
 
   void _selectMonth(BuildContext context, WidgetRef ref, String currentMonthStr) {
     final parts = currentMonthStr.split('-');
@@ -149,9 +143,7 @@ class _BudgetsPageState extends ConsumerState<BudgetsPage> {
                         ElevatedButton(
                           onPressed: () {
                             final monthStr = '$selectedYear-${selectedMonth.toString().padLeft(2, '0')}';
-                            ref.read(planningStateProvider.notifier).changeMonth(monthStr);
-                            ref.read(budgetsProvider.notifier).selectMonth(monthStr);
-                            ref.read(moneyIntelligenceProvider.notifier).selectMonth(monthStr);
+                            ref.read(selectMoneyMapMonthProvider)(monthStr);
                             Navigator.pop(context);
                           },
                           style: ElevatedButton.styleFrom(
@@ -278,10 +270,9 @@ class _BudgetsPageState extends ConsumerState<BudgetsPage> {
                   ),
                   const SizedBox(height: 32),
                   ElevatedButton.icon(
-                    onPressed: () {
-                      setState(() {
-                        _showWizard = true;
-                      });
+                    onPressed: () async {
+                      await showFirstBudgetGuide(context);
+                      if (mounted) setState(() => _showWizard = true);
                     },
                     icon: const Icon(Icons.arrow_forward),
                     label: const Text("Let's Plan Your Budget"),
@@ -359,7 +350,7 @@ class _BudgetsPageState extends ConsumerState<BudgetsPage> {
           IconButton(
             icon: const Icon(Icons.calendar_month),
             tooltip: 'Select Month',
-            onPressed: () => _selectMonth(context, ref, planningState.selectedMonth),
+            onPressed: () => _selectMonth(context, ref, ref.read(budgetsProvider).selectedMonth),
           ),
           IconButton(
             icon: const Icon(Icons.refresh),
@@ -476,7 +467,7 @@ class _BudgetsPageState extends ConsumerState<BudgetsPage> {
   ) {
     final budgetsState = ref.watch(budgetsProvider);
     final categoriesState = ref.watch(categoriesProvider);
-    final moneyMapState = ref.watch(moneyMapViewModelProvider);
+    final summary = ref.watch(monthlyBudgetSummaryProvider(null));
 
     if (budgetsState.isLoading || categoriesState.isLoading) {
       return const Center(
@@ -484,100 +475,37 @@ class _BudgetsPageState extends ConsumerState<BudgetsPage> {
       );
     }
 
-    final totalIncome = state.salary + state.otherIncome;
-    final totalPct = state.needsPct + state.wantsPct + state.savingsPct + state.investmentsPct + state.emergencyPct;
-    final userName = ref.watch(authProvider).profile?.name ?? 'Surya';
-
-    // Time-based greeting
-    final greeting = '${_getGreeting()}, $userName 👋';
+    final incomeMinor = Money.fromMajorUnits(state.salary).minorUnits +
+        Money.fromMajorUnits(state.otherIncome).minorUnits;
+    final allocatedPct = state.needsPct + state.wantsPct + state.savingsPct +
+        state.investmentsPct + state.emergencyPct;
+    final allocatedMinor = budgetsState.budgets.isEmpty
+        ? (incomeMinor * (allocatedPct * 100).round() + 5000) ~/ 10000
+        : budgetsState.budgets.fold(0, (sum, budget) => sum + budget.limitAmountMinor);
+    final currency = ref.watch(authProvider).profile?.preferredCurrency ?? 'INR';
+    final isCurrentMonth = budgetsState.selectedMonth ==
+        DateTime.now().toIso8601String().substring(0, 7);
+    final today = isCurrentMonth && summary.totalBudgetMinor > 0 ? summary.today : null;
 
     return SingleChildScrollView(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const SizedBox(height: 12),
-          // Greeting Section
-          Text(
-            greeting,
-            style: TextStyle(
-              fontSize: 22,
-              fontWeight: FontWeight.bold,
-              color: textColor,
-              fontFamily: 'Inter',
+          GlassmorphismCard(
+            padding: const EdgeInsets.all(12),
+            child: Wrap(
+              spacing: 20,
+              runSpacing: 8,
+              children: [
+                FinancialValue(FinancialMetric.plannedIncome, CurrencyFormatter.format(incomeMinor / 100, currency)),
+                FinancialValue(FinancialMetric.allocatedIncome, CurrencyFormatter.format(allocatedMinor / 100, currency)),
+                FinancialValue(FinancialMetric.unallocatedIncome, CurrencyFormatter.format((incomeMinor - allocatedMinor) / 100, currency)),
+                if (today != null)
+                  FinancialValue(FinancialMetric.today, CurrencyFormatter.format(today.remainingMinor / 100, currency)),
+              ],
             ),
           ),
-          const SizedBox(height: 4),
-          const Text(
-            'Your monthly financial blueprint overview',
-            style: TextStyle(color: Colors.grey, fontSize: 13),
-          ),
-          const SizedBox(height: 20),
-
-          // Overview Cards Row
-          Row(
-            children: [
-              Expanded(
-                child: GlassmorphismCard(
-                  child: Padding(
-                    padding: const EdgeInsets.all(16.0),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Row(
-                          children: [
-                            Icon(Icons.bolt, color: Colors.amberAccent, size: 18),
-                            SizedBox(width: 6),
-                            Text('Safe to Spend', style: TextStyle(color: Colors.grey, fontSize: 11, fontWeight: FontWeight.w600)),
-                          ],
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          CurrencyFormatter.format(moneyMapState.safeToSpendToday, 'INR'),
-                          style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: textColor, fontFamily: 'Inter'),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          '${moneyMapState.daysRemaining} days remaining',
-                          style: const TextStyle(color: Colors.grey, fontSize: 10),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: GlassmorphismCard(
-                  child: Padding(
-                    padding: const EdgeInsets.all(16.0),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Row(
-                          children: [
-                            Icon(Icons.payments_outlined, color: Colors.blueAccent, size: 18),
-                            SizedBox(width: 6),
-                            Text('Planned Income', style: TextStyle(color: Colors.grey, fontSize: 11, fontWeight: FontWeight.w600)),
-                          ],
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          CurrencyFormatter.format(totalIncome, 'INR'),
-                          style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: textColor, fontFamily: 'Inter'),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          'Allocated: ${totalPct.toStringAsFixed(0)}%',
-                          style: const TextStyle(color: Colors.grey, fontSize: 10),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 24),
+          const SizedBox(height: 8),
 
           // Daily Spending Calendar with Rollover
           const DailySpendingCalendar(),

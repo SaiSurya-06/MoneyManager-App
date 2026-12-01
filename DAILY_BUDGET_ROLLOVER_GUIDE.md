@@ -34,3 +34,7 @@ The Money Map Daily Spending Calendar provides daily budget tracking with chrono
 - **7-Column Calendar Grid**: Visual status dot, actual spent, and available allowance per cell.
 - **Agenda / List Toggle**: View as an chronological daily scrollable list.
 - **Day Detail Modal**: Complete accounting breakdown (Base, Carried In, Available, Spent, Carried Out) plus transaction register for that day.
+
+## UAT clarification
+
+Signed rollover applies only to elapsed dates in one month. The last day's remainder or deficit is a historical report value. The next month's first day starts with zero rollover. Future dates show their base projection and recorded eligible spending separately, with no finalized carry. See the [authoritative month rules](MONTHLY_BUDGET_BUSINESS_RULES.md).

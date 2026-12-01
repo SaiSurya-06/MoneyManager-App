@@ -110,6 +110,7 @@ class TransactionDao {
       if (count != 1) throw StateError('The transaction could not be updated.');
       await _adjustBalances(txn, saved, -1);
       await _adjustBalances(txn, newTx, 1);
+      await _markMonthlyReportsOutdated(txn, [saved.date, newTx.date]);
       return count;
     });
   }
@@ -130,7 +131,22 @@ class TransactionDao {
     final count = await db.delete('transaction_log', where: 'id = ?', whereArgs: [id]);
     if (count != 1) throw StateError('The transaction could not be deleted.');
     await _adjustBalances(db, saved, -1);
+    await _markMonthlyReportsOutdated(db, [saved.date]);
     return count;
+  }
+
+  Future<void> _markMonthlyReportsOutdated(
+    DatabaseExecutor db, List<DateTime> dates,
+  ) async {
+    final tables = await db.rawQuery(
+      "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'report_history'",
+    );
+    if (tables.isEmpty) return;
+    final months = dates.map((date) => date.toIso8601String().substring(0, 7)).toSet();
+    for (final month in months) {
+      await db.update('report_history', {'file_size_bytes': 0},
+          where: 'reporting_month = ?', whereArgs: [month]);
+    }
   }
 
   Future<void> _adjustBalances(

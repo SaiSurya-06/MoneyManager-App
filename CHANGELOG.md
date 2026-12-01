@@ -5,6 +5,51 @@ The project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html
 
 ---
 
+## Build 92 functional acceptance
+
+- The repository owner passed all 11 consolidated credit-card scenarios and all 15 application checks on Android. Build 92 is the frozen functional baseline.
+- The production release remains on hold for integration approval, signing continuity and native Android upgrade verification.
+
+## Accounts utilization rendering
+
+- Give the billed and unbilled utilization fills the full track height so both colors paint.
+
+## Credit card billing cycle
+
+- Configure estimated statements and following-month due days per card.
+- See billed, unbilled and overdue amounts alongside the existing outstanding and available credit.
+- Preserve unpaid statement dates and allocate posted credits to the oldest statement first.
+- Preserve the billing setup in SQLite and JSON backups.
+
+## Partner Sharing and native Android upgrades
+
+- Verify staged partner snapshots by room and sender, and require legacy upload read-back before confirming success.
+- Keep retryable partner errors and previously verified snapshots visible without changing personal ledger records.
+- Validate Partner Sharing host setup before sending financial data. Report actionable deployment and snapshot failure stages.
+- Remove the App Updates settings panel and custom APK installer. Android handles installation of manually downloaded, compatible APKs.
+- Set explicit version codes, verify APK package metadata and checksums, and support protected, dedicated internal signing.
+
+## Build 80 UAT follow-up
+
+- Separate export from application database initialization and reconciliation. SQLite, JSON and CSV now read stable copies of the ledger.
+- Use lighter scrolling cards, lazy category budget rows and off-isolate processing for large recurrence projections.
+- Add a reusable budget guide and accessible financial explanations in Money Map.
+- Build an isolated Android profile APK for performance UAT.
+
+## Failed UAT follow-up
+
+- Separate SQLite snapshot, validation and Android handoff errors. Recover legacy missing category IDs on the export copy while preserving the active ledger.
+- Keep rollover within its calendar month. Show available spending today separately from planned and unallocated income.
+- Distinguish future projections from recorded spending and mark edited historical reports outdated.
+
+## Unreleased stabilization candidate
+
+- Defer reminder scheduling and report catch-up outside initial app launch.
+- Reduce repeated Money Map reads and refreshes, and show spending, remaining amounts, and daily details together.
+- Keep partner sync pending or failed when the other snapshot is missing, and verify legacy upload assembly.
+- Save, share and upload validated SQLite snapshots that include committed WAL transactions.
+- Verify signed internal Android candidates and enforce a release version code above the distributed baseline.
+
 ## [2.0.0-prod] - 2026-11-14
 
 ### CRITICAL: Financial Precision & Database Migration (F01)

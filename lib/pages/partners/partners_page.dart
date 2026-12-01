@@ -19,241 +19,7 @@ import '../../models/transaction.dart';
 import 'widgets/partner_credit_card_usage_card.dart';
 
 
-const String _gasCodeTemplate = '''// Google Apps Script - Money Manager Partner Sync (High-Reliability Engine v2)
-// Deploy as: Web App | Execute as: Me | Who has access: Anyone
 
-function doGet(e) {
-  try {
-    var params = (e && e.parameter) ? e.parameter : {};
-    var action = params.action || "";
-    
-    // Quick health-check: runs without locks for instant response
-    if (action === "test") {
-      return ContentService.createTextOutput("ok").setMimeType(ContentService.MimeType.TEXT);
-    }
-    
-    var sheet = getOrCreateSheet();
-    
-    // Read action
-    if (action === "get") {
-      var key = params.key;
-      if (!key) {
-        return ContentService.createTextOutput("error: missing key").setMimeType(ContentService.MimeType.TEXT);
-      }
-      var val = getValueByKey(sheet, key);
-      if (val === null || val === undefined || val === "") {
-        return ContentService.createTextOutput("404").setMimeType(ContentService.MimeType.TEXT);
-      }
-      return ContentService.createTextOutput(val).setMimeType(ContentService.MimeType.TEXT);
-    }
-    
-    // Write chunk action
-    if (action === "set_chunk") {
-      var key = params.key;
-      var index = parseInt(params.index, 10);
-      var total = parseInt(params.total, 10);
-      var val = params.val || "";
-      
-      if (!key || isNaN(index) || isNaN(total)) {
-        return ContentService.createTextOutput("error: missing params").setMimeType(ContentService.MimeType.TEXT);
-      }
-      
-      // Use LockService to prevent race conditions when both partners sync simultaneously
-      var lock = LockService.getScriptLock();
-      try {
-        var hasLock = lock.tryLock(25000);
-        if (!hasLock) {
-          return ContentService.createTextOutput("error: server busy, please retry").setMimeType(ContentService.MimeType.TEXT);
-        }
-        
-        var chunkKey = key + "_chunk_" + index;
-        
-        // Single chunk optimization: if total == 1, save directly to the main key
-        if (total === 1) {
-          setValueByKey(sheet, key, val, [chunkKey]);
-          return ContentService.createTextOutput("assembled").setMimeType(ContentService.MimeType.TEXT);
-        }
-        
-        // Save current chunk
-        setValueByKey(sheet, chunkKey, val);
-        
-        // Re-read data to verify all chunks
-        var allData = sheet.getDataRange().getValues();
-        var chunkMap = {};
-        for (var r = 1; r < allData.length; r++) {
-          var rowKey = String(allData[r][0]);
-          if (rowKey.indexOf(key + "_chunk_") === 0) {
-            var cStr = String(allData[r][1]);
-            if (cStr.charAt(0) === "'") { cStr = cStr.substring(1); }
-            chunkMap[rowKey] = cStr;
-          }
-        }
-        
-        // Check if all chunks from 0 to total - 1 exist
-        var allPresent = true;
-        var fullChunks = [];
-        var chunkKeysToDelete = [];
-        for (var i = 0; i < total; i++) {
-          var cKey = key + "_chunk_" + i;
-          chunkKeysToDelete.push(cKey);
-          if (!chunkMap[cKey]) {
-            allPresent = false;
-            break;
-          }
-          fullChunks.push(chunkMap[cKey]);
-        }
-        
-        if (allPresent) {
-          var fullVal = fullChunks.join("");
-          // Atomically set fullVal AND remove all chunk rows in a single batch operation
-          setValueByKey(sheet, key, fullVal, chunkKeysToDelete);
-          return ContentService.createTextOutput("assembled").setMimeType(ContentService.MimeType.TEXT);
-        }
-        
-        return ContentService.createTextOutput("chunk_received").setMimeType(ContentService.MimeType.TEXT);
-      } finally {
-        lock.releaseLock();
-      }
-    }
-    
-    return ContentService.createTextOutput("error: unknown action: " + action).setMimeType(ContentService.MimeType.TEXT);
-  } catch (err) {
-    return ContentService.createTextOutput("error: " + err.toString()).setMimeType(ContentService.MimeType.TEXT);
-  }
-}
-
-function getOrCreateSheet() {
-  var ss = null;
-  try {
-    ss = SpreadsheetApp.getActiveSpreadsheet();
-  } catch(e) {
-    ss = null;
-  }
-  
-  if (!ss) {
-    var props = PropertiesService.getScriptProperties();
-    var ssId = props.getProperty("SPREADSHEET_ID");
-    if (ssId) {
-      try {
-        ss = SpreadsheetApp.openById(ssId);
-      } catch(e) {
-        ss = null;
-      }
-    }
-    if (!ss) {
-      ss = SpreadsheetApp.create("MoneyManager Partner Sync");
-      props.setProperty("SPREADSHEET_ID", ss.getId());
-    }
-  }
-  
-  var sheet = ss.getSheetByName("SyncData");
-  if (!sheet) {
-    sheet = ss.insertSheet("SyncData");
-    sheet.appendRow(["Key", "Value", "UpdatedAt"]);
-    sheet.setFrozenRows(1);
-    sheet.getRange("A:C").setNumberFormat("@");
-  }
-  return sheet;
-}
-
-function getValueByKey(sheet, key) {
-  var data = sheet.getDataRange().getValues();
-  
-  // 1. Direct single-cell lookup
-  for (var i = 1; i < data.length; i++) {
-    if (String(data[i][0]) === String(key)) {
-      var val = data[i][1];
-      if (val === null || val === undefined || val === "") return null;
-      var str = String(val);
-      if (str.charAt(0) === "'") { str = str.substring(1); }
-      return str;
-    }
-  }
-  
-  // 2. Multi-part lookup (if value exceeded Google Sheets 45,000 char per-cell limit)
-  var parts = [];
-  var partIdx = 0;
-  while (true) {
-    var partKey = key + "__p" + partIdx;
-    var found = false;
-    for (var j = 1; j < data.length; j++) {
-      if (String(data[j][0]) === partKey) {
-        var pVal = data[j][1];
-        if (pVal !== null && pVal !== undefined) {
-          var pStr = String(pVal);
-          if (pStr.charAt(0) === "'") { pStr = pStr.substring(1); }
-          parts.push(pStr);
-          found = true;
-          break;
-        }
-      }
-    }
-    if (!found) break;
-    partIdx++;
-  }
-  
-  if (parts.length > 0) {
-    return parts.join("");
-  }
-  
-  return null;
-}
-
-/**
- * High-performance batch updater:
- * Updates keys and deletes specified keys in ONE atomic memory pass.
- * Automatically splits payloads > 45,000 chars into multiple cells to avoid Google Sheets cell limits.
- * Prepends "'" to prevent Google Sheets from interpreting values as formulas.
- */
-function setValueByKey(sheet, key, value, keysToDelete) {
-  keysToDelete = keysToDelete || [];
-  var data = sheet.getDataRange().getValues();
-  var dateStr = new Date().toISOString();
-  var strVal = String(value);
-  
-  var deleteMap = {};
-  for (var d = 0; d < keysToDelete.length; d++) {
-    deleteMap[keysToDelete[d]] = true;
-  }
-  
-  // Also delete any existing multi-part keys for this key
-  for (var p = 0; p < 20; p++) {
-    deleteMap[key + "__p" + p] = true;
-  }
-  deleteMap[key] = true;
-  
-  var newRows = [];
-  if (data.length > 0) {
-    newRows.push(data[0]); // Header row
-  } else {
-    newRows.push(["Key", "Value", "UpdatedAt"]);
-  }
-  
-  // Filter out deleted / updated rows in memory
-  for (var r = 1; r < data.length; r++) {
-    var k = String(data[r][0]);
-    if (!deleteMap[k]) {
-      newRows.push(data[r]);
-    }
-  }
-  
-  // Split into parts if string exceeds 45,000 characters
-  var MAX_CELL_LEN = 45000;
-  if (strVal.length > MAX_CELL_LEN) {
-    var partIdx = 0;
-    for (var offset = 0; offset < strVal.length; offset += MAX_CELL_LEN) {
-      var chunk = strVal.substring(offset, offset + MAX_CELL_LEN);
-      newRows.push([key + "__p" + partIdx, "'" + chunk, dateStr]);
-      partIdx++;
-    }
-  } else {
-    newRows.push([key, "'" + strVal, dateStr]);
-  }
-  
-  // Atomic single-call write to Google Sheets
-  sheet.clearContents();
-  sheet.getRange(1, 1, newRows.length, 3).setNumberFormat("@").setValues(newRows);
-}''';
 
 class PartnersPage extends ConsumerStatefulWidget {
   const PartnersPage({super.key});
@@ -271,6 +37,8 @@ class _PartnersPageState extends ConsumerState<PartnersPage> with SingleTickerPr
   final TextEditingController _searchController = TextEditingController();
 
   bool _isTestingConnection = false;
+  bool _isHosting = false;
+  bool _hostingFailed = false;
   bool _testingSuccess = false;
   String? _generatedInviteCode;
   String _searchQuery = '';
@@ -303,9 +71,8 @@ class _PartnersPageState extends ConsumerState<PartnersPage> with SingleTickerPr
         ToastNotification.show(context, 'Apps Script template copied to clipboard!');
       }
     } catch (e) {
-      await Clipboard.setData(const ClipboardData(text: _gasCodeTemplate));
       if (mounted) {
-        ToastNotification.show(context, 'Apps Script template copied to clipboard! (Fallback)');
+        ToastNotification.show(context, 'Could not load the Apps Script template. Use the repository deployment guide.', isError: true);
       }
     }
   }
@@ -323,6 +90,7 @@ class _PartnersPageState extends ConsumerState<PartnersPage> with SingleTickerPr
     });
 
     final success = await ref.read(partnerSyncProvider.notifier).testConnection(url);
+    if (!mounted) return;
 
     setState(() {
       _isTestingConnection = false;
@@ -345,8 +113,13 @@ class _PartnersPageState extends ConsumerState<PartnersPage> with SingleTickerPr
       return;
     }
 
+    setState(() => _isHosting = true);
     final code = await ref.read(partnerSyncProvider.notifier).generateInviteCode(url);
     if (!mounted) return;
+    setState(() {
+      _isHosting = false;
+      _hostingFailed = code == null;
+    });
     if (code == null) {
       final error = ref.read(partnerSyncProvider).errorMessage;
       ToastNotification.show(
@@ -371,9 +144,9 @@ class _PartnersPageState extends ConsumerState<PartnersPage> with SingleTickerPr
     }
 
     final success = await ref.read(partnerSyncProvider.notifier).joinWithInviteCode(code);
+    if (!mounted) return;
     if (success) {
       if (mounted) {
-        await _showConnectionAndDataTransferFlow();
         ToastNotification.show(context, 'Successfully joined and synchronized partner room!');
       }
     } else {
@@ -431,10 +204,11 @@ class _PartnersPageState extends ConsumerState<PartnersPage> with SingleTickerPr
   Future<void> _manualSync() async {
     _syncIconController.repeat();
     final success = await ref.read(partnerSyncProvider.notifier).syncNow();
+    if (!mounted) return;
     _syncIconController.stop();
 
     if (success) {
-      ToastNotification.show(context, 'Data synced successfully.');
+      ToastNotification.show(context, ref.read(partnerSyncProvider).syncStatusMessage ?? 'Data synced successfully.');
     } else {
       final error = ref.read(partnerSyncProvider).errorMessage ?? 'Sync failed.';
       ToastNotification.show(context, error, isError: true);
@@ -470,214 +244,6 @@ class _PartnersPageState extends ConsumerState<PartnersPage> with SingleTickerPr
       });
       ToastNotification.show(context, 'Disconnected.');
     }
-  }
-
-  Future<void> _showConnectionAndDataTransferFlow() async {
-    final syncState = ref.read(partnerSyncProvider);
-
-    // 1. Connection Confirmation Modal Sheet
-    await showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: const Color(0xFF161626),
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (ctx) {
-        return Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                padding: const EdgeInsets.all(20),
-                decoration: BoxDecoration(
-                  color: Colors.green.withValues(alpha: 0.15),
-                  shape: BoxShape.circle,
-                  border: Border.all(color: Colors.green.withValues(alpha: 0.3), width: 2),
-                ),
-                child: const Icon(Icons.verified_user_rounded, color: Colors.green, size: 48),
-              ),
-              const SizedBox(height: 20),
-              const Text(
-                '🎉 Connection Established!',
-                style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: Colors.white, fontFamily: 'Inter'),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                'Partner link active! Room Code: ${syncState.roomCode}\nReady to exchange shared account balances and transaction ledger.',
-                textAlign: TextAlign.center,
-                style: const TextStyle(fontSize: 13, color: Color(0xFFB0B0C0), height: 1.4),
-              ),
-              const SizedBox(height: 24),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.05),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
-                ),
-                child: const Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(Icons.lock_outline_rounded, size: 16, color: Colors.green),
-                    SizedBox(width: 8),
-                    Text(
-                      'End-to-End Encrypted Handshake Verified',
-                      style: TextStyle(fontSize: 12, color: Colors.white, fontWeight: FontWeight.w600),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 24),
-              ElevatedButton.icon(
-                onPressed: () => Navigator.pop(ctx),
-                icon: const Icon(Icons.swap_horizontal_circle_rounded),
-                label: const Text('Start Data Transfer 🚀', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFFE53935),
-                  foregroundColor: Colors.white,
-                  minimumSize: const Size(double.infinity, 52),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                ),
-              ),
-            ],
-          ),
-        );
-      },
-    );
-
-    if (!mounted) return;
-
-    // 2. Animated Data Transfer Stage
-    double progress = 0.0;
-    String currentStepMessage = 'Initializing encrypted channels...';
-
-    await showDialog(
-      context: context,
-      barrierDismissible: false,
-      builder: (dialogCtx) {
-        return StatefulBuilder(
-          builder: (context, setModalState) {
-            Future.microtask(() async {
-              if (progress > 0) return;
-
-              setModalState(() {
-                progress = 0.20;
-                currentStepMessage = '🔒 Authenticating cryptographic keys...';
-              });
-              await Future.delayed(const Duration(milliseconds: 600));
-
-              setModalState(() {
-                progress = 0.50;
-                currentStepMessage = '💳 Transferring shared account balances...';
-              });
-              
-              await ref.read(partnerSyncProvider.notifier).syncNow();
-              await Future.delayed(const Duration(milliseconds: 700));
-
-              setModalState(() {
-                progress = 0.80;
-                currentStepMessage = '📅 Syncing transactions ledger & calendar...';
-              });
-              await Future.delayed(const Duration(milliseconds: 500));
-
-              setModalState(() {
-                progress = 1.0;
-                currentStepMessage = '✨ Data exchange complete!';
-              });
-              await Future.delayed(const Duration(milliseconds: 400));
-
-              if (dialogCtx.mounted) {
-                Navigator.pop(dialogCtx);
-              }
-            });
-
-            return Dialog(
-              backgroundColor: const Color(0xFF1E1E2E),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Text(
-                      'Transferring Shared Data',
-                      style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.white),
-                    ),
-                    const SizedBox(height: 20),
-
-                    // Partner Nodes Graphic
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                      children: [
-                        Column(
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.all(12),
-                              decoration: BoxDecoration(
-                                color: const Color(0xFFE53935).withValues(alpha: 0.2),
-                                shape: BoxShape.circle,
-                                border: Border.all(color: const Color(0xFFE53935), width: 2),
-                              ),
-                              child: const Icon(Icons.person, color: Color(0xFFE53935), size: 28),
-                            ),
-                            const SizedBox(height: 6),
-                            const Text('You', style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold)),
-                          ],
-                        ),
-                        Column(
-                          children: [
-                            const Icon(Icons.sync_alt_rounded, color: Colors.green, size: 36),
-                            const SizedBox(height: 4),
-                            Text(
-                              '${(progress * 100).toInt()}%',
-                              style: const TextStyle(color: Colors.green, fontSize: 13, fontWeight: FontWeight.bold),
-                            ),
-                          ],
-                        ),
-                        Column(
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.all(12),
-                              decoration: BoxDecoration(
-                                color: Colors.blue.withValues(alpha: 0.2),
-                                shape: BoxShape.circle,
-                                border: Border.all(color: Colors.blue, width: 2),
-                              ),
-                              child: const Icon(Icons.people_alt, color: Colors.blue, size: 28),
-                            ),
-                            const SizedBox(height: 6),
-                            const Text('Partner', style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold)),
-                          ],
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 24),
-
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(8),
-                      child: LinearProgressIndicator(
-                        value: progress,
-                        minHeight: 10,
-                        backgroundColor: Colors.white.withValues(alpha: 0.1),
-                        valueColor: const AlwaysStoppedAnimation<Color>(Color(0xFFE53935)),
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    Text(
-                      currentStepMessage,
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(color: Color(0xFFB0B0C0), fontSize: 13, fontFamily: 'Inter'),
-                    ),
-                  ],
-                ),
-              ),
-            );
-          },
-        );
-      },
-    );
   }
 
   @override
@@ -885,7 +451,7 @@ class _PartnersPageState extends ConsumerState<PartnersPage> with SingleTickerPr
         ),
         const SizedBox(height: 8),
         Text(
-          'In Apps Script, click Deploy → New Deployment.\n• Select type: Web App\n• Execute as: Me (your email)\n• Who has access: Anyone\nCopy the Web App URL generated at the end.',
+          'In Apps Script, click Deploy → New Deployment.\n• Select type: Web App\n• Execute as: Me (your email)\n• Who has access: Anyone\nFor a new sheet, run initializePartnerSharing from the Apps Script editor and approve spreadsheet access before deploying.\nCopy the Web App URL generated at the end.',
           style: TextStyle(fontSize: 12, color: subTextColor, height: 1.4),
         ),
         const SizedBox(height: 20),
@@ -897,10 +463,12 @@ class _PartnersPageState extends ConsumerState<PartnersPage> with SingleTickerPr
         const SizedBox(height: 8),
         TextField(
           controller: _urlController,
+          enabled: !_isHosting,
           onChanged: (val) {
-            if (_testingSuccess) {
+            if (_testingSuccess || _hostingFailed) {
               setState(() {
                 _testingSuccess = false;
+                _hostingFailed = false;
               });
             }
           },
@@ -918,7 +486,7 @@ class _PartnersPageState extends ConsumerState<PartnersPage> with SingleTickerPr
           children: [
             Expanded(
               child: ElevatedButton(
-                onPressed: _isTestingConnection ? null : _testConnection,
+                onPressed: _isTestingConnection || _isHosting ? null : _testConnection,
                 style: ElevatedButton.styleFrom(
                   backgroundColor: isDark ? const Color(0xFF1E1E2E) : Colors.white,
                   foregroundColor: const Color(0xFFE53935),
@@ -934,14 +502,16 @@ class _PartnersPageState extends ConsumerState<PartnersPage> with SingleTickerPr
             const SizedBox(width: 12),
             Expanded(
               child: ElevatedButton(
-                onPressed: _testingSuccess ? _startHosting : null,
+                onPressed: _testingSuccess && !_isHosting ? _startHosting : null,
                 style: ElevatedButton.styleFrom(
                   backgroundColor: const Color(0xFFE53935),
                   foregroundColor: Colors.white,
                   minimumSize: const Size(0, 48),
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                 ),
-                child: const Text('Start Hosting'),
+                child: Text(_isHosting
+                    ? 'Setting up…'
+                    : _hostingFailed ? 'Retry Hosting' : 'Start Hosting'),
               ),
             ),
           ],
@@ -1166,7 +736,8 @@ class _PartnersPageState extends ConsumerState<PartnersPage> with SingleTickerPr
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('Your data is ready & uploaded ✓',
+                        Text(syncState.isSyncing ? (syncState.syncStatusMessage ?? 'Preparing data') :
+                            syncState.errorMessage != null ? 'Retry required' : 'Upload verified',
                           style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: textColor)),
                         const SizedBox(height: 4),
                         Text('Waiting for your partner to open the app and paste the invite code...',
@@ -1202,13 +773,39 @@ class _PartnersPageState extends ConsumerState<PartnersPage> with SingleTickerPr
                   ),
                 ),
               ),
+            if (syncState.errorMessage != null && !syncState.isSyncing)
+              TextButton(onPressed: _manualSync, child: const Text('Retry Sync')),
             const SizedBox(height: 32),
             TextButton(
-              onPressed: _disconnect,
+              onPressed: syncState.isSyncing ? null : _disconnect,
               style: TextButton.styleFrom(foregroundColor: const Color(0xFFE53935)),
               child: const Text('Disconnect Room'),
             ),
           ],
+        ),
+      );
+    }
+
+    if (syncState.lastSyncTime == null) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(syncState.syncStatusMessage ?? 'Connected · Initial Sync Pending'),
+              if (syncState.isSyncing) const LinearProgressIndicator(),
+              if (syncState.errorMessage != null) Text(syncState.errorMessage!),
+              TextButton(
+                onPressed: syncState.isSyncing ? null : _manualSync,
+                child: const Text('Retry Sync'),
+              ),
+              TextButton(
+                onPressed: syncState.isSyncing ? null : _disconnect,
+                child: const Text('Disconnect Room'),
+              ),
+            ],
+          ),
         ),
       );
     }

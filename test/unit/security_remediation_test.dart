@@ -66,6 +66,8 @@ void main() {
     var postUploads = 0;
     var receipts = 0;
     var peerSnapshot = '404';
+    var ownSnapshot = '404';
+    var truncateStored = false;
     final uploads = <Map<String, dynamic>>[];
     final encryption = EncryptionService.instance;
     await http.runWithClient(() async {
@@ -76,6 +78,11 @@ void main() {
       expect(container.read(partnerSyncProvider).isConnected, isFalse);
 
       failUpload = false;
+      truncateStored = true;
+      expect(await host.generateInviteCode(endpoint), isNull);
+      expect(container.read(partnerSyncProvider).errorMessage, contains('complete upload'));
+      truncateStored = false;
+      uploads.clear();
       final invite = ShareCodeEncoder.decode((await host.generateInviteCode(endpoint))!);
       final password = invite['password'] as String;
       final salt = invite['salt'] as String;
@@ -133,6 +140,12 @@ void main() {
       expect(container.read(partnerSyncProvider).partnerAuthenticated, isTrue);
       expect(container.read(partnerSyncProvider).partnerName, 'Partner');
 
+      final lastSuccessfulSync = container.read(partnerSyncProvider).lastSyncTime;
+      peerSnapshot = '404';
+      expect(await host.syncNow(), isFalse);
+      expect(container.read(partnerSyncProvider).lastSyncTime, lastSuccessfulSync);
+      expect(container.read(partnerSyncProvider).errorMessage, contains('No partner snapshot'));
+
       peerSnapshot = ShareCodeEncoder.encode({
         'profile': {'name': 'Unsigned replacement'},
         'accounts': [],
@@ -161,20 +174,26 @@ void main() {
         expect(request.method, 'POST');
         expect(parameters.containsKey('val'), isFalse);
         if (failUpload) return http.Response('error: could not save snapshot', 200);
+        ownSnapshot = request.body;
         uploads.add(ShareCodeEncoder.decode(request.body));
         return http.Response('', 302, headers: {
           'location': 'https://script.googleusercontent.com/receipt',
         });
       }
-      if (parameters['action'] == 'get') return http.Response(peerSnapshot, 200);
+      if (parameters['action'] == 'get') {
+        final snapshot = parameters['key']!.endsWith('__A_data') ? ownSnapshot : peerSnapshot;
+        return http.Response(snapshot == '404' ? snapshot : "'$snapshot", 200);
+      }
       legacyUploads++;
       expect(parameters['action'], 'set_chunk');
       if (failUpload) return http.Response('<html>Unavailable</html>', 200);
       expect(parameters['total'], '1');
-      uploads.add(ShareCodeEncoder.decode(parameters['val']!));
+      final uploaded = parameters['val']!;
+      ownSnapshot = truncateStored ? uploaded.substring(0, uploaded.length ~/ 2) : uploaded;
+      uploads.add(ShareCodeEncoder.decode(uploaded));
       return http.Response('assembled', 200);
     }));
-  });
+  }, timeout: const Timeout(Duration(minutes: 2)));
 
   group('EncryptionService Tests (Issue #2)', () {
     final service = EncryptionService.instance;

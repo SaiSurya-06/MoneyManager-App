@@ -1,6 +1,6 @@
 import 'dart:io';
 import 'dart:convert';
-import 'package:flutter/foundation.dart' show debugPrint;
+import 'package:flutter/foundation.dart' show compute, debugPrint;
 import 'package:flutter/material.dart' show BuildContext;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:csv/csv.dart';
@@ -146,18 +146,25 @@ class TransactionsNotifier extends StateNotifier<TransactionsState> {
     }
   }
 
+  int _transactionLoadGeneration = 0;
+
   Future<void> loadTransactions() async {
+    final generation = ++_transactionLoadGeneration;
     try {
       state = state.copyWith(isLoading: true);
       await autoPostDueRecurrences();
       final txs = await _transactionDao.getAllTransactions();
-      final projected = RecurrenceEngine.projectFutureInstances(txs);
+      final projected = txs.length >= 1000
+          ? await compute(RecurrenceEngine.projectFutureInstances, txs)
+          : RecurrenceEngine.projectFutureInstances(txs);
+      if (!mounted || generation != _transactionLoadGeneration) return;
       state = state.copyWith(
         transactions: txs,
         projectedTransactions: projected,
         isLoading: false,
       );
     } catch (e) {
+      if (!mounted || generation != _transactionLoadGeneration) return;
       state = state.copyWith(
         isLoading: false,
         errorMessage: 'Failed to load transactions: $e',

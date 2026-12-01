@@ -4,6 +4,62 @@ import 'package:money_manager/models/transaction.dart';
 
 void main() {
   group('DailySpendingCalculator Tests (F05 & F06)', () {
+    Transaction expense(DateTime date, double amount, {bool included = true}) =>
+        Transaction(accountId: 1, categoryId: 10, title: 'Fixture',
+            type: 'expense', amount: amount, date: date, createdAt: date,
+            isBudgetIncluded: included, isPrivate: false);
+
+    for (final (spent, remaining) in [(8000.0, 300000), (13000.0, -200000), (11000.0, 0)]) {
+      test('November spending $spent does not affect December', () {
+        final entries = [expense(DateTime(2026, 11, 30), spent)];
+        final end = DailySpendingCalculator.calculate(
+          year: 2026, month: 11, monthlyBudgetMinor: 1100000,
+          transactions: entries, referenceDate: DateTime(2026, 12, 4),
+        );
+        final start = DailySpendingCalculator.calculate(
+          year: 2026, month: 12, monthlyBudgetMinor: 1100000,
+          transactions: entries, referenceDate: DateTime(2026, 12, 4),
+        );
+        expect(end.remainingMinor, remaining);
+        expect(end.days.last.carriedOutMinor, 0);
+        expect(start.totalSpentMinor, 0);
+        expect(start.remainingMinor, 1100000);
+        expect(start.days.first.carriedInMinor, 0);
+        expect(start.days.first.availableMinor, 35484);
+      });
+    }
+
+    for (final (year, month, dayCount) in
+        [(2026, 2, 28), (2028, 2, 29), (2026, 11, 30), (2026, 12, 31), (2027, 1, 31)]) {
+      test('Allocates 1,100,000 paise exactly over $year-$month', () {
+        final result = DailySpendingCalculator.calculate(
+          year: year, month: month, monthlyBudgetMinor: 1100000,
+          transactions: [], referenceDate: DateTime(year, month, 1),
+        );
+        expect(result.totalDays, dayCount);
+        expect(result.days.fold(0, (sum, day) => sum + day.baseAllowanceMinor), 1100000);
+        expect(result.days.first.carriedInMinor, 0);
+      });
+    }
+
+    test('Future recorded spending counts for the month without projected rollover', () {
+      final result = DailySpendingCalculator.calculate(
+        year: 2026, month: 12, monthlyBudgetMinor: 1100000,
+        transactions: [
+          expense(DateTime(2026, 12, 12), 2000),
+          expense(DateTime(2026, 12, 12), 3000, included: false),
+        ],
+        referenceDate: DateTime(2026, 12, 1),
+      );
+      final future = result.days[11];
+      expect(future.isFuture, isTrue);
+      expect(future.actualSpentMinor, 200000);
+      expect(future.carriedInMinor, 0);
+      expect(future.carriedOutMinor, 0);
+      expect(result.remainingMinor, 900000);
+      expect(result.today!.remainingMinor, 35484);
+    });
+
     test('Calculates base daily allowance deterministically with minor unit remainder', () {
       // 1000.00 currency = 100000 minor units
       // April has 30 days. 100000 ~/ 30 = 3333, remainder = 10.

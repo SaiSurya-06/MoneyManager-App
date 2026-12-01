@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'app.dart';
 import 'core/notifications/notification_service.dart';
-import 'core/services/monthly_pdf_report_service.dart';
 import 'widgets/common/premium_error_widget.dart';
 
 void main() async {
@@ -28,18 +27,19 @@ void main() async {
       return true; // Mark as handled
     };
 
-    await NotificationService.instance.initialize();
-    await NotificationService.instance.scheduleWeeklyBackupReminder();
-    unawaited(NotificationService.instance.scheduleMonthEndBudgetReminder());
-
-    // Check and generate previous month PDF reports if missing (catch-up / fallback)
-    unawaited(MonthlyPdfReportService.instance.checkAndGeneratePreviousMonthReports());
-
     runApp(
       const ProviderScope(
         child: MoneyManagerApp(),
       ),
     );
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      final notifications = NotificationService.instance;
+      await notifications.initialize();
+      await Future.wait([
+        notifications.scheduleWeeklyBackupReminder(),
+        notifications.scheduleMonthEndBudgetReminder(),
+      ]);
+    });
   }, (error, stackTrace) {
     debugPrint('[ZoneError] Unhandled asynchronous error: $error\n$stackTrace');
   });

@@ -30,6 +30,8 @@ class DailyBudgetDay {
   double get actualSpent => actualSpentMinor / 100.0;
   double get carriedOut => carriedOutMinor / 100.0;
 
+  int get remainingMinor => availableMinor - actualSpentMinor;
+
   bool get isUnderBudget => status == 'under';
   bool get isOverBudget => status == 'over';
   bool get isAtBudget => status == 'at';
@@ -57,7 +59,11 @@ class DailyBudgetMonthSummary {
   double get totalBudget => totalBudgetMinor / 100.0;
   double get totalSpent => totalSpentMinor / 100.0;
   double get netRolloverBalance => netRolloverBalanceMinor / 100.0;
-  String get status => netRolloverBalanceMinor >= 0 ? 'Under Budget' : 'Over Budget';
+  int get remainingMinor => totalBudgetMinor - totalSpentMinor;
+  DailyBudgetDay? get today => currentDay == 0 ? null : days[currentDay - 1];
+  String get status => remainingMinor == 0
+      ? 'Exactly on budget'
+      : remainingMinor > 0 ? 'Under Budget' : 'Over Budget';
 }
 
 /// Computes daily allowances, daily spending, and chronological rollovers
@@ -107,7 +113,7 @@ class DailySpendingCalculator {
 
     final List<DailyBudgetDay> days = [];
     int carriedIn = 0;
-    int cumulativeSpentMinor = 0;
+    int remainingThroughToday = 0;
 
     for (int day = 1; day <= totalDays; day++) {
       final date = DateTime(year, month, day);
@@ -117,8 +123,8 @@ class DailySpendingCalculator {
       if (day <= effectiveToday) {
         final available = baseAllowance + carriedIn;
         final spent = spendByDay[day] ?? 0;
-        final carriedOut = available - spent;
-        cumulativeSpentMinor += spent;
+        remainingThroughToday = available - spent;
+        final carriedOut = day < totalDays ? remainingThroughToday : 0;
 
         final String dayStatus;
         if (spent < available) {
@@ -150,7 +156,7 @@ class DailySpendingCalculator {
           baseAllowanceMinor: baseAllowance,
           carriedInMinor: 0,
           availableMinor: baseAllowance,
-          actualSpentMinor: 0,
+          actualSpentMinor: spendByDay[day] ?? 0,
           carriedOutMinor: 0,
           status: 'future',
           transactions: dayTxs,
@@ -158,14 +164,10 @@ class DailySpendingCalculator {
       }
     }
 
-    final netRollover = effectiveToday > 0 && days.isNotEmpty
-        ? days[effectiveToday - 1].carriedOutMinor
-        : 0;
-
     return DailyBudgetMonthSummary(
       totalBudgetMinor: monthlyBudgetMinor,
-      totalSpentMinor: cumulativeSpentMinor,
-      netRolloverBalanceMinor: netRollover,
+      totalSpentMinor: spendByDay.values.fold(0, (total, spent) => total + spent),
+      netRolloverBalanceMinor: remainingThroughToday,
       totalDays: totalDays,
       currentDay: effectiveToday,
       days: days,

@@ -6,7 +6,7 @@ import 'package:path/path.dart';
 import 'package:path_provider/path_provider.dart';
 
 class AppDatabase {
-  static const schemaVersion = 16;
+  static const schemaVersion = 17;
   static final AppDatabase instance = AppDatabase._init();
   static Database? _database;
   Completer<void>? _replacement;
@@ -56,6 +56,24 @@ class AppDatabase {
     } finally {
       _isInitialising = false;
     }
+  }
+
+  /// Locate the ledger without opening it or invoking migrations.
+  Future<String> existingDatabasePath() async {
+    if (_replacement != null || _isInitialising) {
+      throw StateError('The database is changing. Retry the export shortly.');
+    }
+    return _database?.path ??
+        join((await getApplicationDocumentsDirectory()).path, 'money_manager.db');
+  }
+
+  /// Older SQLite engines need a lock from the already-open ledger connection.
+  Database currentDatabaseForSnapshot(String path) {
+    final active = _database;
+    if (_replacement != null || active == null || !active.isOpen || active.path != path) {
+      throw StateError('Open the ledger before retrying the export.');
+    }
+    return active;
   }
 
   Future<Database> _initDB(String filePath) async {
@@ -294,6 +312,9 @@ class AppDatabase {
     }
     if (oldVersion < 16 && newVersion >= 16) {
       await db.execute('ALTER TABLE account ADD COLUMN display_order INTEGER');
+    }
+    if (oldVersion < 17 && newVersion >= 17) {
+      await db.execute('ALTER TABLE account ADD COLUMN billing_configuration TEXT');
     }
   }
 
@@ -725,6 +746,7 @@ class AppDatabase {
         limit_amount REAL,
         limit_amount_minor INTEGER,
         display_order INTEGER,
+        billing_configuration TEXT,
         created_at TEXT NOT NULL
       )
     ''');

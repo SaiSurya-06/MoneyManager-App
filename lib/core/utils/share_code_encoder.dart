@@ -15,7 +15,8 @@ class ShareCodeEncoder {
   }
 
   /// Decodes a Gzipped Base64Url string back into a map payload.
-  static Map<String, dynamic> decode(String code) {
+  static Map<String, dynamic> decode(String code,
+      {int decodedLimit = 16 * 1024 * 1024}) {
     final cleanCode = code.replaceAll(RegExp(r'\s+'), '');
     if (cleanCode.isEmpty) {
       throw const FormatException('Sharing code is empty.');
@@ -28,28 +29,54 @@ class ShareCodeEncoder {
         lowerCode.contains('<head') ||
         lowerCode.contains('<body') ||
         lowerCode.contains('<script')) {
-      throw const FormatException('HTML response detected instead of valid share code payload.');
+      throw const FormatException(
+          'HTML response detected instead of valid share code payload.');
     }
 
     final base64UrlRegex = RegExp(r'^[A-Za-z0-9\-_=]+$');
     if (!base64UrlRegex.hasMatch(cleanCode)) {
-      throw const FormatException('Invalid characters detected in sharing code. Only base64url characters are allowed.');
+      throw const FormatException(
+          'Invalid characters detected in sharing code. Only base64url characters are allowed.');
     }
 
     if (!cleanCode.startsWith('H4')) {
-      throw const FormatException('Invalid sharing code: must start with GZIP magic header signature "H4".');
+      throw const FormatException(
+          'Invalid sharing code: must start with GZIP magic header signature "H4".');
     }
 
     try {
       final normalizedCode = base64Url.normalize(cleanCode);
       final compressedBytes = base64Url.decode(normalizedCode);
-      final decompressedBytes = gzip.decode(compressedBytes);
+      final limited = _LimitedBytes(decodedLimit);
+      final decoder = gzip.decoder.startChunkedConversion(limited);
+      decoder.add(compressedBytes);
+      decoder.close();
+      final decompressedBytes = limited.bytes;
       final jsonString = utf8.decode(decompressedBytes);
       return jsonDecode(jsonString) as Map<String, dynamic>;
     } on FormatException catch (e) {
-      throw FormatException('Invalid Base64Url format or HTML response: ${e.message}');
+      throw FormatException(
+          'Invalid Base64Url format or HTML response: ${e.message}');
     } catch (e) {
       throw FormatException('Invalid or corrupted sharing code: $e');
     }
   }
+}
+
+class _LimitedBytes implements Sink<List<int>> {
+  _LimitedBytes(this.limit);
+  final int limit;
+  final bytes = <int>[];
+
+  @override
+  void add(List<int> data) {
+    if (bytes.length + data.length > limit) {
+      throw const FormatException(
+          'Sharing payload exceeds the decoded size limit.');
+    }
+    bytes.addAll(data);
+  }
+
+  @override
+  void close() {}
 }
