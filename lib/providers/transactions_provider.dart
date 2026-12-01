@@ -155,7 +155,7 @@ class TransactionsNotifier extends StateNotifier<TransactionsState> {
       await autoPostDueRecurrences();
       final txs = await _transactionDao.getAllTransactions();
       final projected = txs.length >= 1000
-          ? await compute((List<Transaction> rows) => RecurrenceEngine.projectFutureInstances(rows), txs)
+          ? await compute(RecurrenceEngine.projectFutureInstances, txs)
           : RecurrenceEngine.projectFutureInstances(txs);
       if (!mounted || generation != _transactionLoadGeneration) return;
       state = state.copyWith(
