@@ -47,56 +47,62 @@ class MoneyIntelligenceState {
 class MoneyIntelligenceNotifier extends StateNotifier<MoneyIntelligenceState> {
   final Ref _ref;
   final FinancialSnapshotBuilder _builder = FinancialSnapshotBuilder();
+  Future<void>? _recalculation;
+  int _revision = 0;
 
   MoneyIntelligenceNotifier(this._ref)
       : super(MoneyIntelligenceState(
           selectedMonth: DateTime.now().toIso8601String().substring(0, 7),
         )) {
-    // Watch relevant providers to invalidate cache and recalculate reactively
-    _ref.listen(transactionsProvider, (previous, next) {
-      debugPrint('[Riverpod] Transactions updated. Re-running analytics.');
-      _recalculate();
-    });
-    _ref.listen(budgetsProvider, (previous, next) {
-      debugPrint('[Riverpod] Budgets updated. Re-running analytics.');
-      _recalculate();
-    });
-    _ref.listen(savingsGoalsProvider, (previous, next) {
-      debugPrint('[Riverpod] Savings goals updated. Re-running analytics.');
-      _recalculate();
-    });
-    _ref.listen(debtsProvider, (previous, next) {
-      debugPrint('[Riverpod] Debts updated. Re-running analytics.');
-      _recalculate();
-    });
-    _ref.listen(accountsProvider.select((state) => state.accounts), (previous, next) {
-      debugPrint('[Riverpod] Accounts updated. Re-running analytics.');
-      _recalculate();
-    });
-
+    _ref.listen(transactionsProvider.select((state) => state.transactions),
+        (_, __) => _recalculate());
+    _ref.listen(budgetsProvider.select((state) => state.budgets),
+        (_, __) => _recalculate());
+    _ref.listen(savingsGoalsProvider.select((state) => state.goals),
+        (_, __) => _recalculate());
+    _ref.listen(debtsProvider.select((state) => state.debts),
+        (_, __) => _recalculate());
+    _ref.listen(accountsProvider.select((state) => state.accounts),
+        (_, __) => _recalculate());
     _recalculate();
   }
 
-  Future<void> _recalculate() async {
+  Future<void> _recalculate() {
+    _revision++;
+    return _recalculation ??= Future<void>.microtask(_drainRecalculations);
+  }
+
+  Future<void> _drainRecalculations() async {
     try {
+      if (!mounted) return;
       state = state.copyWith(isLoading: true);
-      
-      final snapshot = await _builder.build(state.selectedMonth);
-      final report = await MoneyIntelligenceOrchestrator.instance.orchestrate(
-        snapshot,
-        simulatedPurchaseAmount: state.simulatedPurchaseAmount,
-      );
-
-      // Auto-archive report to Time Machine database
-      await _archiveReportToTimeMachine(state.selectedMonth, report);
-
-      state = state.copyWith(report: report, isLoading: false);
-    } catch (e, stackTrace) {
-      final formattedStack = stackTrace.toString().split('\n').take(8).join('\n');
-      state = state.copyWith(
-        isLoading: false,
-        errorMessage: 'Intelligence calculation error: $e\n\n$formattedStack',
-      );
+      var completed = 0;
+      while (mounted && completed != _revision) {
+        completed = _revision;
+        final month = state.selectedMonth;
+        final amount = state.simulatedPurchaseAmount;
+        try {
+          final snapshot = await _builder.build(month);
+          if (!mounted || completed != _revision) continue;
+          final report = await MoneyIntelligenceOrchestrator.instance.orchestrate(
+            snapshot,
+            simulatedPurchaseAmount: amount,
+          );
+          if (!mounted || completed != _revision) continue;
+          await _archiveReportToTimeMachine(month, report);
+          if (!mounted || completed != _revision) continue;
+          state = state.copyWith(report: report, isLoading: false);
+        } catch (e, stackTrace) {
+          if (!mounted || completed != _revision) continue;
+          final stack = stackTrace.toString().split('\n').take(8).join('\n');
+          state = state.copyWith(
+            isLoading: false,
+            errorMessage: 'Intelligence calculation error: $e\n\n$stack',
+          );
+        }
+      }
+    } finally {
+      _recalculation = null;
     }
   }
 
