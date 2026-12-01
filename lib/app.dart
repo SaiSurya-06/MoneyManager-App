@@ -1,5 +1,3 @@
-import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
-import 'core/updates/app_update_service.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -46,53 +44,13 @@ class MoneyManagerApp extends ConsumerStatefulWidget {
   ConsumerState<MoneyManagerApp> createState() => _MoneyManagerAppState();
 }
 
-class _MoneyManagerAppState extends ConsumerState<MoneyManagerApp> with WidgetsBindingObserver {
+class _MoneyManagerAppState extends ConsumerState<MoneyManagerApp> {
   late final _RouterNotifier _routerNotifier;
   late final GoRouter _router;
   bool _reportCatchUpStarted = false;
-  Timer? _updatesTimer;
-  bool _updateAnnounced = false;
-
-  void _scheduleUpdateChecks() {
-    _updatesTimer?.cancel();
-    final lifecycle = WidgetsBinding.instance.lifecycleState;
-    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android ||
-        !mounted || ref.read(authProvider).status != AuthStatus.authenticated ||
-        (lifecycle != null && lifecycle != AppLifecycleState.resumed)) return;
-    unawaited(_checkForUpdate());
-    _updatesTimer = Timer.periodic(const Duration(hours: 1), (_) => _checkForUpdate());
-  }
-
-  Future<void> _checkForUpdate() async {
-    final updates = AppUpdateService.instance;
-    await updates.check();
-    if (!mounted || _updateAnnounced || updates.available == null ||
-        ref.read(authProvider).status != AuthStatus.authenticated) return;
-    final context = _rootNavigatorKey.currentContext;
-    if (context == null) return;
-    final messenger = ScaffoldMessenger.maybeOf(context);
-    if (messenger == null) return;
-    _updateAnnounced = true;
-    messenger.showSnackBar(SnackBar(
-      content: Text('Money Manager ${updates.available!.version} is available.'),
-      action: SnackBarAction(label: 'View update', onPressed: () => _router.push('/settings')),
-    ));
-  }
-
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) {
-      _scheduleUpdateChecks();
-    } else {
-      _updatesTimer?.cancel();
-    }
-  }
-
-
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addObserver(this);
     _routerNotifier = _RouterNotifier();
     _router = GoRouter(
       navigatorKey: _rootNavigatorKey,
@@ -234,8 +192,6 @@ class _MoneyManagerAppState extends ConsumerState<MoneyManagerApp> with WidgetsB
 
   @override
   void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
-    _updatesTimer?.cancel();
     _router.dispose();
     _routerNotifier.dispose();
     super.dispose();
@@ -249,11 +205,6 @@ class _MoneyManagerAppState extends ConsumerState<MoneyManagerApp> with WidgetsB
     ref.listen<AuthState>(authProvider, (previous, next) {
       if (previous?.status != next.status || previous?.profile?.id != next.profile?.id) {
         _routerNotifier.update();
-        if (next.status == AuthStatus.authenticated) {
-          WidgetsBinding.instance.addPostFrameCallback((_) => _scheduleUpdateChecks());
-        } else {
-          _updatesTimer?.cancel();
-        }
       }
       if (next.status == AuthStatus.authenticated && !_reportCatchUpStarted) {
         _reportCatchUpStarted = true;

@@ -17,7 +17,6 @@ import '../../core/utils/date_helpers.dart';
 import '../../widgets/common/glassmorphism_card.dart';
 import '../../widgets/common/toast_notification.dart';
 import '../../core/backup/backup_service.dart';
-import '../../core/updates/app_update_panel.dart';
 import '../../core/localization/app_localizations.dart';
 import '../../core/database/database.dart';
 
@@ -935,9 +934,6 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
               ),
             ),
 
-            const SizedBox(height: 24),
-
-            const AppUpdatePanel(),
             const SizedBox(height: 24),
 
             // Backup & Restore Section
