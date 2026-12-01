@@ -1,7 +1,10 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'core/theme/app_theme.dart';
+import 'core/services/monthly_pdf_report_service.dart';
+import 'core/utils/app_logger.dart';
 import 'providers/auth_provider.dart';
 
 import 'widgets/navigation/scaffold_with_bottom_nav_bar.dart';
@@ -44,6 +47,7 @@ class MoneyManagerApp extends ConsumerStatefulWidget {
 class _MoneyManagerAppState extends ConsumerState<MoneyManagerApp> {
   late final _RouterNotifier _routerNotifier;
   late final GoRouter _router;
+  bool _reportCatchUpStarted = false;
 
   @override
   void initState() {
@@ -196,6 +200,20 @@ class _MoneyManagerAppState extends ConsumerState<MoneyManagerApp> {
       if (previous?.status != next.status || previous?.profile?.id != next.profile?.id) {
         _routerNotifier.update();
       }
+      if (next.status == AuthStatus.authenticated && !_reportCatchUpStarted) {
+        _reportCatchUpStarted = true;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted || ref.read(authProvider).status != AuthStatus.authenticated) {
+            _reportCatchUpStarted = false;
+            return;
+          }
+          unawaited(MonthlyPdfReportService.instance.checkAndGeneratePreviousMonthReports()
+              .catchError((Object error, StackTrace stack) {
+            _reportCatchUpStarted = false;
+            AppLogger.w('Monthly report catch-up failed', tag: 'Startup');
+          }));
+        });
+      }
     });
 
     // Dynamic theme selection
@@ -209,11 +227,20 @@ class _MoneyManagerAppState extends ConsumerState<MoneyManagerApp> {
         theme: AppTheme.lightTheme,
         darkTheme: AppTheme.darkTheme,
         themeMode: themeMode,
-        home: const Scaffold(
+        home: Scaffold(
           body: Center(
-            child: CircularProgressIndicator(
-              color: Color(0xFFE53935),
-            ),
+            child: authState.errorMessage == null
+                ? const CircularProgressIndicator(color: Color(0xFFE53935))
+                : Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(authState.errorMessage!),
+                      TextButton(
+                        onPressed: ref.read(authProvider.notifier).checkProfile,
+                        child: const Text('Retry'),
+                      ),
+                    ],
+                  ),
           ),
         ),
       );

@@ -12,7 +12,16 @@ class NotificationService {
 
   NotificationService._internal();
 
-  Future<void> initialize() async {
+  Future<void>? _initialization;
+
+  Future<void> initialize() => _initialization ??= _initialize().onError(
+    (Object error, StackTrace stack) {
+      _initialization = null;
+      Error.throwWithStackTrace(error, stack);
+    },
+  );
+
+  Future<void> _initialize() async {
     // 1. Initialize Timezones
     tz.initializeTimeZones();
 
