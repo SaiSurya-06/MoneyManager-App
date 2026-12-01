@@ -23,3 +23,7 @@ A signing lineage requires trusted key custody and depends on Android version an
 3. Proceed only once the source and target combination is proven and the release owner approves a written migration plan. Keep the original installation and external copy through validation wherever an isolated device allows it.
 
 Do not direct users to remove their installed app until the export and independent restore have been verified. BUG-005 remains a release blocker.
+
+## Build 83 follow-up
+
+The updater enforces exact signer continuity for the installed production APK. Build 63 can be considered for direct upgrade only if the approved future certificate matches its measured identity and Android device testing passes. Build 28's certificate remains retired. No production signing identity was changed, no signing credentials were read or used in this change, and no production release was requested. See [legacy migration](LEGACY_USER_MIGRATION_GUIDE.md) and [update architecture](APP_UPDATE_ARCHITECTURE.md).

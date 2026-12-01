@@ -27,3 +27,7 @@ The release owner reported that the prior functional fixes worked on MoneyManage
 - **BUG-002 — In Progress.** Reduced known widget and isolate costs. The Android performance matrix remains blocked.
 - **UX-001 and UX-002 — Fixed — Awaiting Verification.** Host widget tests and captures are available. Device accessibility and acceptance remain pending.
 - **Production signing — Blocked.** Prior signing incompatibility is unaffected.
+
+## Production stabilization follow-up
+
+The owner manually verified profile build 83, commit `295dd70`, and reported all other tested workflows working. BUG-003 was reopened after a guest failed initial sync and the host reported corrupt or incomplete data. BUG-005 remains blocked on real compatible signing and update UAT. See [partner investigation](PARTNER_SYNC_ROOT_CAUSE_ANALYSIS.md) and [release readiness](RELEASE_READINESS_REPORT.md).

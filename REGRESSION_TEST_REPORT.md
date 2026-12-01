@@ -79,3 +79,13 @@ Host checks use Flutter 3.27.4 and SQLite FFI on Linux. Android device and API f
 | PERF-01 | Profile APK with a representative Android device and 0–10,000 rows. | Compare frame timing, CPU, RAM and navigation to Build 80. | Blocked. No attached test device. |
 
 The repository workflow runs the full suite, including the authentication, ledger, partner sharing and budgeting regression tests. The debug and isolated profile artifacts use synthetic or isolated installations for UAT. [Follow-up commits](../../compare/927ac7f...fix/production-stabilization)
+
+## Build 83 follow-up
+
+| Coverage | Automated evidence | Android status |
+| --- | --- | --- |
+| PS-01, 02, 09–16, 18, 19, 22 | Invite gating and exact read-back, signed-envelope tests, synthetic v3 host and guest slots, ordered assembly, duplicate and interrupted requests, digest validation and isolation. Full per-case Android acceptance remains open. | Blocked. No authorized live deployment or Android device pair. |
+| PS-03–08, 17, 20, 21 | Flutter retains the verified room on initial failure, keeps old peer data, uses a shared code entry for QR, and applies verified partner view state without a personal ledger merge. | Blocked. QR, bidirectional display, restart and device data preservation unexecuted. |
+| UP-01, 02, 09–12, 19, 22 | Host mocks cover signed metadata handoff, exact release identity, invalid signatures, checksum mismatch, unapproved redirects, downgrade and dev build exclusion. Native certificate mismatch requires a signed APK/device test. | Blocked. |
+| UP-03–08, 13–18, 20–21 | Production update workflow, cache boundaries, installer authorization and the legacy migration path are documented. No in-place upgrade, install cancellation, failed Android migration or post-upgrade reconciliation was executed. | Blocked. |
+| Build 83 regression suite | CI re-runs the existing Riverpod, SQLite, widget and security tests. The owner reported the preceding Build 83 workflows passed except the two defects in this brief. | Follow-up APK UAT pending. |

@@ -22,3 +22,7 @@ Keep production on hold. The backup failure remains **Reopened** until Android S
 ## Build 80 follow-up decision
 
 **Hold production publication.** BUG-007 requires exact before/after/restart reconciliation on the affected Android installation for Save and Share. The original observed account change remains unconfirmed. Device performance targets and UX acceptance remain open. The signing incompatibility is an independent blocker. CI produces isolated debug and profile candidates for UAT.
+
+## Partner Sharing and in-app updates
+
+**Hold production publication.** BUG-003 still requires a current authorized Apps Script deployment and two-device Android acceptance. BUG-005 requires authorized compatible production signing, a secure legacy migration decision, and witnessed Android in-place upgrade plus exact financial reconciliation. The debug and profile artifacts are development-signed. Production signing and publication are outside the branch CI job.

@@ -5,6 +5,12 @@ The project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html
 
 ---
 
+## Partner Sharing and application updates
+
+- Verify staged partner snapshots by room and sender, and require legacy upload read-back before confirming success.
+- Keep retryable partner errors and previously verified snapshots visible without changing personal ledger records.
+- Add production-only GitHub update discovery, detached metadata signatures, verified downloads, and user-confirmed installation.
+
 ## Build 80 UAT follow-up
 
 - Separate export from application database initialization and reconciliation. SQLite, JSON and CSV now read stable copies of the ledger.
