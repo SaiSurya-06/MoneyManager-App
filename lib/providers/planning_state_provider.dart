@@ -4,6 +4,7 @@ import '../core/database/database.dart';
 import '../core/database/daos/weekly_checkin_dao.dart';
 import 'budgets_provider.dart';
 import 'categories_provider.dart';
+import '../core/database/daos/budget_dao.dart';
 import '../models/category.dart';
 
 class PlanningState {
@@ -102,28 +103,32 @@ class PlanningStateNotifier extends StateNotifier<PlanningState> {
   }
 
   Future<void> changeMonth(String month) async {
-    state = state.copyWith(
-      selectedMonth: month,
-      isCompleted: false,
-    );
+    if (state.selectedMonth == month) return;
+    state = PlanningState(selectedMonth: month, isLoading: true);
     await loadPlanningMeta();
+    await loadWeeklyCheckins();
   }
 
+  int _planLoadGeneration = 0;
+
   Future<void> loadPlanningMeta() async {
+    final generation = ++_planLoadGeneration;
+    final month = state.selectedMonth;
     try {
       state = state.copyWith(isLoading: true);
       final db = await AppDatabase.instance.database;
       final results = await db.query(
         'planning_meta',
         where: 'month = ?',
-        whereArgs: [state.selectedMonth],
+        whereArgs: [month],
       );
 
+      final budgets = await BudgetDao().getBudgetsForMonth(month);
+      if (!mounted || generation != _planLoadGeneration) return;
       if (results.isNotEmpty) {
         final row = results.first;
         
         // Also load planned category budgets for this month
-        final budgets = _ref.read(budgetsProvider).budgets;
         final categories = _ref.read(categoriesProvider).categories;
         
         final Map<String, double> categoryBudgets = {};
@@ -139,7 +144,10 @@ class PlanningStateNotifier extends StateNotifier<PlanningState> {
         }
 
         state = state.copyWith(
-          salary: (row['estimated_income'] as num).toDouble(),
+          salary: row['estimated_income_minor'] is int
+              ? (row['estimated_income_minor'] as int) / 100
+              : (row['estimated_income'] as num).toDouble(),
+          otherIncome: 0,
           strategy: row['strategy'] as String,
           needsPct: (row['needs_pct'] as num).toDouble(),
           wantsPct: (row['wants_pct'] as num).toDouble(),
@@ -153,7 +161,6 @@ class PlanningStateNotifier extends StateNotifier<PlanningState> {
         );
       } else {
         // Fallback: Check if budgets exist in existing budget table for this month, if so mark isCompleted
-        final budgets = _ref.read(budgetsProvider).budgets;
         if (budgets.isNotEmpty) {
           state = state.copyWith(isCompleted: true, isLoading: false);
         } else {
@@ -161,7 +168,9 @@ class PlanningStateNotifier extends StateNotifier<PlanningState> {
         }
       }
     } catch (e) {
-      state = state.copyWith(isLoading: false, errorMessage: 'Failed to load planning data: $e');
+      if (mounted && generation == _planLoadGeneration) {
+        state = state.copyWith(isLoading: false, errorMessage: 'Failed to load planning data: $e');
+      }
     }
   }
 
