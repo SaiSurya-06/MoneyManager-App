@@ -69,3 +69,48 @@ test('denies another token and preserves the last ready snapshot through corrupt
   assert.equal(call('A', 'download').payload, 'ABCD');
   assert.equal(begin('A', 'c'.repeat(32), 'CCCC', now - 2).status, 'conflict');
 });
+
+test('v3 capability can pass while the configured spreadsheet is inaccessible', () => {
+  let released = false;
+  let locked = true;
+  let openAttempts = 0;
+  const scope = vm.createContext({
+    ContentService: {
+      MimeType: { JSON: 'application/json', TEXT: 'text/plain' },
+      createTextOutput: (text) => ({ setMimeType: (mime) => ({ text, mime }) }),
+    },
+    PropertiesService: {
+      getScriptProperties: () => ({ getProperty: () => 'pinned-test-id' }),
+    },
+    SpreadsheetApp: {
+      openById: () => {
+        openAttempts++;
+        throw new Error('private spreadsheet id');
+      },
+    },
+    LockService: {
+      getScriptLock: () => ({
+        tryLock: () => locked,
+        releaseLock: () => { released = true; },
+      }),
+    },
+  });
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '../assets/gas_sync_template.js'), 'utf8'), scope);
+  assert.equal(scope.doGet({ parameter: { action: 'test', client: '3' } }).text, 'ok:snapshot-v3');
+  assert.equal(openAttempts, 0);
+  const event = {
+    parameter: { action: 'snapshot_v3' },
+    postData: {
+      contents: JSON.stringify({
+        protocol: 3, operation: 'download', room: 'r'.repeat(24),
+        slot: 'A', token: 'a'.repeat(64),
+      }),
+    },
+  };
+  assert.deepEqual(JSON.parse(scope.doPost(event).text), { status: 'spreadsheet-unavailable' });
+  assert.equal(openAttempts, 1);
+  assert.equal(released, true);
+  locked = false;
+  assert.deepEqual(JSON.parse(scope.doPost(event).text), { status: 'busy' });
+  assert.equal(openAttempts, 1);
+});
