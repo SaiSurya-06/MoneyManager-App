@@ -1,5 +1,9 @@
 # CC-UI-001 regression and release report
 
+## Build 92 final acceptance
+
+The repository owner accepted Build 92. All 11 consolidated credit-card scenarios across Builds 91 and 92 passed on Android, including CC-UI-001-A, legacy cards, payment updates and the application regression. Device statuses in the historical matrix below describe the pre-acceptance state. [Owner UAT sign-off](BUILD_92_UAT_SIGN_OFF.md) · [Closed acceptance issue](https://github.com/SaiSurya-06/MoneyManager-App/issues/14)
+
 ## Baselines
 
 Accepted Build 88 is commit `5b70bddbfd151b3fc35567ea59d385c48fbf7edc`. Its 127 Flutter tests passed, and the release owner accepted Partner Sharing and App Updates removal on Android. Build 89 is commit `f82a3ad4bbdd833a4a5b13652a87cfc6d8efc32a`. Its 139 Flutter tests and three Apps Script tests passed. The release owner confirmed that billing configuration worked and reported the Accounts overview gap. [Build 88](https://github.com/SaiSurya-06/MoneyManager-App/actions/runs/46702347438) · [Build 89](CREDIT_CARD_BILLING_TEST_REPORT.md)

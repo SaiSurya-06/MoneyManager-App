@@ -1,5 +1,9 @@
 # Financial data integrity
 
+## Build 92 final acceptance
+
+The owner accepted Build 92 Android balances, net worth, transfers, credit-card reconciliation, and balance preservation through export. Zero-paise evidence remains the automated synthetic financial fixtures. No production-signed upgrade reconciliation has been executed. [Final UAT sign-off](BUILD_92_UAT_SIGN_OFF.md)
+
 | Fixture | Operation | Observed result |
 | --- | --- | --- |
 | Savings account with opening balance 5,001 minor units and 10,000 credits of 1 each | Export an active WAL database and restore | One account and all 10,000 rows restored. Sum 10,000, opening balance 5,001 and current balance 15,001. |

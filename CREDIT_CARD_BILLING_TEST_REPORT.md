@@ -1,5 +1,9 @@
 # Credit card billing test report
 
+## Build 92 final acceptance
+
+Owner-executed Android UAT accepted Build 92 and passed all 11 consolidated credit-card scenarios. Build 92 CI passed 164 Flutter and three Apps Script tests. The production-signed and in-place upgrade acceptance remain separate. [Final UAT sign-off](BUILD_92_UAT_SIGN_OFF.md)
+
 The accepted Build 88 baseline at `5b70bddbfd151b3fc35567ea59d385c48fbf7edc` passed locked dependency validation, fatal-info analysis and all 127 Flutter tests.
 
 | Evidence | Result |

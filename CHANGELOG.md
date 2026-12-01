@@ -5,6 +5,11 @@ The project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html
 
 ---
 
+## Build 92 functional acceptance
+
+- The repository owner passed all 11 consolidated credit-card scenarios and all 15 application checks on Android. Build 92 is the frozen functional baseline.
+- The production release remains on hold for integration approval, signing continuity and native Android upgrade verification.
+
 ## Accounts utilization rendering
 
 - Give the billed and unbilled utilization fills the full track height so both colors paint.

@@ -1,5 +1,9 @@
 # Regression test report
 
+## Build 92 final acceptance
+
+The owner reported 15/15 application regression checks passed in manual Build 92 Android UAT, including sharing in both directions and privacy, backup/export/restore, and removal of App Updates. Build 92 CI passed 164 Flutter tests and three Apps Script tests. The standalone error-screen golden mismatch is a separate, reproducible baseline discrepancy. [Final sign-off](BUILD_92_UAT_SIGN_OFF.md) · [Golden investigation](GOLDEN_TEST_INVESTIGATION.md)
+
 Host checks ran with Flutter 3.27.4 and Linux SQLite through sqflite FFI. The baseline was main at `032b424`. The candidate application revision was `065bc42`. See the automation summary below for suite outcomes. The Android cases require an isolated installation and synthetic data. For blocked cases, no device or Android build was tested and the actual result is unobserved.
 
 | Case | Module | Preconditions and action | Expected result | Status |

@@ -1,5 +1,9 @@
 # Release readiness
 
+## Build 92 final acceptance
+
+Build 92 is functionally accepted by the repository owner. Production remains on hold. The historical notes below predate sign-off. [Owner sign-off](BUILD_92_UAT_SIGN_OFF.md) · [Branch audit](BRANCH_INTEGRATION_AUDIT.md) · [Signing and upgrade](ANDROID_UPGRADE_COMPATIBILITY_REPORT.md)
+
 **Hold production publication.** The signer mismatch between the actual Build 28 and Build 63 APKs is confirmed. Continued in-place installation from the retired signer has no verified secure path. A controlled migration requires source-side export and independent destination restore trials, plus explicit release-owner approval.
 
 | Issue | Status | Release evidence still needed |
@@ -34,3 +38,23 @@ Production publication remains on hold. The isolated Profile candidate is for ca
 ## CC-UI-001-A
 
 Production remains on hold. Candidate Android bar rendering and the three remaining UAT scenarios require device acceptance. BUG-005 and production credential verification remain separate release blockers. [Candidate evidence and isolated UAT instructions](CC_UI_001_REGRESSION_REPORT.md)
+
+## Production release checklist after Build 92 sign-off
+
+- [x] Owner-executed Android functional UAT accepted. Credit-card scenarios 11/11 and application regression 15/15.
+- [x] Build 92 CI green. 164 Flutter tests and three Apps Script tests.
+- [x] APK inventory and native-upgrade compatibility audit. All 30 currently attached production APKs measured.
+- [x] Main/stabilization/feature ancestry and non-mutating merge simulation. Accepted tree preserved.
+- [ ] Owner approves the integration plan and reviewed merge to main. Refresh refs and rerun CI at the approved SHA.
+- [ ] Owner confirms custody of the Build 63-compatible production certificate and protects production deployment approvals. Keep publication disabled.
+- [ ] Owner provisions stable internal environment credentials or confirms its status separately.
+- [ ] Restricted production-signed Release candidate generated after both integration and signing approval. Inspect package ID, increasing code, signer and checksum.
+- [ ] Real-device upgrades pass on synthetic data, including Build 63 to candidate and a successive signed pair. Reconcile to zero paise before, after and after restart.
+- [ ] Owner completes production-signed Release APK UAT and approves publication separately. Verify the public artifact before any distribution.
+
+| Tracking item | Current state |
+| --- | --- |
+| CC-UI-001 and CC-UI-001-A | Closed as owner-verified functional UAT. [Issue #14](https://github.com/SaiSurya-06/MoneyManager-App/issues/14) |
+| BUG-005 | Blocked on matching signing identity and actual Android data-preserving upgrade evidence. [Issue #12](https://github.com/SaiSurya-06/MoneyManager-App/issues/12) |
+| Signing and stable internal environment | Awaiting protected owner configuration. [Issue #15](https://github.com/SaiSurya-06/MoneyManager-App/issues/15) |
+| Golden screenshot | Reproducible historical host mismatch. Reference correction remains a separate review. [Issue #13](https://github.com/SaiSurya-06/MoneyManager-App/issues/13) |
