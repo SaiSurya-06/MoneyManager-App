@@ -14,3 +14,5 @@ Reviewed the history and file inventory from Build 28 (`a370356`) through Build 
 No physical Android device is attached to the Cloud environment. Hardware acceleration for the Android emulator is also unavailable. The artifact inspection does not depend on either.
 
 Host baseline on main with Flutter 3.27.4 and system SQLite FFI passed static analysis. The unmodified suite reported 105 passing tests and one failing PremiumErrorWidget golden (1,497 pixels, 0.29% difference). The reported production timings, exact export error, and two-device symptoms could not be collected from the available environment.
+
+Tagged host tests also ran after the source comparison. Build 28 recorded 47 passing tests and one golden mismatch after resolving dependencies in its scratch checkout because its lockfile requires Dart 3.7 or later. Build 63 used its locked dependencies and recorded 97 passing tests and the same golden mismatch. Static analysis passed in both tagged checkouts.

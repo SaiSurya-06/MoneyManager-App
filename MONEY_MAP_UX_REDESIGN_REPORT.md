@@ -4,7 +4,8 @@ Track shows the current month's safe-to-spend estimate and a single monthly summ
 
 Plan, Track, Review and Adjust remain available. The daily calculator and eligibility rules are shared with existing budget logic. INR values in the monthly summary use Indian grouping.
 
-The screenshots show the actual Track widget rendered using a seeded database in Flutter's Linux widget runner at a 390 × 844 logical viewport. The same INR fixture and host fonts were used on `032b424` and the candidate. The baseline reproduced an 8.4-pixel overflow. The candidate capture completed without an overflow. These captures cover the default dark theme at that size. A light-theme, dynamic text and TalkBack sweep on Android remains pending.
+The screenshots show the actual Track widget rendered using a seeded database in Flutter's Linux widget runner at a 390 × 844 logical viewport. The same INR fixture and host fonts were used on `032b424` and the candidate. The baseline reproduced an 8.4-pixel overflow. The candidate capture completed without an overflow. A second host render passed at 320 × 844 in light mode with 2× text scaling. That fixture reproduced four category-card overflows before the final wrap fix. The Android device sweep and TalkBack remain pending.
 
 - [Before](docs/money-map/track-before.png)
 - [After](docs/money-map/track-after.png)
+- [Light theme at 2× text](docs/money-map/track-light-large-text.png)

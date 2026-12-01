@@ -19,7 +19,7 @@ Host checks ran with Flutter 3.27.4 and Linux SQLite through sqflite FFI. The ba
 | R13 | Recurrence | Set daily, weekly and monthly recurrence, restart and advance device date | Due rows appear once | Blocked |
 | R14 | Quick-add | Resolve active, archived or deleted template accounts in fixture | Correct account shown or unavailable | Pass, host template tests |
 | R15 | Categories | Create and edit parent and child categories on Android | Category display and assigned transactions agree | Blocked |
-| R16 | Money Map | Render seeded Track at 390 × 844 with default dark theme | Monthly figures render with no overflow | Pass, host widget capture |
+| R16 | Money Map | Render seeded Track at 390 × 844 in dark mode and 320 × 844 in light mode with 2× text | Monthly figures render with no overflow | Pass, host widget capture |
 | R17 | Rollover | Run daily allowance and carry fixtures | Exact minor-unit carry and deterministic daily allocation | Pass, host rollover tests |
 | R18 | Budget eligibility | Run included and excluded expense fixtures | Excluded spending does not reduce available budget | Pass, host inclusion tests |
 | R19 | Savings | Create and fund a savings goal in the app | Correct balances and progress | Blocked |
@@ -50,3 +50,4 @@ Automated checks use synthetic ledgers. Passing host cases above have host evide
 - The same existing `PremiumErrorWidget` golden mismatch occurred on both revisions. The pixel comparison reported 1,497 pixels (0.29%). The candidate did not replace the existing golden.
 - Local Android debug assembly reached Gradle with Android SDK 34 and JDK 17. Gradle exhausted the Cloud filesystem during dependency transforms and produced no APK.
 - No real Android installation, in-place install, or approved signing workflow execution was available in the Cloud run.
+- The final category-card layout passed the separate 320 × 844 light-mode widget render with 2× text.
