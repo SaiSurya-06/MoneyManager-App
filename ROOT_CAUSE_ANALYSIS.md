@@ -10,3 +10,9 @@
 | BUG-006 | Checkpoint results could be ignored and the active file was copied outside a SQLite snapshot or exclusive transaction. The pre-wipe Android picker path also treated a document-provider result as a path and attempted a second write. The exact original on-device export error remains uncollected. | Validate a standalone snapshot before handing it off, route Android Save File through the document picker once, and reuse the validated snapshot for sharing, Drive and the pre-wipe export. | Fixed — Awaiting Verification |
 
 See [the baseline](PRODUCTION_STABILIZATION_BASELINE.md) for repro steps and [release readiness](RELEASE_READINESS_REPORT.md) for remaining gates.
+
+## Failed Android UAT follow-up
+
+BUG-006 and BUG-004 were reopened after the supplied screenshots. The generic export toast swallowed the underlying error. Locally, a legacy missing category was sufficient to reject export, but the device failure stage remains unknown. SQLite and Android handoff changes are documented in the [export report](DATABASE_EXPORT_RESTORE_REPORT.md).
+
+BUG-004-A also exposed a planning-load race and future-date values that looked finalized. BUG-004-B showed an analytics heuristic under the Safe to Spend label. The UI now reads definitions shared with the calendar. See [manual evidence and implementation status](UAT_DEFECT_REMEDIATION_REPORT.md).

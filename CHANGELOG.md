@@ -5,6 +5,12 @@ The project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html
 
 ---
 
+## Failed UAT follow-up
+
+- Separate SQLite snapshot, validation and Android handoff errors. Recover legacy missing category IDs on the export copy while preserving the active ledger.
+- Keep rollover within its calendar month. Show available spending today separately from planned and unallocated income.
+- Distinguish future projections from recorded spending and mark edited historical reports outdated.
+
 ## Unreleased stabilization candidate
 
 - Defer reminder scheduling and report catch-up outside initial app launch.

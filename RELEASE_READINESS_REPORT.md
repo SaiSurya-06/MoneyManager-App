@@ -14,3 +14,7 @@
 The repository includes the [root cause analysis](ROOT_CAUSE_ANALYSIS.md), [performance report](PERFORMANCE_OPTIMIZATION_REPORT.md), [partner sync report](PARTNER_SYNC_REMEDIATION_REPORT.md), [Money Map captures](MONEY_MAP_UX_REDESIGN_REPORT.md), [APK inspection](ANDROID_UPGRADE_COMPATIBILITY_REPORT.md), [SQLite export evidence](DATABASE_EXPORT_RESTORE_REPORT.md), [regression matrix](REGRESSION_TEST_REPORT.md), and [financial reconciliation](FINANCIAL_DATA_INTEGRITY_REPORT.md).
 
 The protected signing workflow is configured for an internal candidate without publication. No approval to publish or execute a migration was supplied.
+
+## Failed Android UAT follow-up
+
+Keep production on hold. The backup failure remains **Reopened** until Android Save and Share can be verified on the tested installation and the restored ledger reconciles. The month and daily metric updates are **Fixed — Awaiting Verification** pending phone UAT. Signing compatibility remains **Blocked** independently. [UAT remediation report](UAT_DEFECT_REMEDIATION_REPORT.md)

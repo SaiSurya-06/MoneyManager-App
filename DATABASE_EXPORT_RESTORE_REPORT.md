@@ -7,3 +7,11 @@ Settings offers Save File, Share File and Google Drive. Save File passes bytes t
 Five backup/migration tests passed in the targeted Flutter FFI run. The WAL round trip preserved 10,000 one-minor-unit transactions, 5,001 minor units of opening balance and 15,001 minor units of current balance. It also proved that export did not write metadata to the active database. The existing restore test preserved the destination profile ID and PIN verifier. The existing migration, credit settlement, and corrupt/newer-file validation tests also passed.
 
 The original Android error and stack trace, older Android SQLite fallback, fresh and migrated device exports, destination cancellation and failure, and live Google Drive and sharing remain unverified on Android. A structurally invalid ledger is rejected. Any existing foreign-key inconsistency requires its own data-preserving remediation.
+
+## Reopened after Android UAT
+
+The screenshot records the failure toast. It cannot supply the original exception, stage, Android API level, SQLite version, storage, or picker result. The Cloud session had no attached Android device or appropriate emulator. Live Save, Share and Drive remain blocked for verification.
+
+The candidate reports workspace, snapshot, integrity, picker, share and Drive failures by stage. Debug logs record the exception class and stack without exception payloads or financial data. A SQLite engine failure on the preferred snapshot path can fall back to a locked standalone copy. The share plugin copies input into its own FileProvider cache and grants the receiver access, so disposing the export workspace after handoff does not remove the receiver's file. The system document picker owns the destination write. Cancellation is separate from error.
+
+A fixture reproduced missing category references with real transaction and account values. Export reconstructs missing category IDs on the copy and then validates the copy. Unresolved account references still fail. This avoids inventing financial accounts or discarding rows. The new fixture also checks that a failed export leaves the active transaction and balance intact.

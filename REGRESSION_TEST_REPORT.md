@@ -51,3 +51,14 @@ Automated checks use synthetic ledgers. Passing host cases above have host evide
 - Local Android debug assembly reached Gradle with Android SDK 34 and JDK 17. Gradle exhausted the Cloud filesystem during dependency transforms and produced no APK.
 - No real Android installation, in-place install, or approved signing workflow execution was available in the Cloud run.
 - The final category-card layout passed the separate 320 × 844 light-mode widget render with 2× text.
+
+## Failed UAT rerun
+
+The focused host suite passed 28 tests covering the calendar boundaries, future dates, excluded spending, revised report path, damaged category references, and the 10,000-row WAL round trip.
+
+| Requested export coverage | Result |
+| --- | --- |
+| DB-02, DB-05, DB-06, DB-08, DB-12, DB-18 | Host fixtures pass for populated snapshots, WAL, standalone validation, exact counts and balances, rejection of unresolved accounts, and active database usability. |
+| DB-01, DB-03, DB-04, DB-07, DB-09 through DB-11, DB-13 through DB-17 | Dedicated Android acceptance scenarios remain blocked. Legacy migration and host restore tests are partial evidence only. |
+
+The original Android error has not been reproduced in this environment. Device-specific metadata and manual verification remain pending.

@@ -9,3 +9,7 @@ The screenshots show the actual Track widget rendered using a seeded database in
 - [Before](docs/money-map/track-before.png)
 - [After](docs/money-map/track-after.png)
 - [Light theme at 2× text](docs/money-map/track-light-large-text.png)
+
+## Failed UAT refinements
+
+The Android screenshots showed a tall overview, duplicate sheet handles and a finalized carry row on a future date. The overview now uses a compact wrapping card with explicit metric labels. The detail sheet uses one handle and separates future projections from recorded spending. A future day omits finalized carry. The supplied images are the manual baseline. The earlier host-rendered screenshots above describe the preceding candidate.
