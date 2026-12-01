@@ -3,6 +3,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart' hide Transaction;
 import 'package:money_manager/core/database/database.dart';
+import 'package:money_manager/core/database/daos/transaction_dao.dart';
+import 'package:money_manager/models/transaction.dart';
 import 'package:money_manager/core/backup/backup_service.dart';
 
 void main() {
@@ -474,6 +476,89 @@ void main() {
       expect((await restored.query('account')).single['balance_minor'], 15001);
       expect((await restored.rawQuery(
           'SELECT SUM(amount_minor) FROM transaction_log')).single.values.single, 10000);
+    });
+
+    test('Export recovers legacy category references on the snapshot only', () async {
+      const paths = MethodChannel('plugins.flutter.io/path_provider');
+      final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(paths, (_) async => tempDir);
+      addTearDown(() async {
+        await AppDatabase.instance.close();
+        messenger.setMockMethodCallHandler(paths, null);
+      });
+      final active = await AppDatabase.instance.database;
+      const missingCategory = 500;
+      final account = await active.insert('account', {
+        'name': 'Cash', 'type': 'Cash', 'icon': 'wallet', 'color': '757575',
+        'created_at': '2026-11-30', 'initial_balance_minor': 500,
+        'balance_minor': 400,
+      });
+      await active.insert('transaction_log', {
+        'account_id': account, 'category_id': missingCategory, 'title': 'Fixture',
+        'amount': 1.0, 'amount_minor': 100,
+        'type': 'expense', 'date': '2026-11-30', 'created_at': '2026-11-30',
+      });
+      expect(await active.rawQuery('PRAGMA foreign_key_check'), isNotEmpty);
+
+      final service = BackupService.instance;
+      final result = await service.createSqliteSnapshot(File('$tempDir/recovered.db'));
+      final backup = await databaseFactory.openDatabase(result.path);
+      try {
+        expect(await backup.rawQuery('PRAGMA foreign_key_check'), isEmpty);
+        expect((await backup.query('transaction_log')).single['category_id'], missingCategory);
+        expect((await backup.query('transaction_log')).single['amount_minor'], 100);
+        expect((await backup.query('account')).single['balance_minor'], 400);
+      } finally {
+        await backup.close();
+      }
+      expect(await active.rawQuery('PRAGMA foreign_key_check'), isNotEmpty);
+      expect(await active.query('category', where: 'id = ?', whereArgs: [missingCategory]), isEmpty);
+
+      await active.update('transaction_log', {'account_id': 999});
+      await expectLater(service.createSqliteSnapshot(File('$tempDir/unresolved.db')),
+          throwsA(isA<BackupExportException>()));
+      expect((await active.query('transaction_log')).single['account_id'], 999);
+      expect((await active.query('account')).single['balance_minor'], 400);
+    });
+
+    test('Historical edits and deletes only mark the affected report months outdated', () async {
+      const paths = MethodChannel('plugins.flutter.io/path_provider');
+      final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(paths, (_) async => tempDir);
+      addTearDown(() async {
+        await AppDatabase.instance.close();
+        messenger.setMockMethodCallHandler(paths, null);
+      });
+      final db = await AppDatabase.instance.database;
+      final account = await db.insert('account', {
+        'name': 'Cash', 'type': 'Cash', 'icon': 'wallet', 'color': '757575',
+        'created_at': '2026-11-30',
+      });
+      final category = (await db.query('category')).first['id'] as int;
+      for (final month in ['2026-10', '2026-11', '2026-12']) {
+        await db.insert('report_history', {
+          'report_type': 'budget_performance', 'reporting_month': month,
+          'generated_at': '2027-01-01', 'file_path': 'fixture.pdf',
+          'file_size_bytes': 100, 'checksum': 'fixture',
+        });
+      }
+      final dao = TransactionDao();
+      final original = Transaction(
+        accountId: account, categoryId: category, title: 'Fixture', amount: 1,
+        type: 'income', isPrivate: false, date: DateTime(2026, 11, 30),
+        createdAt: DateTime(2026, 11, 30),
+      );
+      final id = await dao.insertTransaction(original);
+      final persisted = original.copyWith(id: id);
+      final amended = persisted.copyWith(date: DateTime(2026, 12, 1));
+      await dao.updateTransaction(amended, persisted);
+      final reportSizes = await db.query('report_history', orderBy: 'reporting_month');
+      expect(reportSizes.map((row) => row['file_size_bytes']), [100, 0, 0]);
+      await db.update('report_history', {'file_size_bytes': 100});
+      await dao.deleteTransaction(amended);
+      final afterDelete = await db.query('report_history', orderBy: 'reporting_month');
+      expect(afterDelete.map((row) => row['file_size_bytes']), [100, 100, 0]);
+      expect((await db.query('account')).single['balance_minor'], 0);
     });
 
     test('TEST-016: Backup validation detects valid SQLite, corrupt files, and newer schema versions', () async {
