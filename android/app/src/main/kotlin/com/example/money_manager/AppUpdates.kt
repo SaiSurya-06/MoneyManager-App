@@ -47,7 +47,7 @@ internal class AppUpdates(private val activity: MainActivity) {
                                 "code" to code(installed),
                                 "sdk" to Build.VERSION.SDK_INT,
                                 "certificate" to signer(installed)?.let { digest(it) },
-                                "production" to enabled && signer(installed) != null
+                                "production" to (enabled && signer(installed) != null)
                             )
                             "verifyMetadata" -> verifyMetadata(call, installed)
                             else -> verifyApk(call, installed)
