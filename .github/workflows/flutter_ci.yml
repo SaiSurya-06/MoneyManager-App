@@ -71,7 +71,7 @@ jobs:
               "com.example.money_manager.$1" "$version" "$GITHUB_RUN_NUMBER"
           }
           build_variant debug
-          if [[ "$GITHUB_REF_NAME" == 'fix/production-stabilization' ]]; then
+          if [[ "$GITHUB_REF_NAME" == 'fix/production-stabilization' || "$GITHUB_REF_NAME" == 'feature/credit-card-billing-cycle' ]]; then
             build_variant profile
             for variant in debug profile; do
               awk -F ': ' '/certificate SHA-256 digest:/ {print $2}' \
@@ -86,7 +86,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        if: github.ref_name == 'fix/production-stabilization'
+        if: github.ref_name == 'fix/production-stabilization' || github.ref_name == 'feature/credit-card-billing-cycle'
         with:
           name: MoneyManager-profile-${{ github.run_number }}
           path: build/app/outputs/flutter-apk/app-profile.apk*
@@ -96,7 +96,7 @@ jobs:
   internal-signing:
     name: Sign and verify internal Android APKs
     needs: ci
-    if: github.event_name == 'workflow_dispatch' && inputs.sign_internal_apks && github.ref_name == 'fix/production-stabilization'
+    if: github.event_name == 'workflow_dispatch' && inputs.sign_internal_apks && (github.ref_name == 'fix/production-stabilization' || github.ref_name == 'feature/credit-card-billing-cycle')
     runs-on: ubuntu-latest
     environment: android-internal
     steps:
