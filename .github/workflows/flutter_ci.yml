@@ -11,6 +11,10 @@ on:
         description: 'Build and verify a signed APK for internal testing'
         type: boolean
         default: false
+      sign_internal_apks:
+        description: Sign the Debug and Profile APKs with the protected internal key
+        type: boolean
+        default: false
       publish_release:
         description: 'Publish a signed APK from the default branch'
         type: boolean
@@ -84,6 +88,73 @@ jobs:
         with:
           name: MoneyManager-profile-${{ github.run_number }}
           path: build/app/outputs/flutter-apk/app-profile.apk
+          if-no-files-found: error
+          retention-days: 14
+
+  internal-signing:
+    name: Sign and verify internal Android APKs
+    needs: ci
+    if: github.event_name == 'workflow_dispatch' && inputs.sign_internal_apks && github.ref_name == 'fix/production-stabilization'
+    runs-on: ubuntu-latest
+    environment: android-internal
+    steps:
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3
+        with:
+          packages: build-tools;34.0.0
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: MoneyManager-*-${{ github.run_number }}
+          merge-multiple: true
+          path: inputs
+      - name: Verify dedicated signer and sign both APKs
+        env:
+          INTERNAL_KEYSTORE_BASE64: ${{ secrets.INTERNAL_KEYSTORE_BASE64 }}
+          INTERNAL_STORE_PASSWORD: ${{ secrets.INTERNAL_STORE_PASSWORD }}
+          INTERNAL_KEY_PASSWORD: ${{ secrets.INTERNAL_KEY_PASSWORD }}
+          INTERNAL_KEY_ALIAS: ${{ secrets.INTERNAL_KEY_ALIAS }}
+          INTERNAL_CERT_SHA256: ${{ vars.INTERNAL_CERT_SHA256 }}
+          RELEASE_CERT_SHA256: ${{ vars.PRODUCTION_CERT_SHA256 }}
+        run: |
+          : "${INTERNAL_KEYSTORE_BASE64:?Set INTERNAL_KEYSTORE_BASE64}"
+          : "${INTERNAL_STORE_PASSWORD:?Set INTERNAL_STORE_PASSWORD}"
+          : "${INTERNAL_KEY_PASSWORD:?Set INTERNAL_KEY_PASSWORD}"
+          : "${INTERNAL_KEY_ALIAS:?Set INTERNAL_KEY_ALIAS}"
+          normalize() {
+            tr -d ':' | tr '[:upper:]' '[:lower:]'
+          }
+          expected="$(printf '%s' "$INTERNAL_CERT_SHA256" | normalize)"
+          production="$(printf '%s' "$RELEASE_CERT_SHA256" | normalize)"
+          [[ "$expected" =~ ^[a-f0-9]{64}$ && "$production" =~ ^[a-f0-9]{64}$ ]]
+          [[ "$expected" != "$production" ]]
+          [[ "$expected" != '91104c4a2ce8535d81f74cf8e5a6d3dcbe99a9ee181d32932fc7164000b78ada' ]]
+          [[ "$expected" != 'be036266d1f5fec18450e0bf3d45ae31bdb87c9ef9581e4b742933718788feea' ]]
+          tools="$ANDROID_HOME/build-tools/$ANDROID_BUILD_TOOLS"
+          umask 077
+          key="$(mktemp "$RUNNER_TEMP/internal-key.XXXXXX")"
+          trap 'rm -f "$key"' EXIT
+          printf '%s' "$INTERNAL_KEYSTORE_BASE64" | base64 --decode > "$key"
+          mkdir -p dist
+          for variant in debug profile; do
+            source="inputs/app-$variant.apk"
+            apk="dist/app-$variant.apk"
+            "$tools/apksigner" sign --ks "$key" --ks-key-alias "$INTERNAL_KEY_ALIAS" \
+              --ks-pass env:INTERNAL_STORE_PASSWORD --key-pass env:INTERNAL_KEY_PASSWORD \
+              --out "$apk" "$source"
+            report="$("$tools/apksigner" verify --verbose --print-certs "$apk")"
+            actual="$(awk -F ': ' '/certificate SHA-256 digest:/ {print tolower($2)}' <<< "$report")"
+            [[ "$actual" == "$expected" ]]
+            diff <("$tools/aapt" dump badging "$source") <("$tools/aapt" dump badging "$apk")
+            { "$tools/aapt" dump badging "$apk" | sed -n '1p'; printf '%s\n' "$report"; } > "$apk.metadata.txt"
+            (cd dist && sha256sum "app-$variant.apk" > "app-$variant.apk.sha256")
+          done
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: MoneyManager-internal-signed-${{ github.run_number }}
+          path: dist/
           if-no-files-found: error
           retention-days: 14
 
