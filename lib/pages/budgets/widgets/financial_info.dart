@@ -35,6 +35,18 @@ enum FinancialMetric {
       'The amount by which eligible spending exceeds the monthly budget.'),
   projected('Projected allowance',
       'The future day’s base allowance. The displayed projection excludes rollover from days that have yet to finish.'),
+  cardOutstanding('Total outstanding',
+      'The total amount currently owed on this credit card, including billed and unbilled amounts.'),
+  cardBilled('Billed amount due',
+      'The remaining unpaid amount from generated credit card statements.'),
+  cardUnbilled('Unbilled amount',
+      'The net outstanding amount accumulated during the current billing cycle that has not yet been included in a statement.'),
+  cardClose('Statement generation date',
+      'The date on which your credit card billing cycle closes. Transactions on this date are included.'),
+  cardDue('Payment due date',
+      'The deadline for paying the generated statement. The earliest unpaid deadline is shown.'),
+  cardEstimate('Estimated statement',
+      "Calculated using the transactions recorded in Money Manager. Your bank's actual statement may differ."),
   category('Category budget',
       'The amount allocated to this spending category for the selected month.');
 
