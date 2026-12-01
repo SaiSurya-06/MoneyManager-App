@@ -478,7 +478,9 @@ class _BudgetsPageState extends ConsumerState<BudgetsPage> {
         Money.fromMajorUnits(state.otherIncome).minorUnits;
     final allocatedPct = state.needsPct + state.wantsPct + state.savingsPct +
         state.investmentsPct + state.emergencyPct;
-    final allocatedMinor = (incomeMinor * (allocatedPct * 100).round() + 5000) ~/ 10000;
+    final allocatedMinor = budgetsState.budgets.isEmpty
+        ? (incomeMinor * (allocatedPct * 100).round() + 5000) ~/ 10000
+        : budgetsState.budgets.fold(0, (sum, budget) => sum + budget.limitAmountMinor);
     final currency = ref.watch(authProvider).profile?.preferredCurrency ?? 'INR';
     final isCurrentMonth = budgetsState.selectedMonth ==
         DateTime.now().toIso8601String().substring(0, 7);
