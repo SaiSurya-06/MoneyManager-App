@@ -588,6 +588,9 @@ class BackupService {
 
     final snapshot = await databaseFactory.openDatabase(target.path);
     try {
+      if (!await AppDatabase.instance.verifyIntegrity(snapshot)) {
+        throw StateError('The exported database failed integrity checks.');
+      }
       final profiles = await snapshot.query('user_profile',
           columns: ['preferred_currency'], orderBy: 'id', limit: 1);
       final metadata = {
@@ -610,7 +613,11 @@ class BackupService {
     if (!result.isValid || result.schemaVersion != AppDatabase.schemaVersion) {
       throw StateError('Could not create a valid SQLite backup. Please try again.');
     }
-    await sha256.bind(target.openRead()).single;
+    final checksum = await sha256.bind(target.openRead()).single;
+    AppLogger.i(
+      'Validated SQLite backup, ${await target.length()} bytes, SHA-256 $checksum',
+      tag: 'BackupService',
+    );
     return target;
   }
 
