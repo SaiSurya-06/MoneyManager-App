@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:flutter/widgets.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -24,4 +27,25 @@ final cardBillingProvider = FutureProvider.autoDispose
   final records =
       ref.watch(transactionsProvider.select((state) => state.transactions));
   return compute(_calculate, (input.$1, records, input.$2));
+});
+
+bool isCardBillingEnabled(Account account) {
+  final configuration = account.billingConfiguration;
+  if (account.type != 'Credit Card' || configuration == null) return false;
+  try {
+    return BillingConfiguration.decode(configuration).enabled;
+  } catch (_) {
+    return false;
+  }
+}
+
+// One local-day refresh for consumers, shared by the overview and details.
+final billingTodayProvider = Provider.autoDispose<DateTime>((ref) {
+  final now = DateTime.now();
+  final midnight = DateTime(now.year, now.month, now.day + 1);
+  final timer = Timer(midnight.difference(now), ref.invalidateSelf);
+  final listener = AppLifecycleListener(onResume: ref.invalidateSelf);
+  ref.onDispose(timer.cancel);
+  ref.onDispose(listener.dispose);
+  return billingDate(now);
 });

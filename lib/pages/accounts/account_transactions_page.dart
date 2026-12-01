@@ -25,26 +25,9 @@ class AccountTransactionsPage extends ConsumerStatefulWidget {
 }
 
 class _AccountTransactionsPageState
-    extends ConsumerState<AccountTransactionsPage> with WidgetsBindingObserver {
+    extends ConsumerState<AccountTransactionsPage> {
   DateTimeRange? _selectedDateRange;
   int _selectedViewTab = 0; // 0: All, 1: Payments (for CC)
-
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addObserver(this);
-  }
-
-  @override
-  void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
-    super.dispose();
-  }
-
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed && mounted) setState(() {});
-  }
 
   void _editCard(Account account) {
     showModalBottomSheet<void>(
@@ -301,7 +284,9 @@ class _AccountTransactionsPageState
             if (isCreditCard)
               AccountBillingCard(
                 account: account,
-                date: DateTime.now(),
+                date: isCardBillingEnabled(account)
+                    ? ref.watch(billingTodayProvider)
+                    : DateTime.now(),
                 currency: currency,
                 configure: () => _editCard(account),
               ),
