@@ -7,6 +7,10 @@ on:
     branches: [main, master, develop]
   workflow_dispatch:
     inputs:
+      build_signed_apk:
+        description: 'Build and verify a signed APK for internal testing'
+        type: boolean
+        default: false
       publish_release:
         description: 'Publish a signed APK from the default branch'
         type: boolean
@@ -59,9 +63,9 @@ jobs:
           retention-days: 14
 
   release:
-    name: Sign and publish APK
+    name: Build and verify signed APK
     needs: ci
-    if: github.event_name == 'workflow_dispatch' && inputs.publish_release && github.ref_name == github.event.repository.default_branch && github.ref_type == 'branch'
+    if: github.event_name == 'workflow_dispatch' && (inputs.build_signed_apk || inputs.publish_release) && github.ref_name == github.event.repository.default_branch && github.ref_type == 'branch'
     runs-on: ubuntu-latest
     environment: android-release
     permissions:
@@ -91,6 +95,7 @@ jobs:
           RELEASE_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
           RELEASE_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           EXPECTED_CERT_SHA256: ${{ vars.RELEASE_CERT_SHA256 }}
+          PREVIOUS_VERSION_CODE: ${{ vars.RELEASE_PREVIOUS_VERSION_CODE }}
         run: |
           : "${RELEASE_KEYSTORE_BASE64:?Configure RELEASE_KEYSTORE_BASE64 in android-release}"
           : "${RELEASE_STORE_PASSWORD:?Configure STORE_PASSWORD in android-release}"
@@ -107,6 +112,17 @@ jobs:
           trap 'rm -f "$RELEASE_KEYSTORE_PATH"' EXIT
           umask 077
           printf '%s' "$RELEASE_KEYSTORE_BASE64" | base64 --decode > "$RELEASE_KEYSTORE_PATH"
+
+          # Build 63 is the newest publicly distributed APK at this baseline.
+          previous="${PREVIOUS_VERSION_CODE:-63}"
+          [[ "$previous" =~ ^[0-9]{1,9}$ ]] && (( 10#$previous >= 63 )) || {
+            echo 'Invalid previous production version code'
+            exit 1
+          }
+          (( GITHUB_RUN_NUMBER > 10#$previous )) || {
+            echo 'The candidate must have a higher version code than the distributed APK'
+            exit 1
+          }
 
           version="$(awk '/^version:/ {split($2, fields, "+"); print fields[1]}' pubspec.yaml)"
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo 'Invalid release version'; exit 1; }
@@ -128,7 +144,17 @@ jobs:
           (cd dist && sha256sum "$apk" > "$apk.sha256")
           printf 'tag=%s\nfile=%s\nversion=%s\n' "$tag" "$apk" "$version" >> "$GITHUB_OUTPUT"
 
+      - name: Upload internal signed candidate
+        if: '!inputs.publish_release'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: MoneyManager-signed-candidate-${{ github.run_number }}
+          path: dist/
+          if-no-files-found: error
+          retention-days: 7
+
       - name: Publish verified APK
+        if: inputs.publish_release
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ steps.apk.outputs.tag }}
