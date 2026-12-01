@@ -360,6 +360,7 @@ class AppUpdateService extends ChangeNotifier {
         'version': release.version,
         'checksum': release.checksum,
         'size': release.size,
+        'minSdk': release.minSdk,
       };
 
   void cancel() {

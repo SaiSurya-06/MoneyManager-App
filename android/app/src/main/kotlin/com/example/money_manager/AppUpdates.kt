@@ -121,6 +121,11 @@ internal class AppUpdates(private val activity: MainActivity) {
         if (hex(sha.digest()) != expected) throw UpdateRejected("APK checksum verification failed.")
         val archive = packageManager.getPackageArchiveInfo(file.path, signingFlag)
             ?: throw UpdateRejected("Android could not read the APK.")
+        val minimumSdk = archive.applicationInfo?.minSdkVersion?.toLong()
+        if (minimumSdk == null || minimumSdk != number(call, "minSdk") ||
+            minimumSdk > Build.VERSION.SDK_INT) {
+            throw UpdateRejected("The APK requires a different Android version.")
+        }
         val version = number(call, "code")
         if (archive.packageName != productionPackage) throw UpdateRejected("The APK has the wrong package ID.")
         if (code(archive) != version || code(archive) <= code(installed) ||
