@@ -58,7 +58,10 @@ class BudgetsNotifier extends StateNotifier<BudgetsState> {
   Future<void> loadBudgetsForMonth(String month) async {
     final generation = ++_loadGeneration;
     try {
-      state = state.copyWith(isLoading: true, selectedMonth: month);
+      state = state.selectedMonth == month
+          ? state.copyWith(isLoading: true)
+          : BudgetsState(budgets: [], categorySpendings: {}, selectedMonth: month,
+              isLoading: true);
       final budgets = await _budgetDao.getBudgetsForMonth(month);
       
       // Calculate category spendings for this month (default monthly ones)
