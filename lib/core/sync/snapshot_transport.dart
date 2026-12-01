@@ -31,12 +31,14 @@ class SnapshotTransport {
             16, (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0'))
         .join();
     final checksum = snapshotChecksum(payload);
+    final started = DateTime.now().millisecondsSinceEpoch;
     final count = (payload.length + chunkSize - 1) ~/ chunkSize;
     await _call(slot, 'begin', {
       'id': id,
       'length': payload.length,
       'checksum': checksum,
       'count': count,
+      'started': started,
     }, {
       'ok'
     });
@@ -106,7 +108,12 @@ class SnapshotTransport {
               'slot': slot,
               'token': _token,
             }));
-        final reply = jsonDecode(raw);
+        final Object? reply;
+        try {
+          reply = jsonDecode(raw);
+        } on FormatException {
+          throw const FormatException('Unexpected response. Deploy the current partner Apps Script and retry.');
+        }
         if (reply is! Map<String, dynamic>) {
           throw const FormatException(
               'Unexpected response from the partner deployment.');

@@ -509,7 +509,9 @@ class PartnerSyncNotifier extends StateNotifier<PartnerSyncState> {
   }
 
   Future<bool> joinWithInviteCode(String inviteCode) async {
+    if (state.isSyncing || state.isConnected) return false;
     try {
+      if (inviteCode.length > 8192) throw const FormatException('Invitation code is too large.');
       state = state.copyWith(isSyncing: true, errorMessage: null);
 
       final invitePayload = ShareCodeEncoder.decode(inviteCode);
@@ -530,6 +532,10 @@ class PartnerSyncNotifier extends StateNotifier<PartnerSyncState> {
       final isValid = await testConnection(url);
       if (!isValid) {
         throw Exception('Could not connect to the host spreadsheet script.');
+      }
+
+      if (room.length == 24 && !await _hasSnapshotV3(Uri.parse(url))) {
+        throw StateError('The host must deploy the current Apps Script before this room can sync.');
       }
 
       state = PartnerSyncState(
@@ -612,7 +618,7 @@ class PartnerSyncNotifier extends StateNotifier<PartnerSyncState> {
       if (partnerDataStr != null) {
         state = state.copyWith(
           syncProgress: 0.75,
-          syncStatusMessage: 'Processing partner payload...',
+          syncStatusMessage: 'Verifying partner snapshot…',
         );
 
         final Map<String, dynamic> decodedEnvelope;
@@ -673,7 +679,7 @@ class PartnerSyncNotifier extends StateNotifier<PartnerSyncState> {
 
         state = state.copyWith(
           syncProgress: 0.85,
-          syncStatusMessage: 'Reconciling shared transactions...',
+          syncStatusMessage: 'Applying verified partner data…',
         );
 
         if (joining) {
@@ -723,7 +729,7 @@ class PartnerSyncNotifier extends StateNotifier<PartnerSyncState> {
       state = state.copyWith(
         isSyncing: false,
         syncProgress: 0.0,
-        syncStatusMessage: null,
+        syncStatusMessage: 'Retry required',
         errorMessage: 'Sync failed: $errorMsg',
       );
       return false;
@@ -798,8 +804,9 @@ class PartnerSyncNotifier extends StateNotifier<PartnerSyncState> {
 
     final password = state.syncPassword;
     final salt = state.syncSalt ?? 'default_salt';
-    // Legacy invite codes without keys keep their existing transport.
-    if (password == null || password.isEmpty) return _compressPayload(rawJson);
+    if (password == null || password.isEmpty) {
+      throw StateError('This room has obsolete credentials. Reconnect with a current encrypted invitation.');
+    }
 
     final sender = '${state.roomCode}__${state.mySlot}_data';
     final ciphertext = await compute(_encryptSnapshot, (rawJson, password, salt));

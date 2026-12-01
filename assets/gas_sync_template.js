@@ -339,7 +339,9 @@ function processSnapshotV3(sheet, request, now) {
   if (request.operation === 'begin') {
     var length = request.length;
     var count = request.count;
+    var started = request.started;
     if (!Number.isInteger(length) || length < 1 || length > 4096000 ||
+        !Number.isInteger(started) || Math.abs(now - started) > 86400000 ||
         !Number.isInteger(count) || count !== Math.ceil(length / 32000) ||
         !/^[a-f0-9]{64}$/.test(request.checksum || '')) return {status: 'invalid'};
     if (ready && ready.manifest.id === id) {
@@ -352,11 +354,18 @@ function processSnapshotV3(sheet, request, now) {
           manifest.checksum === request.checksum ? {status: 'ok'} : {status: 'conflict'};
     }
     // Keep this sender's previous published payload while replacing its staging session.
+    if (ready && ready.manifest.started >= started) return {status: 'conflict'};
     var rows = sheet.getDataRange().getValues();
+    var newerExists = rows.slice(1).some(function (row) {
+      var key = String(row[0]);
+      return key.indexOf(base + ':') === 0 && /:manifest$/.test(key) &&
+        JSON.parse(String(row[1]).replace(/^'/, '')).started >= started;
+    });
+    if (newerExists) return {status: 'conflict'};
     var stale = rows.slice(1).map(function (row) { return String(row[0]); })
       .filter(function (key) { return key.indexOf(base + ':') === 0 && /^[a-f0-9]{32}:/.test(key.slice(base.length + 1)); });
     manifest = {protocol: 3, id: id, room: request.room, slot: request.slot,
-      length: length, count: count, checksum: request.checksum, created: now};
+      length: length, count: count, checksum: request.checksum, created: now, started: started};
     setValueByKey(sheet, metadataKey, JSON.stringify(manifest), stale);
     return {status: 'ok'};
   }
@@ -389,7 +398,7 @@ function processSnapshotV3(sheet, request, now) {
     payload += all[chunkKey];
     keys.push(chunkKey);
   }
-  if (payload.length !== manifest.length || v3Digest(payload) !== manifest.checksum) return {status: 'corrupt'};
+  if (!/^[A-Za-z0-9_-]+={0,2}$/.test(payload) || payload.length !== manifest.length || v3Digest(payload) !== manifest.checksum) return {status: 'corrupt'};
   setValueByKey(sheet, publishedKey, JSON.stringify({manifest: manifest, payload: payload}), keys);
   SpreadsheetApp.flush();
   return {status: 'ready', checksum: manifest.checksum};
