@@ -132,6 +132,7 @@ jobs:
           retired='91104c4a2ce8535d81f74cf8e5a6d3dcbe99a9ee181d32932fc7164000b78ada'
           [[ "$expected" != "$retired" ]] || { echo 'The previous exposed release certificate has been retired'; exit 1; }
 
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           export RELEASE_KEYSTORE_PATH="$RUNNER_TEMP/money-manager-release.keystore"
           trap 'rm -f "$RELEASE_KEYSTORE_PATH"' EXIT
           umask 077
@@ -166,6 +167,35 @@ jobs:
           mkdir -p dist
           cp "$source" "dist/$apk"
           (cd dist && sha256sum "$apk" > "$apk.sha256")
+          export UPDATE_TAG="$tag" UPDATE_APK="$apk" UPDATE_VERSION="$version"
+          export UPDATE_CERT="$actual"
+          UPDATE_MIN_SDK="$(awk -F"'" '/^sdkVersion:/ {print $2}' <<< "$badging")"
+          export UPDATE_MIN_SDK
+          python3 - <<'PYCODE'
+          import datetime, json, os, pathlib
+          env = os.environ
+          apk = pathlib.Path("dist") / env["UPDATE_APK"]
+          metadata = {
+              "schema": 1,
+              "package": "com.example.money_manager",
+              "version": env["UPDATE_VERSION"],
+              "code": int(env["GITHUB_RUN_NUMBER"]),
+              "minSdk": int(env["UPDATE_MIN_SDK"]),
+              "releasedAt": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+              "classification": "standard",
+              "commit": env["GITHUB_SHA"],
+              "certificate": env["UPDATE_CERT"],
+              "size": apk.stat().st_size,
+              "checksum": apk.with_suffix(".apk.sha256").read_text().split()[0],
+              "notes": pathlib.Path("RELEASE_NOTES.md").read_text(),
+              "url": "https://github.com/" + env["GITHUB_REPOSITORY"] + "/releases/download/"
+                     + env["UPDATE_TAG"] + "/" + apk.name,
+          }
+          if len(metadata["notes"]) > 12000:
+              raise ValueError("Release notes exceed the supported update metadata size")
+          pathlib.Path("dist/money-manager-update.json").write_text(json.dumps(metadata, ensure_ascii=True))
+          PYCODE
+          java scripts/SignUpdateMetadata.java dist/money-manager-update.json dist/money-manager-update.sig
           printf 'tag=%s\nfile=%s\nversion=%s\n' "$tag" "$apk" "$version" >> "$GITHUB_OUTPUT"
 
       - name: Upload internal signed candidate
@@ -186,5 +216,6 @@ jobs:
           RELEASE_VERSION: ${{ steps.apk.outputs.version }}
         run: |
           gh release create "$RELEASE_TAG" "dist/$RELEASE_APK" "dist/$RELEASE_APK.sha256" \
-            --target "$GITHUB_SHA" --title "Money Manager $RELEASE_VERSION (Build $GITHUB_RUN_NUMBER)" --generate-notes --draft
+            dist/money-manager-update.json dist/money-manager-update.sig \
+            --target "$GITHUB_SHA" --title "Money Manager $RELEASE_VERSION (Build $GITHUB_RUN_NUMBER)" --notes-file RELEASE_NOTES.md --draft
           gh release edit "$RELEASE_TAG" --draft=false
