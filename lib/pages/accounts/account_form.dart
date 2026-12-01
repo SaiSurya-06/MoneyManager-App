@@ -147,18 +147,24 @@ class _AccountFormState extends ConsumerState<AccountForm> {
       try {
         if (_savedBilling != null) {
           final last = _savedBilling!.rules.last;
-          encoded = _savedBilling!
-              .edit(
-                enabled: _billingEnabled,
-                today: now,
-                statementDay: _billingEnabled
-                    ? int.parse(_billingStartController.text.trim())
-                    : last.statementDay,
-                dueDay: _billingEnabled
-                    ? int.parse(_statementDueController.text.trim())
-                    : last.dueDay,
-              )
-              .encode();
+          final statementDay = _billingEnabled
+              ? int.parse(_billingStartController.text.trim())
+              : last.statementDay;
+          final dueDay = _billingEnabled
+              ? int.parse(_statementDueController.text.trim())
+              : last.dueDay;
+          if (_billingEnabled != _savedBilling!.enabled ||
+              statementDay != last.statementDay ||
+              dueDay != last.dueDay) {
+            encoded = _savedBilling!
+                .edit(
+                  enabled: _billingEnabled,
+                  today: now,
+                  statementDay: statementDay,
+                  dueDay: dueDay,
+                )
+                .encode();
+          }
         } else if (_billingEnabled) {
           final billed = _initialOutstanding > 0 ? _initialBilled! : 0;
           if (billed > 0 && _initialDue == null) {
