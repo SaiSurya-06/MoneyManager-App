@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../providers/budgets_provider.dart';
+import '../../../providers/auth_provider.dart';
 import '../../../providers/categories_provider.dart';
 import '../../../providers/money_map_view_model.dart';
 import '../../../widgets/common/glassmorphism_card.dart';
@@ -112,10 +113,20 @@ class _TrackTabState extends ConsumerState<TrackTab> {
 
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final textColor = isDark ? Colors.white : Colors.black87;
-    const currency = 'INR';
+    final currency = ref.watch(authProvider.select((state) => state.profile?.preferredCurrency)) ?? 'INR';
+    final currentMonth = DateTime.now().toIso8601String().substring(0, 7);
 
     if (budgetsState.isLoading || categoriesState.isLoading) {
       return const Center(child: CircularProgressIndicator(color: Colors.blueAccent));
+    }
+
+    if (budgetsState.errorMessage != null) {
+      return Center(
+        child: TextButton(
+          onPressed: ref.read(budgetsProvider.notifier).loadBudgetsForCurrentMonth,
+          child: const Text('Could not load budgets. Retry'),
+        ),
+      );
     }
 
     final budgets = budgetsState.budgets;
@@ -155,33 +166,29 @@ class _TrackTabState extends ConsumerState<TrackTab> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // 1. Safe to Spend Card
-          GlassmorphismCard(
-            child: Padding(
-              padding: const EdgeInsets.all(20.0),
+          if (budgetsState.selectedMonth == currentMonth) ...[
+            GlassmorphismCard(
+              padding: const EdgeInsets.all(16),
               child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Icon(Icons.bolt, color: Colors.amberAccent, size: 28),
-                  const SizedBox(height: 8),
-                  const Text(
-                    'Safe to Spend Today',
-                    style: TextStyle(color: Colors.grey, fontSize: 12, fontWeight: FontWeight.w500, letterSpacing: 0.5),
-                  ),
-                  const SizedBox(height: 6),
+                  Text('Safe to spend today', style: Theme.of(context).textTheme.titleMedium),
+                  const SizedBox(height: 4),
                   Text(
-                    CurrencyFormatter.format(moneyMapState.safeToSpendToday, currency),
-                    style: TextStyle(fontSize: 32, fontWeight: FontWeight.bold, color: textColor, fontFamily: 'Inter'),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    'Estimated remaining days: ${moneyMapState.daysRemaining}',
-                    style: const TextStyle(color: Colors.grey, fontSize: 12),
+                    moneyMapState.isLoading
+                        ? 'Calculating…'
+                        : CurrencyFormatter.format(
+                            moneyMapState.safeToSpendToday,
+                            currency,
+                            locale: currency == 'INR' ? 'en_IN' : null,
+                          ),
+                    style: Theme.of(context).textTheme.headlineSmall,
                   ),
                 ],
               ),
             ),
-          ),
-          const SizedBox(height: 24),
+            const SizedBox(height: 16),
+          ],
 
           // Daily Spending Calendar with Rollover
           const DailySpendingCalendar(),
@@ -189,11 +196,13 @@ class _TrackTabState extends ConsumerState<TrackTab> {
           const SizedBox(height: 24),
 
           // 2. Budget vs Actual Header
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               Text('Budget vs Actual', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: textColor)),
-              Row(
+              Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   Text(
                     '${sortedBudgets.length} Budgets Active',
