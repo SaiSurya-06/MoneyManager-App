@@ -8,6 +8,7 @@ import '../../providers/card_billing_provider.dart';
 
 import '../../core/utils/currency_formatter.dart';
 import '../../models/account.dart';
+import '../../theme/app_theme.dart';
 
 class AccountCard extends StatelessWidget {
   final Account account;
@@ -372,14 +373,16 @@ class CreditLimitSegments extends StatelessWidget {
             child: ColoredBox(
               color: colors.onSurface.withValues(alpha: 0.16),
               child: Row(
+                // Childless fills need the track's full height to paint.
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   SizedBox(
                     width: constraints.maxWidth * red,
-                    child: ColoredBox(color: colors.error),
+                    child: const ColoredBox(color: AppColors.expense),
                   ),
                   SizedBox(
                     width: constraints.maxWidth * yellow,
-                    child: const ColoredBox(color: Color(0xFFD4AF37)),
+                    child: const ColoredBox(color: AppColors.gold),
                   ),
                 ],
               ),
