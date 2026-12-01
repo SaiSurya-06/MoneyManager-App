@@ -22,3 +22,16 @@ The follow-up changes account tile rendering, the overview layout, and the calen
 | Not tested | Candidate Android launch and login timings, frame performance, TalkBack, on-device backup/restore and fresh two-device Partner Sharing including both directions. Build 88 device results are historical baseline evidence. |
 
 [Billing rules](CREDIT_CARD_BILLING_BUSINESS_RULES.md) · [Build 89 reconciliation](CREDIT_CARD_BILLING_TEST_REPORT.md)
+
+## Build 91 candidate
+
+Commit `c7a47871d933f7c0aad8acc97162159320c535f0` passed dependency validation, static analysis, all 151 Flutter tests, and three Apps Script tests locally and in CI. The downloaded APKs have version name `1.1.2`, Android version code `91`, and separate Profile and Debug package IDs. Their APK checksums matched the CI sidecars. Both APKs retain the Build 88 Apps Script asset and omit the custom installer permission.
+
+| Artifact | Package | APK SHA-256 |
+| --- | --- | --- |
+| Profile | `com.example.money_manager.profile` | `f13e997df1425e65c90805d02accc6346ba87e6b693153fcec92b7ad17292709` |
+| Debug | `com.example.money_manager.debug` | `0b04d9196769b4d036534574a362164957b9ea8cdeb7d09dd36807af782a53c0` |
+
+Both APKs verify with v2 and share development certificate SHA-256 `0b28edd2d1f7d5226f008f19ec3f6220e7be9ed47e00edf502349ae530de4557`. Build 89 Profile used `1e08b05927a7ae15454e38c6d2beba830cea0a5f68c9a394ce28d929ad089167`, so Build 91 Profile requires an isolated test installation. Production publication remains on hold.
+
+[Build 91 CI](https://github.com/SaiSurya-06/MoneyManager-App/actions/runs/46718958712) · [Profile APK](https://github.com/SaiSurya-06/MoneyManager-App/actions/runs/46718958712/artifacts/15526897361) · [Debug APK](https://github.com/SaiSurya-06/MoneyManager-App/actions/runs/46718958712/artifacts/15527106970)
