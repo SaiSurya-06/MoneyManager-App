@@ -18,8 +18,10 @@ class AccountsState {
     this.activeAccountOrder = const [],
   });
 
-  List<Account> get activeAccounts => accounts.where((a) => !a.isArchived).toList();
-  List<Account> get archivedAccounts => accounts.where((a) => a.isArchived).toList();
+  List<Account> get activeAccounts =>
+      accounts.where((a) => !a.isArchived).toList();
+  List<Account> get archivedAccounts =>
+      accounts.where((a) => a.isArchived).toList();
 
   List<Account> get orderedActiveAccounts {
     final active = activeAccounts;
@@ -68,7 +70,8 @@ class AccountsNotifier extends StateNotifier<AccountsState> {
         errorMessage: null,
       );
     } catch (e) {
-      state = state.copyWith(isLoading: false, errorMessage: 'Failed to load accounts: $e');
+      state = state.copyWith(
+          isLoading: false, errorMessage: 'Failed to load accounts: $e');
     }
   }
 
@@ -92,6 +95,7 @@ class AccountsNotifier extends StateNotifier<AccountsState> {
     int? billingCycleStartDay,
     int? statementDueDay,
     double? minimumDue,
+    String? billingConfiguration,
   ]) async {
     try {
       final newAccount = Account(
@@ -106,10 +110,12 @@ class AccountsNotifier extends StateNotifier<AccountsState> {
         billingCycleStartDay: billingCycleStartDay,
         statementDueDay: statementDueDay,
         minimumDue: minimumDue,
+        billingConfiguration: billingConfiguration,
       );
       final id = await _accountDao.insertAccount(newAccount);
       await loadAccounts();
-      await AppDatabase.queueSyncAction('insert', 'account', id, newAccount.copyWith(id: id).toMap());
+      await AppDatabase.queueSyncAction(
+          'insert', 'account', id, newAccount.copyWith(id: id).toMap());
       return id;
     } catch (e) {
       state = state.copyWith(errorMessage: 'Failed to add account: $e');
@@ -117,14 +123,20 @@ class AccountsNotifier extends StateNotifier<AccountsState> {
     }
   }
 
-  Future<bool> updateAccount(Account account, {bool updateBalance = false}) async {
+  Future<bool> updateAccount(
+    Account account, {
+    bool updateBalance = false,
+    Account? billingPrevious,
+  }) async {
     try {
-      final count = await _accountDao.updateAccount(account, updateBalance: updateBalance);
+      final count = await _accountDao.updateAccount(account,
+          updateBalance: updateBalance, billingPrevious: billingPrevious);
       if (count == 0) return false;
       await loadAccounts();
       final saved = await _accountDao.getAccount(account.id!);
       if (saved != null) {
-        await AppDatabase.queueSyncAction('update', 'account', account.id!, saved.toMap());
+        await AppDatabase.queueSyncAction(
+            'update', 'account', account.id!, saved.toMap());
       }
       return true;
     } catch (e) {
@@ -142,7 +154,8 @@ class AccountsNotifier extends StateNotifier<AccountsState> {
     try {
       await _accountDao.archiveAccount(id);
       await loadAccounts();
-      await AppDatabase.queueSyncAction('update', 'account', id, {'id': id, 'is_archived': 1});
+      await AppDatabase.queueSyncAction(
+          'update', 'account', id, {'id': id, 'is_archived': 1});
       return true;
     } catch (e) {
       state = state.copyWith(errorMessage: 'Failed to archive account: $e');
@@ -155,7 +168,8 @@ class AccountsNotifier extends StateNotifier<AccountsState> {
     try {
       await _accountDao.restoreAccount(id);
       await loadAccounts();
-      await AppDatabase.queueSyncAction('update', 'account', id, {'id': id, 'is_archived': 0});
+      await AppDatabase.queueSyncAction(
+          'update', 'account', id, {'id': id, 'is_archived': 0});
       return true;
     } catch (e) {
       state = state.copyWith(errorMessage: 'Failed to restore account: $e');
@@ -169,7 +183,8 @@ class AccountsNotifier extends StateNotifier<AccountsState> {
       final txCount = await _accountDao.getTransactionCountForAccount(id);
       if (txCount > 0) {
         state = state.copyWith(
-          errorMessage: 'Cannot delete account with $txCount existing transactions. Please archive it instead.',
+          errorMessage:
+              'Cannot delete account with $txCount existing transactions. Please archive it instead.',
         );
         return false;
       }
@@ -184,6 +199,7 @@ class AccountsNotifier extends StateNotifier<AccountsState> {
   }
 }
 
-final accountsProvider = StateNotifierProvider<AccountsNotifier, AccountsState>((ref) {
+final accountsProvider =
+    StateNotifierProvider<AccountsNotifier, AccountsState>((ref) {
   return AccountsNotifier();
 });

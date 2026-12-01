@@ -74,7 +74,7 @@ class _BillingSummary extends StatelessWidget {
     final status = summary.credit > 0
         ? 'Credit balance'
         : due == null
-            ? (summary.latestStatementAmount == null
+            ? ((summary.latestStatementAmount ?? 0) == 0
                 ? 'No billed amount'
                 : 'Paid')
             : due.isBefore(today)
