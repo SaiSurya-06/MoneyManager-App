@@ -58,6 +58,24 @@ class AppDatabase {
     }
   }
 
+  /// Locate the ledger without opening it or invoking migrations.
+  Future<String> existingDatabasePath() async {
+    if (_replacement != null || _isInitialising) {
+      throw StateError('The database is changing. Retry the export shortly.');
+    }
+    return _database?.path ??
+        join((await getApplicationDocumentsDirectory()).path, 'money_manager.db');
+  }
+
+  /// Older SQLite engines need a lock from the already-open ledger connection.
+  Database currentDatabaseForSnapshot(String path) {
+    final active = _database;
+    if (_replacement != null || active == null || !active.isOpen || active.path != path) {
+      throw StateError('Open the ledger before retrying the export.');
+    }
+    return active;
+  }
+
   Future<Database> _initDB(String filePath) async {
     final dbPath = await getApplicationDocumentsDirectory();
     final path = join(dbPath.path, filePath);

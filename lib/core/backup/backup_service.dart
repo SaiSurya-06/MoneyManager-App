@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:convert';
 import 'package:crypto/crypto.dart';
+import 'package:flutter/foundation.dart' show compute;
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:googleapis/drive/v3.dart' as drive;
 import 'package:path/path.dart' as p;
@@ -222,8 +223,9 @@ class BackupService {
 
   // --- Advanced Backup Formats Serializer & Deserializers ---
 
-  Future<String> exportDataToJson() async {
-    final db = await AppDatabase.instance.database;
+  Future<String> exportDataToJson() => _withReadSnapshot(_serializeJson);
+
+  Future<String> _serializeJson(Database db) async {
     final Map<String, dynamic> data = {};
     
     final tables = [
@@ -246,13 +248,12 @@ class BackupService {
       'balance_audit_log',
     ];
 
-    for (var table in tables) {
-      try {
-        final list = await db.query(table);
-        data[table] = list;
-      } catch (_) {}
+    final existing = (await db.rawQuery("SELECT name FROM sqlite_master WHERE type = 'table'"))
+        .map((row) => row['name']).toSet();
+    for (final table in tables) {
+      if (existing.contains(table)) data[table] = await db.query(table);
     }
-    return jsonEncode(data);
+    return compute(jsonEncode, data);
   }
 
   List<Map<String, dynamic>> _restoreDiagnosticOwners(
@@ -347,8 +348,9 @@ class BackupService {
     });
   }
 
-  Future<String> exportDataToCsv() async {
-    final db = await AppDatabase.instance.database;
+  Future<String> exportDataToCsv() => _withReadSnapshot(_serializeCsv);
+
+  Future<String> _serializeCsv(Database db) async {
     final List<List<dynamic>> csvData = [
       ['Date', 'Title', 'Amount', 'Type', 'Category', 'Account', 'Note', 'Recurrence', 'Recurrence End Date', 'Is Private', 'Destination Account', 'Deduct from Budget']
     ];
@@ -368,7 +370,9 @@ class BackupService {
     for (var tx in txs) {
       final date = tx['date'] as String;
       final title = tx['title'] as String;
-      final amount = (tx['amount'] as num).toDouble();
+      final amount = (tx['amount_minor'] as int?) != null
+          ? (tx['amount_minor'] as int) / 100
+          : (tx['amount'] as num).toDouble();
       final type = tx['type'] as String;
       final categoryName = categoryMap[tx['category_id'] as int] ?? 'Other';
       final accountName = accountMap[tx['account_id'] as int] ?? 'Account';
@@ -397,7 +401,7 @@ class BackupService {
       ]);
     }
 
-    return const ListToCsvConverter().convert(csvData);
+    return compute(const ListToCsvConverter().convert, csvData);
   }
 
   Future<void> importDataFromCsv(String csvStr) async {
@@ -589,36 +593,42 @@ class BackupService {
     }
   }
 
-  Future<File> createSqliteSnapshot(File target) async {
+  Future<void> _copyExistingLedger(File target) async {
     await _exportStage('snapshot',
         'Unable to create a database snapshot. Reopen the app and retry.',
         () async {
-      final db = await AppDatabase.instance.database;
+      final database = AppDatabase.instance;
+      final sourcePath = await database.existingDatabasePath();
+      if (!await File(sourcePath).exists()) {
+        throw const BackupExportException('Open the ledger before retrying the export.');
+      }
       if (await target.exists()) {
         throw const BackupExportException(
             'The temporary backup file already exists. Retry the export.');
       }
-      final versionRow =
-          await db.rawQuery('SELECT sqlite_version() AS version');
-      final version = (versionRow.single['version'] as String)
-          .split('.')
-          .map(int.parse)
-          .toList();
-
-      if (version[0] > 3 || (version[0] == 3 && version[1] >= 27)) {
-        // SQLite includes committed WAL rows and serializes the snapshot itself.
-        try {
-          await db.execute('VACUUM INTO ?', [target.path]);
-          return;
-        } on DatabaseException catch (error, stack) {
-          if (error.toString().contains('SQLITE_FULL')) rethrow;
-          AppLogger.w(
-              'VACUUM INTO failed (${error.runtimeType}). Trying the locked copy.',
-              tag: 'BackupService');
-          AppLogger.d(stack.toString(), tag: 'BackupService');
-          if (await target.exists()) await target.delete();
+      final reader = await databaseFactory.openDatabase(sourcePath,
+          options: OpenDatabaseOptions(readOnly: true, singleInstance: false));
+      try {
+        final versionRow = await reader.rawQuery('SELECT sqlite_version() AS version');
+        final version = (versionRow.single['version'] as String)
+            .split('.').map(int.parse).toList();
+        if (version[0] > 3 || (version[0] == 3 && version[1] >= 27)) {
+          try {
+            await reader.execute('VACUUM INTO ?', [target.path]);
+            return;
+          } on DatabaseException catch (error, stack) {
+            if (error.toString().contains('SQLITE_FULL')) rethrow;
+            AppLogger.w('Read-only snapshot failed (${error.runtimeType}). Trying the locked copy.',
+                tag: 'BackupService');
+            AppLogger.d(stack.toString(), tag: 'BackupService');
+            if (await target.exists()) await target.delete();
+          }
         }
+      } finally {
+        await reader.close();
       }
+
+      final db = database.currentDatabaseForSnapshot(sourcePath);
       // Android API 26–29 can ship SQLite older than VACUUM INTO. Switch
       // out of WAL so an exclusive transaction can protect a single-file copy.
       final mode =
@@ -649,9 +659,29 @@ class BackupService {
       }
     });
 
+  }
+
+  Future<T> _withReadSnapshot<T>(Future<T> Function(Database) read) =>
+      _withExport((directory) => _readCopy(directory, read));
+
+  Future<T> _readCopy<T>(Directory directory, Future<T> Function(Database) read) async {
+    final copy = File(p.join(directory.path, 'source.db'));
+    await _copyExistingLedger(copy);
+    final snapshot = await databaseFactory.openDatabase(copy.path,
+        options: OpenDatabaseOptions(readOnly: true, singleInstance: false));
+    try {
+      return await read(snapshot);
+    } finally {
+      await snapshot.close();
+    }
+  }
+
+  Future<File> createSqliteSnapshot(File target) async {
+    await _copyExistingLedger(target);
     return _exportStage(
         'validation', 'Database backup integrity validation failed.', () async {
-      final snapshot = await databaseFactory.openDatabase(target.path);
+      final snapshot = await databaseFactory.openDatabase(target.path,
+          options: OpenDatabaseOptions(singleInstance: false));
       try {
         final integrity = await snapshot.rawQuery('PRAGMA quick_check');
         if (integrity.length != 1 || integrity.single.values.single != 'ok') {
@@ -749,8 +779,8 @@ class BackupService {
           file = File(p.join(scratch.path, 'money_manager_backup.$format'));
           await file.writeAsString(
             format == 'json'
-                ? await exportDataToJson()
-                : await exportDataToCsv(),
+                ? await _readCopy(scratch, _serializeJson)
+                : await _readCopy(scratch, _serializeCsv),
           );
         } else {
           return false;
@@ -1091,7 +1121,7 @@ class BackupService {
         final name = 'money_manager_backup.$format';
         final file = File(p.join(scratch.path, name));
         await file.writeAsString(
-          format == 'json' ? await exportDataToJson() : await exportDataToCsv(),
+          format == 'json' ? await _readCopy(scratch, _serializeJson) : await _readCopy(scratch, _serializeCsv),
         );
         return _exportStage(
             'drive_upload',
