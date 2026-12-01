@@ -1,5 +1,9 @@
 # Build 92 final functional UAT sign-off
 
+## Build 96 native upgrade acceptance
+
+Build 92 remains the accepted functional baseline. The later owner-executed Build 63 → production-signed Build 96 upgrade passed all eight Android scenarios. The earlier signing and native-upgrade gates below have been closed for that tested scope. Final production regression and publication approval remain separate. [Build 96 sign-off](BUILD_96_UPGRADE_UAT_SIGN_OFF.md)
+
 The repository owner formally accepted Build 92 after performing manual Android UAT. This record transcribes the owner's reported results. Build 92 is the frozen functional baseline.
 
 | Item | Accepted evidence |

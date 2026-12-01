@@ -1,5 +1,9 @@
 # Regression test report
 
+## Build 96 native upgrade acceptance
+
+Build 96 CI passed 164 Flutter tests and three Apps Script tests. Separately, the owner reported 8/8 native Android upgrade checks passed from Build 63 to Build 96. These checks verified restart and data persistence. Final production-signed regression UAT awaits owner acceptance. [Build 96 sign-off](BUILD_96_UPGRADE_UAT_SIGN_OFF.md)
+
 ## Build 92 final acceptance
 
 The owner reported 15/15 application regression checks passed in manual Build 92 Android UAT, including sharing in both directions and privacy, backup/export/restore, and removal of App Updates. Build 92 CI passed 164 Flutter tests and three Apps Script tests. The standalone error-screen golden mismatch is a separate, reproducible baseline discrepancy. [Final sign-off](BUILD_92_UAT_SIGN_OFF.md) · [Golden investigation](GOLDEN_TEST_INVESTIGATION.md)

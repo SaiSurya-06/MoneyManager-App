@@ -1,5 +1,9 @@
 # Release readiness
 
+## Build 96 native upgrade acceptance
+
+The owner accepted the native Build 63 → Build 96 upgrade. Production signer verification and BUG-005 for the tested pair passed. Production remains on hold for final regression UAT of the exact signed artifact, approval of a protected promotion-only route, and explicit publication authorization. Historical checklist entries below predate this acceptance. [Sign-off](BUILD_96_UPGRADE_UAT_SIGN_OFF.md) · [Publication plan](BUILD_96_PUBLICATION_PLAN.md)
+
 ## Build 92 final acceptance
 
 Build 92 is functionally accepted by the repository owner. Production remains on hold. The historical notes below predate sign-off. [Owner sign-off](BUILD_92_UAT_SIGN_OFF.md) · [Branch audit](BRANCH_INTEGRATION_AUDIT.md) · [Signing and upgrade](ANDROID_UPGRADE_COMPATIBILITY_REPORT.md)
@@ -58,3 +62,29 @@ Production remains on hold. Candidate Android bar rendering and the three remain
 | BUG-005 | Blocked on matching signing identity and actual Android data-preserving upgrade evidence. [Issue #12](https://github.com/SaiSurya-06/MoneyManager-App/issues/12) |
 | Signing and stable internal environment | Awaiting protected owner configuration. [Issue #15](https://github.com/SaiSurya-06/MoneyManager-App/issues/15) |
 | Golden screenshot | Reproducible historical host mismatch. Reference correction remains a separate review. [Issue #13](https://github.com/SaiSurya-06/MoneyManager-App/issues/13) |
+
+## Final Build 96 production-signed regression checklist
+
+| Gate | Status |
+| --- | --- |
+| Build 92 owner functional UAT | PASS, 11/11 credit-card and 15/15 application checks |
+| Integration and run #96 signing on main | PASS |
+| Exact package, version/code, certificate and APK checksum | PASS |
+| Owner Android Build 63 → 96 replacement, data retention and restart | PASS, 8/8 |
+| Final regression UAT on the exact production-signed Build 96 bytes | Pending owner execution and sign-off |
+| Protected promote-existing-APK route | Pending owner approval and implementation |
+| Final publication | Pending explicit owner approval |
+| Retired-signer legacy migration | Separate. Require a validated independent restore before rollout to affected users |
+| Stable internal Profile signer | Separate internal test-track item [#15](https://github.com/SaiSurya-06/MoneyManager-App/issues/15) |
+
+- [ ] Verify the exact signed Build 96 identity and record checksum, installer source, device and Android version. Use a spare device or isolated user with synthetic data for additional tests.
+- [ ] Re-run PIN/login, resume, navigation and restart. Confirm Accounts, Dashboard/Net Worth, Ledger, account editing, transactions and transfer behavior.
+- [ ] Reconcile signed balances, opening balances, transaction counts, credit-card limits and billed/unbilled amounts in paise. Exercise a synthetic payment and statement transition.
+- [ ] Check Money Map month boundaries and rollover, settings, large text, both themes and accessibility. Verify App Updates remains absent.
+- [ ] Verify Partner Sharing in both directions on authorized devices, with synthetic data, privacy filtering and interruption recovery.
+- [ ] Save and share SQLite, export JSON and CSV, verify no data changes during export, and restore a supported backup into an independent synthetic installation.
+- [ ] Record all outcomes separately from the completed 8/8 native-upgrade UAT and automated suite. Confirm production publication stays on hold until the owner approves the exact APK and protected promotion procedure.
+
+**Golden-test recommendation.** Keep issue [#13](https://github.com/SaiSurya-06/MoneyManager-App/issues/13) open. The pinned standalone host difference was already reproduced on Build 91 and Build 92. Preserve the assertion, reference and CI settings. Treat it as a documented historical exception for this release only if the owner accepts the scoped evidence and final signed UAT shows no related visual regression. Any new or enlarged difference needs review before sign-off. [Investigation](GOLDEN_TEST_INVESTIGATION.md)
+
+[Exact artifact verification and publication procedure](BUILD_96_PUBLICATION_PLAN.md) · [Production release notes](RELEASE_NOTES.md)
