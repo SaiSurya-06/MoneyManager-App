@@ -6,6 +6,7 @@ import 'budgets_provider.dart';
 import 'categories_provider.dart';
 import '../core/database/daos/budget_dao.dart';
 import '../models/category.dart';
+import '../core/utils/money.dart';
 
 class PlanningState {
   final int currentStep; // 0: income, 1: strategy, 2: group slider percentages, 3: category drill-down, 4: summary & confirm
@@ -144,7 +145,7 @@ class PlanningStateNotifier extends StateNotifier<PlanningState> {
         }
 
         state = state.copyWith(
-          salary: row['estimated_income_minor'] is int
+          salary: row['estimated_income_minor'] is int && row['estimated_income_minor'] != 0
               ? (row['estimated_income_minor'] as int) / 100
               : (row['estimated_income'] as num).toDouble(),
           otherIncome: 0,
@@ -266,6 +267,8 @@ class PlanningStateNotifier extends StateNotifier<PlanningState> {
         {
           'month': state.selectedMonth,
           'estimated_income': state.salary + state.otherIncome,
+          'estimated_income_minor': Money.fromMajorUnits(state.salary).minorUnits +
+              Money.fromMajorUnits(state.otherIncome).minorUnits,
           'strategy': state.strategy,
           'needs_pct': state.needsPct,
           'wants_pct': state.wantsPct,

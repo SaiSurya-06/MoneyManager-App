@@ -23,8 +23,11 @@ final monthlyBudgetSummaryProvider =
       limit += item.limitAmountMinor;
     }
   }
-  if (categoryId == null && configured.isEmpty && !budget.isLoading &&
-      !plan.isLoading && plan.selectedMonth == budget.selectedMonth) {
+  if (categoryId == null &&
+      configured.isEmpty &&
+      !budget.isLoading &&
+      !plan.isLoading &&
+      plan.selectedMonth == budget.selectedMonth) {
     final income = Money.fromMajorUnits(plan.salary).minorUnits +
         Money.fromMajorUnits(plan.otherIncome).minorUnits;
     final basisPoints = ((plan.needsPct + plan.wantsPct) * 100).round();

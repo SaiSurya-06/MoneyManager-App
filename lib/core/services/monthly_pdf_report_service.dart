@@ -178,7 +178,8 @@ class MonthlyPdfReportService {
 
     final plans = await db.query('planning_meta', where: 'month = ?', whereArgs: [monthStr]);
     final plan = plans.firstOrNull;
-    final income = plan?['estimated_income_minor'] as int? ??
+    final storedIncome = plan?['estimated_income_minor'] as int?;
+    final income = storedIncome != null && storedIncome != 0 ? storedIncome :
         Money.fromMajorUnits((plan?['estimated_income'] as num?)?.toDouble() ?? 0).minorUnits;
     final spendingPercent = ((plan?['needs_pct'] as num?) ?? 0) +
         ((plan?['wants_pct'] as num?) ?? 0);
