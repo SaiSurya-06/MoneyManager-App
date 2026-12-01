@@ -10,6 +10,7 @@ import '../../core/utils/money.dart';
 import '../../core/utils/currency_formatter.dart';
 import '../../widgets/common/glassmorphism_card.dart';
 import 'widgets/planning_wizard.dart';
+import 'widgets/budget_guide.dart';
 import 'widgets/plan_tab.dart';
 import 'widgets/track_tab.dart';
 import 'widgets/adjust_tab.dart';
@@ -268,10 +269,9 @@ class _BudgetsPageState extends ConsumerState<BudgetsPage> {
                   ),
                   const SizedBox(height: 32),
                   ElevatedButton.icon(
-                    onPressed: () {
-                      setState(() {
-                        _showWizard = true;
-                      });
+                    onPressed: () async {
+                      await showFirstBudgetGuide(context);
+                      if (mounted) setState(() => _showWizard = true);
                     },
                     icon: const Icon(Icons.arrow_forward),
                     label: const Text("Let's Plan Your Budget"),

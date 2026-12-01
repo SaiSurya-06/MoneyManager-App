@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'budget_guide.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../providers/planning_state_provider.dart';
 import '../../../widgets/common/glassmorphism_card.dart';
@@ -76,6 +77,14 @@ class _PlanTabState extends ConsumerState<PlanTab> {
           const SizedBox(height: 20),
 
           // 2. Core Splits Sliders
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: TextButton.icon(
+              onPressed: () => showBudgetGuide(context),
+              icon: const Icon(Icons.menu_book_outlined),
+              label: const Text('Budget Guide'),
+            ),
+          ),
           Text('Core Splits', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: textColor)),
           const SizedBox(height: 4),
           Text(

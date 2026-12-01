@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'budget_guide.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../providers/planning_state_provider.dart';
 import '../../../widgets/common/glassmorphism_card.dart';
@@ -133,6 +134,13 @@ class _PlanningWizardState extends ConsumerState<PlanningWizard> {
       backgroundColor: bg,
       appBar: AppBar(
         title: const Text('Monthly Planning Session', style: TextStyle(fontWeight: FontWeight.bold, fontFamily: 'Inter')),
+        actions: [
+          IconButton(
+            onPressed: () => showBudgetGuide(context),
+            tooltip: 'Budget Guide',
+            icon: const Icon(Icons.help_outline),
+          ),
+        ],
         backgroundColor: Colors.transparent,
         elevation: 0,
         leading: state.currentStep > 0
