@@ -5,6 +5,13 @@ The project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html
 
 ---
 
+## Build 80 UAT follow-up
+
+- Separate export from application database initialization and reconciliation. SQLite, JSON and CSV now read stable copies of the ledger.
+- Use lighter scrolling cards, lazy category budget rows and off-isolate processing for large recurrence projections.
+- Add a reusable budget guide and accessible financial explanations in Money Map.
+- Build an isolated Android profile APK for performance UAT.
+
 ## Failed UAT follow-up
 
 - Separate SQLite snapshot, validation and Android handoff errors. Recover legacy missing category IDs on the export copy while preserving the active ledger.

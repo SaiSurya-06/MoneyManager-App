@@ -18,3 +18,12 @@ The screenshots contain no package version, signing fingerprint, Git SHA, device
 - **Signing — Blocked.** Existing production signing incompatibility remains a separate issue.
 
 See the [verification matrix](REGRESSION_TEST_REPORT.md), [export report](DATABASE_EXPORT_RESTORE_REPORT.md) and [month rules](MONTHLY_BUDGET_BUSINESS_RULES.md).
+
+## Build 80 release-owner feedback
+
+The release owner reported that the prior functional fixes worked on MoneyManager-debug-80, revision `927ac7f`, and identified lag and an export-related balance change. The feedback did not identify the export format, account types or before/after balances. Record new BUG-007 separately from the earlier export failure.
+
+- **BUG-007 — Fixed — Awaiting Verification.** Export initialization is isolated. Exact host reconciliation passed. Diagnosis and acceptance on the affected Android device remain pending.
+- **BUG-002 — In Progress.** Reduced known widget and isolate costs. The Android performance matrix remains blocked.
+- **UX-001 and UX-002 — Fixed — Awaiting Verification.** Host widget tests and captures are available. Device accessibility and acceptance remain pending.
+- **Production signing — Blocked.** Prior signing incompatibility is unaffected.

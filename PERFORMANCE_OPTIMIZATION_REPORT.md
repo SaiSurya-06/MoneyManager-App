@@ -12,3 +12,16 @@ No representative Android device was attached. Cold launch, warm launch, PIN-to-
 | SQLite backup and restore | No comparable stopwatch run | 10,000-transaction WAL fixture passed | Host SQLite through sqflite FFI |
 
 Use the same device, datasets, signed/profile builds and connection for both revisions. Record cold and warm launch separately, capture frame and isolate traces at 0, 100, 1,000, 5,000 and 10,000 transactions, and collect repeated measurements for median and P95. Migration and biometric prompt interaction need their own distributions.
+
+## Build 80 follow-up
+
+The debug APK report is manual UAT evidence of lag. Profiling status is **Blocked** pending a representative Android device. No comparative frame, UI/raster, dropped-frame, CPU, memory, query latency or navigation measurements were collected.
+
+| Code path | Build 80 | Candidate |
+| --- | --- | --- |
+| Repeated scrolling cards | Default 15 px backdrop blur for each card | Default blur removed. Explicit effects remain available on the screens that request them. |
+| Track category budgets | Shrink-wrapped nested list | Sliver builds category rows lazily. Category lookup is indexed in memory. |
+| Large recurrence projections | Synchronous backfill on the UI isolate | Projection for at least 1,000 ledger rows runs on a worker isolate. Superseded results cannot overwrite a newer load. |
+| JSON and CSV encoding | Encoded synchronously after separate reads | One consistent snapshot and off-isolate serialization. |
+
+The internal profile build inherits the debug application's isolated package ID and uses debugging credentials. Use it for the 0, 100, 1,000, 5,000 and 10,000 transaction device matrix with Flutter DevTools and Android frame diagnostics. A production signature is not needed for this profiling build.

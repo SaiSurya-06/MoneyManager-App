@@ -13,3 +13,18 @@ The SQLite tests use the established integer minor-unit reconciliation. Signed-A
 ## UAT regression fixtures
 
 November spending of ₹8,000, ₹13,000 and ₹11,000 yields ₹3,000 unused, ₹2,000 overspent, and zero variance respectively. Each December fixture opens at ₹11,000 with zero carry. The 28-, 29-, 30- and 31-day calculations and year transition sum to exactly 1,100,000 paise. An edited transaction marks both affected report months outdated. A subsequent delete marks only its saved month and reconciles the account balance back to zero in the fixture. The WAL fixture still preserves 10,000 transactions and all integer balances.
+
+## Build 80 export integrity follow-up
+
+Deterministic host SQLite WAL fixture. The transfer and card settlement use a separate archived clearing account with ₹3,000 opening funds. The card has a signed ledger balance of −₹2,000 and a displayed liability of ₹2,000.
+
+| Account (minor units) | Opening | Before | After SQLite | After JSON | After CSV |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Bank | 2,000,000 | 2,200,000 | 2,200,000 | 2,200,000 | 2,200,000 |
+| Cash | 500,000 | 400,000 | 400,000 | 400,000 | 400,000 |
+| Savings | 1,000,000 | 1,200,000 | 1,200,000 | 1,200,000 | 1,200,000 |
+| Credit card | 0 | −200,000 | −200,000 | −200,000 | −200,000 |
+| Archived clearing | 300,000 | 0 | 0 | 0 | 0 |
+| Net position | 3,800,000 | 3,600,000 | 3,600,000 | 3,600,000 | 3,600,000 |
+
+These columns reconcile the **active ledger** after each export. CSV is a transaction ledger and omits account balances by design. JSON contains the account amounts. The SQLite copy matched all table checksums outside the backup metadata table. Every active table hash matched through export, cancellation, simulated disk full, an overlapping request, and database reopen. A legitimate income of one paisa posted while the picker was pending stayed in the active ledger. The earlier snapshot still contained exactly six transactions. No real financial data was used.

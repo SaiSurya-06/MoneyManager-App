@@ -16,3 +16,9 @@ See [the baseline](PRODUCTION_STABILIZATION_BASELINE.md) for repro steps and [re
 BUG-006 and BUG-004 were reopened after the supplied screenshots. The generic export toast swallowed the underlying error. Locally, a legacy missing category was sufficient to reject export, but the device failure stage remains unknown. SQLite and Android handoff changes are documented in the [export report](DATABASE_EXPORT_RESTORE_REPORT.md).
 
 BUG-004-A also exposed a planning-load race and future-date values that looked finalized. BUG-004-B showed an analytics heuristic under the Safe to Spend label. The UI now reads definitions shared with the calendar. See [manual evidence and implementation status](UAT_DEFECT_REMEDIATION_REPORT.md).
+
+## Build 80 UAT follow-up
+
+**BUG-007** remains open for verification. Build 80's export helpers called the normal database getter. A cold call could initiate schema migration. Older migrations reconcile and persist balances and opening balances. The host version-15 fixture now proves export can read a cold ledger without upgrading it. This is a verified source-code coupling. The Android export format, changed account and amounts, and the cause of the original phone observation are unconfirmed. Source review found no explicit Settings export call to the restore, reconciliation, provider invalidation or recurrence paths. Ledger provider loads can post due recurring transactions as a separate operation.
+
+**BUG-002** remains in progress. The project rendered default backdrop filters throughout scrolling card layouts, Track eagerly laid out category rows, and large recurrence projections ran synchronously. The candidate removes these avoidable costs. Attribution of the complete debug-build lag requires profiles on Android.

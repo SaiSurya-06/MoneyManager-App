@@ -13,3 +13,7 @@ The screenshots show the actual Track widget rendered using a seeded database in
 ## Failed UAT refinements
 
 The Android screenshots showed a tall overview, duplicate sheet handles and a finalized carry row on a future date. The overview now uses a compact wrapping card with explicit metric labels. The detail sheet uses one handle and separates future projections from recorded spending. A future day omits finalized carry. The supplied images are the manual baseline. The earlier host-rendered screenshots above describe the preceding candidate.
+
+## Build 80 follow-up
+
+The reusable seven-step walkthrough is accessible on initial planning, via Plan and from the planning session. The outlined information control uses a minimum 48 × 48 target, a metric-specific accessibility label, and a scrollable dialog. Help covers income, allocations, spending allowance, rollover, projections, category budgets, and variance in the relevant views. Host tests exercised dark and light modes and a 320 px viewport at 2× text. Android TalkBack and real-device layout verification remain pending. [Guide and captures](MONEY_MAP_USER_GUIDE.md)

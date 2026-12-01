@@ -62,3 +62,20 @@ The focused host suite passed 28 tests covering the calendar boundaries, future 
 | DB-01, DB-03, DB-04, DB-07, DB-09 through DB-11, DB-13 through DB-17 | Dedicated Android acceptance scenarios remain blocked. Legacy migration and host restore tests are partial evidence only. |
 
 The original Android error has not been reproduced in this environment. Device-specific metadata and manual verification remain pending.
+
+## Build 80 follow-up
+
+Host checks use Flutter 3.27.4 and SQLite FFI on Linux. Android device and API fields are unavailable in this environment.
+
+| Case | Preconditions and action | Expected | Actual and status |
+| --- | --- | --- | --- |
+| EXP-01 | Synthetic five-account WAL fixture. Export SQLite, JSON and CSV to the simulated Drive destination. | Accounts, ledger and all active table checksums unchanged. | Pass. All active hashes match, JSON records exact balances, and CSV has six ledger rows. |
+| EXP-02 | Mock Android file and share interfaces. Save SQLite, cancel picker/share, simulate disk full and overlap. Reopen the DB. | No balance or data change, valid saved SQLite, safe failure. | Pass, host mocks. Active hash and every paise match. Real Android Save and Share blocked. |
+| EXP-03 | Open a mocked picker after snapshot capture. Post a legitimate one-paisa income while it waits. | Active ledger contains that income and the snapshot contains its earlier state. | Pass. Account increases by one paisa due to the transaction, and the exported transaction count stays six. |
+| EXP-04 | Cold version-15 test database, export JSON. | Export does not initialize or migrate the ledger. | Pass. Source stays version 15 without the version-16 column. This is a synthetic schema fixture. |
+| EXP-05 | Existing 10,000-row WAL and restore tests. | Counts, exact financial values, and credentials survive where intended. | Host tests provide evidence. Android and live Drive are blocked. Separate installed Build 28/63 device tests are pending. |
+| UX-01 | Open seven-step walkthrough on a themed host widget. Navigate Next, Back, Get Started and Skip. | Guide controls close and reopen correctly. | Pass. Host screenshot linked in the guide. |
+| UX-02 | Open the available-spending explanation in dark mode and light mode at 320 px / 2× text. | Minimum 48 px target and text readable without layout errors. | Pass on host. Android accessibility and TalkBack are blocked. |
+| PERF-01 | Profile APK with a representative Android device and 0–10,000 rows. | Compare frame timing, CPU, RAM and navigation to Build 80. | Blocked. No attached test device. |
+
+The repository workflow runs the full suite, including the authentication, ledger, partner sharing and budgeting regression tests. The debug and isolated profile artifacts use synthetic or isolated installations for UAT. [Follow-up commits](../../compare/927ac7f...fix/production-stabilization)

@@ -18,3 +18,7 @@ The protected signing workflow is configured for an internal candidate without p
 ## Failed Android UAT follow-up
 
 Keep production on hold. The backup failure remains **Reopened** until Android Save and Share can be verified on the tested installation and the restored ledger reconciles. The month and daily metric updates are **Fixed — Awaiting Verification** pending phone UAT. Signing compatibility remains **Blocked** independently. [UAT remediation report](UAT_DEFECT_REMEDIATION_REPORT.md)
+
+## Build 80 follow-up decision
+
+**Hold production publication.** BUG-007 requires exact before/after/restart reconciliation on the affected Android installation for Save and Share. The original observed account change remains unconfirmed. Device performance targets and UX acceptance remain open. The signing incompatibility is an independent blocker. CI produces isolated debug and profile candidates for UAT.
