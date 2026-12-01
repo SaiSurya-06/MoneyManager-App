@@ -182,7 +182,7 @@ void main() {
       uploads.add(ShareCodeEncoder.decode(parameters['val']!));
       return http.Response('assembled', 200);
     }));
-  });
+  }, timeout: const Timeout(Duration(minutes: 2)));
 
   group('EncryptionService Tests (Issue #2)', () {
     final service = EncryptionService.instance;

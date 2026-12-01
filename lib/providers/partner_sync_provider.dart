@@ -728,6 +728,7 @@ class PartnerSyncNotifier extends StateNotifier<PartnerSyncState> {
       await _saveStateLocally();
       return true;
     } catch (e) {
+      if (!mounted) return false;
       final errorMsg = _cleanExceptionMessage(e);
       state = state.copyWith(
         isSyncing: false,
