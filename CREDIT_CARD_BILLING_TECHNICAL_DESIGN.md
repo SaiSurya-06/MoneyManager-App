@@ -8,7 +8,7 @@ Schema 17 adds one nullable `account.billing_configuration` column. It stores th
 
 `CardBilling` groups relevant ledger movements by calendar day, applies posted credits in stable transaction order, closes cycles by rule and carries unpaid estimates forward. At close it records an in-memory estimate of the total then due. The payment FIFO uses statement order. The displayed deadline is the earliest unpaid due date. Today includes close-day entries; a new schedule becomes effective the next day. Dates preserve their recorded calendar components. Older history edits can recalculate estimates while previously generated due dates follow the historical rules.
 
-The details screen watches ledger and account providers. Billing runs in a worker isolate and is refreshed when the app resumes or the ledger changes. A continuously open screen with no interaction does not automatically refresh at midnight. There is no scheduled statement job, clock-triggered write or cross-device statement reconciliation. Issuer posting cutoffs and exact statement balances are beyond the feature's evidence.
+The details screen watches ledger and account providers. Billing runs in a worker isolate and refreshes when the ledger changes. The overview and details share a calendar provider that rolls to the next local date at midnight and rechecks the date on app resume. There is no scheduled statement job, clock-triggered write or cross-device statement reconciliation. Issuer posting cutoffs and exact statement balances are beyond the feature's evidence.
 
 ## Persistence and boundaries
 
