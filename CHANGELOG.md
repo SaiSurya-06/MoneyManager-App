@@ -5,6 +5,11 @@ The project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html
 
 ---
 
+## Build 96 production candidate
+
+- Verified Build 63-compatible production signing and the owner’s native Android upgrade, including 8/8 checks and zero-paise net worth reconciliation.
+- Final production-signed regression and owner publication approval remain pending.
+
 ## Build 92 functional acceptance
 
 - The repository owner passed all 11 consolidated credit-card scenarios and all 15 application checks on Android. Build 92 is the frozen functional baseline.

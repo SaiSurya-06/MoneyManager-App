@@ -1,5 +1,9 @@
 # Android upgrade compatibility
 
+## Build 96 native upgrade acceptance
+
+The owner completed Build 63 → production-signed Build 96 Android upgrade UAT, with eight passes, no uninstall or data clearing, and zero-paise net worth difference. Both APKs use the same independently verified production signer and valid v2 signatures. BUG-005 is closed for this tested pair and signer. Retired-signer migration and broader historical device compatibility remain separate. The sections below record the prior investigation. [Build 96 sign-off](BUILD_96_UPGRADE_UAT_SIGN_OFF.md)
+
 The published artifacts were inspected with Android build-tools 34.0.0 using `aapt dump badging` and `apksigner verify --verbose --print-certs`. Build 63 also matched the published APK checksum.
 
 | Field | Build 28 | Build 63 |
