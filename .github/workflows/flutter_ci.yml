@@ -59,35 +59,32 @@ jobs:
       - run: node --test sync-server/snapshot_v3.test.cjs
       - name: 🐘 Set up Gradle cache
         uses: gradle/actions/setup-gradle@v4
-      - run: flutter build apk --debug --no-pub --android-skip-build-dependency-validation
+      - name: Build and verify Debug and Profile APK metadata
+        run: |
+          version="$(awk '/^version:/ {split($2, fields, "+"); print fields[1]}' pubspec.yaml)"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          [[ "$GITHUB_RUN_NUMBER" =~ ^[0-9]{1,9}$ ]] && (( GITHUB_RUN_NUMBER > 7 ))
+          build_variant() {
+            flutter build apk "--$1" --no-pub --android-skip-build-dependency-validation \
+              --build-name="$version" --build-number="$GITHUB_RUN_NUMBER"
+            bash scripts/verify-android-apk.sh "build/app/outputs/flutter-apk/app-$1.apk" \
+              "com.example.money_manager.$1" "$version" "$GITHUB_RUN_NUMBER"
+          }
+          build_variant debug
+          if [[ "$GITHUB_REF_NAME" == 'fix/production-stabilization' ]]; then
+            build_variant profile
+          fi
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: MoneyManager-debug-${{ github.run_number }}
-          path: build/app/outputs/flutter-apk/app-debug.apk
+          path: build/app/outputs/flutter-apk/app-debug.apk*
           if-no-files-found: error
           retention-days: 14
-
-      - name: Build isolated profile APK
-        if: github.ref_name == 'fix/production-stabilization'
-        run: |
-          flutter build apk --profile --no-pub --android-skip-build-dependency-validation
-          apk=build/app/outputs/flutter-apk/app-profile.apk
-          tools="$ANDROID_HOME/build-tools/$ANDROID_BUILD_TOOLS"
-          profile_certs="$("$tools/apksigner" verify --print-certs "$apk")"
-          debug_certs="$("$tools/apksigner" verify --print-certs build/app/outputs/flutter-apk/app-debug.apk)"
-          cert_digest() {
-            awk -F ': ' '/certificate SHA-256 digest:/ {print $2}' <<< "$1"
-          }
-          profile_digest="$(cert_digest "$profile_certs")"
-          test -n "$profile_digest"
-          test "$profile_digest" = "$(cert_digest "$debug_certs")"
-          badging="$("$tools/aapt" dump badging "$apk")"
-          grep -F "package: name='com.example.money_manager.profile'" <<< "$badging"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: github.ref_name == 'fix/production-stabilization'
         with:
           name: MoneyManager-profile-${{ github.run_number }}
-          path: build/app/outputs/flutter-apk/app-profile.apk
+          path: build/app/outputs/flutter-apk/app-profile.apk*
           if-no-files-found: error
           retention-days: 14
 
@@ -107,7 +104,7 @@ jobs:
           packages: build-tools;34.0.0
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
-          pattern: MoneyManager-*-${{ github.run_number }}
+          pattern: MoneyManager-{debug,profile}-${{ github.run_number }}
           merge-multiple: true
           path: inputs
       - name: Verify dedicated signer and sign both APKs
@@ -238,7 +235,7 @@ jobs:
 
           mkdir -p dist
           cp "$source" "dist/$apk"
-          (cd dist && sha256sum "$apk" > "$apk.sha256")
+          bash scripts/verify-android-apk.sh "dist/$apk" com.example.money_manager "$version" "$GITHUB_RUN_NUMBER"
           printf 'tag=%s\nfile=%s\nversion=%s\n' "$tag" "$apk" "$version" >> "$GITHUB_OUTPUT"
 
       - name: Upload internal signed candidate
@@ -258,6 +255,6 @@ jobs:
           RELEASE_APK: ${{ steps.apk.outputs.file }}
           RELEASE_VERSION: ${{ steps.apk.outputs.version }}
         run: |
-          gh release create "$RELEASE_TAG" "dist/$RELEASE_APK" "dist/$RELEASE_APK.sha256" \
+          gh release create "$RELEASE_TAG" "dist/$RELEASE_APK" "dist/$RELEASE_APK.sha256" "dist/$RELEASE_APK.metadata.txt" \
             --target "$GITHUB_SHA" --title "Money Manager $RELEASE_VERSION (Build $GITHUB_RUN_NUMBER)" --notes-file RELEASE_NOTES.md --draft
           gh release edit "$RELEASE_TAG" --draft=false
