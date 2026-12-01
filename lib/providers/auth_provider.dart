@@ -90,7 +90,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
   final LocalAuthentication _localAuth = LocalAuthentication();
   final FlutterSecureStorage _secureStorage = const FlutterSecureStorage();
 
-  bool _checkingProfile = false;
+  Future<void>? _profileCheck;
   bool _verifyingPin = false;
   bool _settingUpPin = false;
 
@@ -121,9 +121,12 @@ class AuthNotifier extends StateNotifier<AuthState> {
     }
   }
 
-  Future<void> checkProfile() async {
-    if (_checkingProfile) return;
-    _checkingProfile = true;
+  Future<void> checkProfile() =>
+      _profileCheck ??= _loadProfiles().whenComplete(() {
+        _profileCheck = null;
+      });
+
+  Future<void> _loadProfiles() async {
     try {
       final profileLoad = _profileDao.getAllProfiles();
       final biometricsCheck = _checkBiometricsAvailability();
@@ -166,8 +169,6 @@ class AuthNotifier extends StateNotifier<AuthState> {
     } catch (e, stack) {
       AppLogger.e('Database error checking profile', error: e, stackTrace: stack, tag: 'AuthProvider');
       if (mounted) state = state.copyWith(errorMessage: 'Could not load your profile.');
-    } finally {
-      _checkingProfile = false;
     }
   }
 
