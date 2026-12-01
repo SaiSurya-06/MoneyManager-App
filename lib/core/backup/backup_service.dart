@@ -767,6 +767,9 @@ class BackupService {
                   ],
                   subject: 'Money Manager Backup (${format.toUpperCase()})',
                 ));
+        if (result.status == ShareResultStatus.unavailable) {
+          throw const BackupExportException('The share result is unavailable. Use Save File to confirm an export.');
+        }
         return result.status == ShareResultStatus.success;
       });
 
