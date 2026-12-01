@@ -84,3 +84,18 @@ Build 91's historical device outcomes are identified separately from this candid
 5. **Backup and Sharing.** Capture pre/post signed balances, opening balances, net worth, billing split, available credit and transaction counts around SQLite/JSON/CSV exports and Android save/share. Restore SQLite/JSON in a separate synthetic installation, including a legacy backup. On two authorized Android devices with an isolated synthetic Apps Script room, exchange distinct host/guest transactions both ways, confirm private data and billing configuration stay private, then interrupt sync, retry, restart and disconnect. Recheck personal records and amounts. The bundled server need not be redeployed for this UI patch.
 
 [HSBC financial reconciliation](FINANCIAL_DATA_INTEGRITY_REPORT.md) · [Baseline and test evidence](CREDIT_CARD_BILLING_TEST_REPORT.md)
+
+### Build 92 verification
+
+Commit `7bbd5f2835ba558a11bf395f0027b021c042eac8` passed locked dependency validation, static analysis, all 164 Flutter tests and three Apps Script tests in CI. A standalone host run executed the legacy PremiumErrorWidget pixel comparison and passed 163 tests, with the same 1,497-pixel difference independently reproduced on Build 91. Golden and CI settings were unchanged.
+
+The downloaded APKs use version `1.1.2`, version code `92` and v2 signing. Both omit the custom installer permission and bundle the same Apps Script source as Build 88.
+
+| Artifact | Application ID | APK SHA-256 |
+| --- | --- | --- |
+| Profile | `com.example.money_manager.profile` | `f4306011389870ef72f4fe8d8ab02c6566843ca534aa33a989986f8b97cfc03c` |
+| Debug | `com.example.money_manager.debug` | `a2e85b62ac2b09ef907f2e5c4537b7e4370069fbc45ab9bb73543c20fd469071` |
+
+The independently verified Build 92 development certificate is `75b858f82550454320e474f2d1e454486ac8aa4eec541608a0898146965bb200`. The Build 91 Profile certificate is `0b28edd2d1f7d5226f008f19ec3f6220e7be9ed47e00edf502349ae530de4557`. Build 92 Profile requires an isolated installation because the signer changed. Production signing, BUG-005 and Android UAT remain separate gates.
+
+[Build 92 CI](https://github.com/SaiSurya-06/MoneyManager-App/actions/runs/46724077943) · [Profile APK](https://github.com/SaiSurya-06/MoneyManager-App/actions/runs/46724077943/artifacts/15529577759) · [Debug APK](https://github.com/SaiSurya-06/MoneyManager-App/actions/runs/46724077943/artifacts/15528771957)
