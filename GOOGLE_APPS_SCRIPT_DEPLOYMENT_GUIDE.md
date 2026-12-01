@@ -15,7 +15,7 @@ Preserve a private backup of the spreadsheet and record the deployed version bef
 
 ## Sanitized investigation
 
-Run `python3 scripts/probe-partner-deployment.py` and paste the authorized deployment URL into the hidden prompt. The probe prints method, status, classified content type, safe redirect category and known capability status. The empty snapshot POST should return JSON `{"status":"invalid"}`. This reaches the v3 route before it checks spreadsheets or credentials. The candidate's authenticated preflight exercises the snapshot sheet by requesting a fresh, empty room.
+Run `python3 scripts/probe-partner-deployment.py` and paste the authorized deployment URL into the hidden prompt. The probe prints method, status, classified content type, safe redirect category and known capability status. The empty snapshot POST should return JSON `{"status":"invalid"}`. This reaches the v3 route before it checks spreadsheets or credentials. The candidate's authenticated preflight exercises the snapshot sheet by requesting a download from a fresh room. The expected `denied` response confirms the script reached the sheet without registering the room. Only the subsequent host upload can register it.
 
 For a failed Android attempt, record the local timestamp and zone, installed build, stage shown on screen, deployment version, execution type and sanitized exception category from **Apps Script → Executions**. Note whether the execution was absent, successful or failed. Share status, MIME type and redirect host category where available. Omit deployment identifiers, redirect query strings, room credentials, invitations and financial payloads.
 

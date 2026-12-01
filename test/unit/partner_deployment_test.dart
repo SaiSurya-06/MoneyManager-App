@@ -31,8 +31,7 @@ void main() {
             }));
   });
 
-  test('preflight probes a missing room without sending financial data',
-      () async {
+  test('preflight expects a denied download from a fresh room', () async {
     final transport = SnapshotTransport(endpoint, room, 'synthetic');
     await http.runWithClient(
       transport.verifyHostSetup,
@@ -42,7 +41,7 @@ void main() {
         expect(body.keys.toSet(),
             {'protocol', 'room', 'slot', 'token', 'operation'});
         expect(body['operation'], 'download');
-        return http.Response('{"status":"missing"}', 200,
+        return http.Response('{"status":"denied"}', 200,
             headers: {'content-type': 'application/json'});
       }),
     );

@@ -16,6 +16,7 @@ The exact cause of the original Android failure is still unconfirmed. The owner 
 | --- | --- |
 | Capability | GET returned HTTP 302 to Google ContentService, then GET returned HTTP 200 `text/plain` with `ok:snapshot-v3`. |
 | POST route | Empty POST returned HTTP 302 to the same ContentService host, then GET returned HTTP 200 `application/json` with `status=invalid`, as expected. |
+| Credential-only preflight | An authenticated-format download for a room that did not exist returned `denied`. The script had reached the sheet and found no registered room token. Build 87 incorrectly expected `missing`; the replacement expects `denied` for preflight only. |
 | Synthetic room and upload | Both slots returned `begin=ok`, valid chunk acknowledgements and `complete=ready`. A multi-chunk upload and both subsequent revisions were read back with exact encoded payload equality. |
 | Interrupted upload | Completion with a missing chunk returned `incomplete`. Download returned the prior published payload, and a fresh upload then succeeded. |
 

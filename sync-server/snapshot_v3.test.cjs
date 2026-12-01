@@ -37,6 +37,7 @@ test('publishes only an ordered complete snapshot and keeps host and guest isola
   const a = 'a'.repeat(32);
   const b = 'b'.repeat(32);
   const payload = 'H'.repeat(32000) + 'ABCD';
+  assert.equal(call('A', 'download').status, 'denied');
   assert.equal(begin('A', a, payload).status, 'ok');
   assert.equal(call('B', 'download').status, 'missing');
   assert.equal(begin('B', b, 'AAAA').status, 'ok');

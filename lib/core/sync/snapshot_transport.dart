@@ -21,10 +21,9 @@ class SnapshotTransport {
   final String _token;
 
   Future<void> verifyHostSetup() async {
-    // Verify the room is unused and the deployment can access its sheet.
-    // A download on a missing room does not create a room or send a snapshot.
-    await _call('A', 'download', const {}, {'missing'},
-        stage: 'Host preflight');
+    // A fresh room has no stored token. The server denies the download after
+    // checking the sheet. Only begin can register the room.
+    await _call('A', 'download', const {}, {'denied'}, stage: 'Host preflight');
   }
 
   Future<void> upload(String slot, String payload,
