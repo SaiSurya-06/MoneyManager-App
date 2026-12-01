@@ -571,7 +571,7 @@ class BackupService {
     try {
       scratch = await _exportStage('workspace', 'Unable to prepare temporary backup storage.',
           () async => (await getTemporaryDirectory()).createTemp('mm_backup_'));
-      return await export(scratch);
+      return await export(scratch!);
     } finally {
       try {
         await scratch?.delete(recursive: true);
