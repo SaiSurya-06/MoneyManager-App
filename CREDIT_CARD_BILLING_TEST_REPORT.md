@@ -28,3 +28,16 @@ All assertions use exact minor units. At close, the fixture compares all origina
 [Dark host screenshot](docs/credit-card/detail-dark.png) · [Light host screenshot at 2× text](docs/credit-card/detail-light-large-text.png)
 
 Production publication, device billing UAT, TalkBack, launch and frame profiling, live Google Drive, live two-device partner regression and native upgrade acceptance remain pending.
+
+## Build 89 evidence
+
+Candidate commit `f82a3ad4bbdd833a4a5b13652a87cfc6d8efc32a` passed locked dependency validation, fatal-info static analysis, 139 Flutter tests, and three Apps Script tests. A separate host smoke test exercised the card creation form, including the initial ₹10,000 billed and ₹10,000 unbilled split and the separate statement and due days.
+
+| APK | Application ID | Version | Android code | APK SHA-256 |
+| --- | --- | --- | ---: | --- |
+| Profile | `com.example.money_manager.profile` | 1.1.2 | 89 | `5062fa0881e53063d0eb3cb018f94fda32bc436a3d6d1caaa2b8cd9809cb21a1` |
+| Debug | `com.example.money_manager.debug` | 1.1.2 | 89 | `f3e6c59dc4feefc5ec6c4b12deb95ba4ca63b5155acf19369179502e62913148` |
+
+Both downloaded APKs verified with v2 and used development certificate SHA-256 `1e08b05927a7ae15454e38c6d2beba830cea0a5f68c9a394ce28d929ad089167`. The APK checksums matched their artifact sidecars and the bundled Apps Script matched the Build 88 source. Profile 89 cannot update Profile 88 in place because their signing certificates differ.
+
+[GitHub Actions run](https://github.com/SaiSurya-06/MoneyManager-App/actions/runs/46711229847) · [Profile artifact](https://github.com/SaiSurya-06/MoneyManager-App/actions/runs/46711229847/artifacts/15523641907) · [Debug artifact](https://github.com/SaiSurya-06/MoneyManager-App/actions/runs/46711229847/artifacts/15523826870)
