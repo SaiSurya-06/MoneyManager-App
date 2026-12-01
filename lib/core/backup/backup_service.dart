@@ -533,93 +533,122 @@ class BackupService {
 
   // --- High-Level Local Backup & Restore Entry Points ---
 
-  Future<bool> backupToLocal(String format) async {
+  bool _backupInProgress = false;
+
+  Future<T> _withExport<T>(Future<T> Function(Directory) export) async {
+    if (_backupInProgress) {
+      throw StateError('A backup is already in progress. Please wait.');
+    }
+    _backupInProgress = true;
+    Directory? scratch;
     try {
-      final dbFolder = await getApplicationDocumentsDirectory();
-      final tempDir = await getTemporaryDirectory();
-      
-      File fileToShare;
-      String fileName;
-
-      if (format == 'sqlite') {
-        final localDbPath = p.join(dbFolder.path, 'money_manager.db');
-        final dbFile = File(localDbPath);
-        if (!await dbFile.exists()) return false;
-        
-        // 1. Flush WAL and checkpoint
-        await AppDatabase.instance.checkpoint();
-
-        // 2. Validate database integrity before export
-        final isIntegrityValid = await AppDatabase.instance.verifyIntegrity();
-        if (!isIntegrityValid) {
-          AppLogger.e('Database integrity check failed prior to export.', tag: 'BackupService');
-          return false;
-        }
-
-        // 3. Stamp metadata in SQLite database
-        final db = await AppDatabase.instance.database;
-        String preferredCurrency = 'INR';
-        try {
-          final profile = await db.query('user_profile', limit: 1);
-          if (profile.isNotEmpty && profile.first['preferred_currency'] != null) {
-            preferredCurrency = profile.first['preferred_currency'] as String;
-          }
-        } catch (_) {}
-
-        final metadata = {
-          'backup_created_at': DateTime.now().toIso8601String(),
-          'app_version': '1.1.0',
-          'db_schema_version': AppDatabase.schemaVersion.toString(),
-          'backup_format_version': '2.0',
-          'preferred_currency': preferredCurrency,
-        };
-
-        for (final entry in metadata.entries) {
-          await db.insert(
-            'backup_metadata',
-            {'key': entry.key, 'value': entry.value},
-            conflictAlgorithm: ConflictAlgorithm.replace,
-          );
-        }
-
-        // 4. Final checkpoint to ensure metadata is flushed
-        await AppDatabase.instance.checkpoint();
-
-        fileName = 'money_manager_backup_${DateTime.now().millisecondsSinceEpoch}.db';
-        final tempFile = File(p.join(tempDir.path, fileName));
-        await dbFile.copy(tempFile.path);
-
-        final bytes = await tempFile.readAsBytes();
-        final checksum = sha256.convert(bytes).toString();
-        AppLogger.i('Backup exported. Checksum: $checksum, size: ${bytes.length} bytes', tag: 'BackupService');
-
-        fileToShare = tempFile;
-      } else if (format == 'json') {
-        final jsonStr = await exportDataToJson();
-        fileName = 'money_manager_backup_${DateTime.now().millisecondsSinceEpoch}.json';
-        final tempFile = File(p.join(tempDir.path, fileName));
-        await tempFile.writeAsString(jsonStr);
-        fileToShare = tempFile;
-      } else if (format == 'csv') {
-        final csvStr = await exportDataToCsv();
-        fileName = 'money_manager_backup_${DateTime.now().millisecondsSinceEpoch}.csv';
-        final tempFile = File(p.join(tempDir.path, fileName));
-        await tempFile.writeAsString(csvStr);
-        fileToShare = tempFile;
-      } else {
-        return false;
+      scratch = await (await getTemporaryDirectory()).createTemp('mm_backup_');
+      return await export(scratch);
+    } finally {
+      try {
+        await scratch?.delete(recursive: true);
+      } on FileSystemException {
+        AppLogger.w('Could not clean up temporary backup files.', tag: 'BackupService');
+      } finally {
+        _backupInProgress = false;
       }
-
-      await Share.shareXFiles(
-        [XFile(fileToShare.path, mimeType: format == 'sqlite' ? 'application/octet-stream' : 'text/$format')],
-        subject: 'Money Manager Backup (${format.toUpperCase()})',
-      );
-      return true;
-    } catch (e, stack) {
-      AppLogger.e('Error during backupToLocal', error: e, stackTrace: stack, tag: 'BackupService');
-      return false;
     }
   }
+
+  Future<File> createSqliteSnapshot(File target) async {
+    final db = await AppDatabase.instance.database;
+    final versionRow = await db.rawQuery('SELECT sqlite_version() AS version');
+    final version = (versionRow.single['version'] as String).split('.').map(int.parse).toList();
+
+    if (version[0] > 3 || (version[0] == 3 && version[1] >= 27)) {
+      // SQLite includes committed WAL rows and serializes the snapshot itself.
+      await db.execute('VACUUM INTO ?', [target.path]);
+    } else {
+      // Android API 26–29 can ship SQLite older than VACUUM INTO. Switch
+      // out of WAL so an exclusive transaction can protect a single-file copy.
+      final mode = (await db.rawQuery('PRAGMA journal_mode')).single.values.single;
+      if (mode == 'wal') {
+        final result = await db.rawQuery('PRAGMA journal_mode = DELETE');
+        if (result.single.values.single != 'delete') {
+          throw StateError('The database is busy. Try the backup again.');
+        }
+      }
+      try {
+        await db.transaction((txn) async {
+          final lockedMode = (await txn.rawQuery('PRAGMA journal_mode')).single.values.single;
+          if (lockedMode == 'wal') {
+            throw StateError('The database is busy. Try the backup again.');
+          }
+          await File(db.path).copy(target.path);
+        }, exclusive: true);
+      } finally {
+        if (mode == 'wal') await db.rawQuery('PRAGMA journal_mode = WAL');
+      }
+    }
+
+    final snapshot = await databaseFactory.openDatabase(target.path);
+    try {
+      final profiles = await snapshot.query('user_profile',
+          columns: ['preferred_currency'], orderBy: 'id', limit: 1);
+      final metadata = {
+        'backup_created_at': DateTime.now().toIso8601String(),
+        'db_schema_version': AppDatabase.schemaVersion.toString(),
+        'backup_format_version': '2.0',
+        'preferred_currency': profiles.firstOrNull?['preferred_currency'] ?? 'INR',
+      };
+      final batch = snapshot.batch();
+      for (final entry in metadata.entries) {
+        batch.insert('backup_metadata', {'key': entry.key, 'value': entry.value},
+            conflictAlgorithm: ConflictAlgorithm.replace);
+      }
+      await batch.commit(noResult: true);
+    } finally {
+      await snapshot.close();
+    }
+
+    final result = await validateBackupFile(target);
+    if (!result.isValid || result.schemaVersion != AppDatabase.schemaVersion) {
+      throw StateError('Could not create a valid SQLite backup. Please try again.');
+    }
+    await sha256.bind(target.openRead()).single;
+    return target;
+  }
+
+  String _sqliteBackupName() {
+    final timestamp = DateTime.now().toIso8601String().substring(0, 19)
+        .replaceAll('T', '_').replaceAll(':', '-');
+    return 'MoneyManager_Backup_$timestamp.db';
+  }
+
+  Future<bool> saveSqliteBackup() => _withExport((scratch) async {
+    final name = _sqliteBackupName();
+    final file = await createSqliteSnapshot(File(p.join(scratch.path, name)));
+    final output = await FilePicker.platform.saveFile(
+      dialogTitle: 'Save Database Backup',
+      fileName: name,
+      bytes: await file.readAsBytes(),
+    );
+    return output != null;
+  });
+
+  Future<bool> backupToLocal(String format) => _withExport((scratch) async {
+    final File file;
+    if (format == 'sqlite') {
+      file = await createSqliteSnapshot(File(p.join(scratch.path, _sqliteBackupName())));
+    } else if (format == 'json' || format == 'csv') {
+      file = File(p.join(scratch.path, 'money_manager_backup.$format'));
+      await file.writeAsString(
+        format == 'json' ? await exportDataToJson() : await exportDataToCsv(),
+      );
+    } else {
+      return false;
+    }
+    final result = await Share.shareXFiles(
+      [XFile(file.path, mimeType: format == 'sqlite' ? 'application/octet-stream' : 'text/$format')],
+      subject: 'Money Manager Backup (${format.toUpperCase()})',
+    );
+    return result.status == ShareResultStatus.success;
+  });
 
   /// Validates candidate backup file.
   Future<BackupValidationResult> validateBackupFile(File candidateFile) async {
@@ -924,41 +953,20 @@ class BackupService {
 
   // --- High-Level Google Drive Backup & Restore Entry Points ---
 
-  Future<bool> backupToGoogleDrive(String format) async {
-    try {
-      final dbFolder = await getApplicationDocumentsDirectory();
-      final tempDir = await getTemporaryDirectory();
-      File localFile;
-      String driveFileName;
-
-      if (format == 'sqlite') {
-        final localDbPath = p.join(dbFolder.path, 'money_manager.db');
-        localFile = File(localDbPath);
-        driveFileName = 'money_manager_backup.db';
-
-        // Checkpoint before upload
-        await AppDatabase.instance.checkpoint();
-        final isValid = await AppDatabase.instance.verifyIntegrity();
-        if (!isValid) return false;
-      } else if (format == 'json') {
-        final jsonStr = await exportDataToJson();
-        driveFileName = 'money_manager_backup.json';
-        localFile = File(p.join(tempDir.path, driveFileName));
-        await localFile.writeAsString(jsonStr);
-      } else if (format == 'csv') {
-        final csvStr = await exportDataToCsv();
-        driveFileName = 'money_manager_backup.csv';
-        localFile = File(p.join(tempDir.path, driveFileName));
-        await localFile.writeAsString(csvStr);
-      } else {
-        return false;
-      }
-
-      return await backupFileToDrive(localFile, driveFileName);
-    } catch (_) {
-      return false;
+  Future<bool> backupToGoogleDrive(String format) => _withExport((scratch) async {
+    if (format == 'sqlite') {
+      const name = 'money_manager_backup.db';
+      final snapshot = await createSqliteSnapshot(File(p.join(scratch.path, name)));
+      return backupFileToDrive(snapshot, name);
     }
-  }
+    if (format != 'json' && format != 'csv') return false;
+    final name = 'money_manager_backup.$format';
+    final file = File(p.join(scratch.path, name));
+    await file.writeAsString(
+      format == 'json' ? await exportDataToJson() : await exportDataToCsv(),
+    );
+    return backupFileToDrive(file, name);
+  });
 
   Future<RestoreResult> restoreFromGoogleDriveWithResult(String format) async {
     try {

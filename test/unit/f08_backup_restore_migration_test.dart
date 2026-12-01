@@ -415,6 +415,67 @@ void main() {
       expect((await restored.query('account')).single['balance_minor'], 5000);
     });
 
+    test('SQLite export and restore preserve committed WAL rows and minor units',
+        () async {
+      const pathChannel = MethodChannel('plugins.flutter.io/path_provider');
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(pathChannel, (_) async => tempDir);
+      addTearDown(() async {
+        await AppDatabase.instance.close();
+        messenger.setMockMethodCallHandler(pathChannel, null);
+      });
+
+      final active = await AppDatabase.instance.database;
+      final mode = await active.rawQuery('PRAGMA journal_mode = WAL');
+      expect(mode.single.values.single, 'wal');
+      final accountId = await active.insert('account', {
+        'name': 'Savings',
+        'type': 'Bank',
+        'balance': 150.01,
+        'balance_minor': 15001,
+        'initial_balance': 50.01,
+        'initial_balance_minor': 5001,
+        'icon': 'account_balance',
+        'color': '#4CAF50',
+        'created_at': '2026-01-01',
+      });
+      final salary = (await active.query('category',
+          where: 'name = ?', whereArgs: ['Salary'])).single['id'];
+      final batch = active.batch();
+      for (var i = 0; i < 10000; i++) {
+        batch.insert('transaction_log', {
+          'account_id': accountId,
+          'category_id': salary,
+          'title': 'Fixture',
+          'amount': 0.01,
+          'amount_minor': 1,
+          'type': 'income',
+          'date': '2026-01-01',
+          'created_at': '2026-01-01',
+        });
+      }
+      await batch.commit(noResult: true);
+      expect(await File('${active.path}-wal').length(), greaterThan(32));
+
+      final service = BackupService.instance;
+      final export = await service.createSqliteSnapshot(File('$tempDir/export.db'));
+      final validation = await service.validateBackupFile(export);
+      expect(validation.isValid, isTrue);
+      expect(validation.schemaVersion, AppDatabase.schemaVersion);
+      expect(validation.accountCount, 1);
+      expect(validation.transactionCount, 10000);
+      expect(await active.query('backup_metadata'), isEmpty);
+
+      final result = await service.restoreFromFile(export);
+      expect(result.success, isTrue, reason: result.errorMessage);
+      final restored = await AppDatabase.instance.database;
+      expect((await restored.query('account')).single['initial_balance_minor'], 5001);
+      expect((await restored.query('account')).single['balance_minor'], 15001);
+      expect((await restored.rawQuery(
+          'SELECT SUM(amount_minor) FROM transaction_log')).single.values.single, 10000);
+    });
+
     test('TEST-016: Backup validation detects valid SQLite, corrupt files, and newer schema versions', () async {
       // 1. Valid SQLite file
       final validPath = '$tempDir/valid.db';
