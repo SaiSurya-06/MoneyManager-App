@@ -1,13 +1,21 @@
-# Money Manager stabilization candidate
+# Money Manager 1.1.2 — Build 96
 
-Publication is pending Android upgrade, backup, and device validation.
+## Credit cards and Money Map
 
-- Reminders run after the first frame, and monthly report catch-up starts after sign-in.
-- Money Map Track shows planned, eligible and remaining spending and gives each day a clearer breakdown.
-- Partner Sharing reports when a partner snapshot is missing instead of marking that sync complete.
-- SQLite backups can be saved directly from Settings, shared or uploaded to Google Drive. Save exported files somewhere private because they contain unencrypted financial data.
+- Configure statement and payment due days per card. See billed and unbilled amounts, oldest unpaid due date and segmented utilization on Accounts.
+- Track spending and forecasts within each budget month, see daily rollover and open contextual guidance.
+- Card payments adjust liability through the existing settlement flow without counting as new spending.
 
-Build 28 and Build 63 were signed with different Android certificates. Keep the installed app and its data until a supported migration has been verified. See the [upgrade report](ANDROID_UPGRADE_COMPATIBILITY_REPORT.md).
+## Sharing and backups
+
+- Partner Sharing verifies snapshot completeness before publishing and keeps the last verified snapshot if a transfer is interrupted.
+- SQLite and JSON backups preserve billing configuration. CSV remains a ledger export. Store exported financial records privately.
+
+## Updating from Build 63
+
+Build 96 was verified by the owner as an Android in-place upgrade from published Build 63. Login, balances, transaction history and net worth were preserved after upgrade and restart. Install the official APK using Android’s installer. Keep an independent backup of your financial records before updating.
+
+Installations using the retired signing certificate need a separately verified backup-and-restore migration. Keep the original installation and its data while verifying that migration. [Compatibility and legacy migration guide](ANDROID_UPGRADE_COMPATIBILITY_REPORT.md)
 
 ---
 
