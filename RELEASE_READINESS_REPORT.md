@@ -2,7 +2,7 @@
 
 ## Build 96 native upgrade acceptance
 
-The owner accepted the native Build 63 → Build 96 upgrade. Production signer verification and BUG-005 for the tested pair passed. Production remains on hold for final regression UAT of the exact signed artifact, approval of a protected promotion-only route, and explicit publication authorization. Historical checklist entries below predate this acceptance. [Sign-off](BUILD_96_UPGRADE_UAT_SIGN_OFF.md) · [Publication plan](BUILD_96_PUBLICATION_PLAN.md)
+The owner accepted the native Build 63 → Build 96 upgrade. Production signer verification and BUG-005 for the tested pair passed. Production remains on hold for final regression UAT of the exact signed artifact, merge approval and environment verification for the proposed protected promotion-only route, and explicit publication authorization. Historical checklist entries below predate this acceptance. [Sign-off](BUILD_96_UPGRADE_UAT_SIGN_OFF.md) · [Publication plan](BUILD_96_PUBLICATION_PLAN.md)
 
 ## Build 92 final acceptance
 
@@ -72,7 +72,7 @@ Production remains on hold. Candidate Android bar rendering and the three remain
 | Exact package, version/code, certificate and APK checksum | PASS |
 | Owner Android Build 63 → 96 replacement, data retention and restart | PASS, 8/8 |
 | Final regression UAT on the exact production-signed Build 96 bytes | Pending owner execution and sign-off |
-| Protected promote-existing-APK route | Pending owner approval and implementation |
+| Protected promote-existing-APK route | Prepared for dedicated PR review. Merge approval and environment checks pending |
 | Final publication | Pending explicit owner approval |
 | Retired-signer legacy migration | Separate. Require a validated independent restore before rollout to affected users |
 | Stable internal Profile signer | Separate internal test-track item [#15](https://github.com/SaiSurya-06/MoneyManager-App/issues/15) |
