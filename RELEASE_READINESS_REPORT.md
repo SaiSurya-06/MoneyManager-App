@@ -79,7 +79,8 @@ Production remains on hold. Candidate Android bar rendering and the three remain
 
 - [ ] Verify the exact signed Build 96 identity and record checksum, installer source, device and Android version. Use a spare device or isolated user with synthetic data for additional tests.
 - [ ] Re-run PIN/login, resume, navigation and restart. Confirm Accounts, Dashboard/Net Worth, Ledger, account editing, transactions and transfer behavior.
-- [ ] Reconcile signed balances, opening balances, transaction counts, credit-card limits and billed/unbilled amounts in paise. Exercise a synthetic payment and statement transition.
+- [ ] Reconcile signed balances, opening balances, transaction counts, credit-card limits and billed/unbilled amounts in paise. Verify the segmented utilization bar, then exercise a synthetic payment and statement transition.
+- [ ] Exercise startup, resume, tab changes and scrolling in Accounts and Ledger. Record any lag, freezes or Android responsiveness warnings on the test device.
 - [ ] Check Money Map month boundaries and rollover, settings, large text, both themes and accessibility. Verify App Updates remains absent.
 - [ ] Verify Partner Sharing in both directions on authorized devices, with synthetic data, privacy filtering and interruption recovery.
 - [ ] Save and share SQLite, export JSON and CSV, verify no data changes during export, and restore a supported backup into an independent synthetic installation.
