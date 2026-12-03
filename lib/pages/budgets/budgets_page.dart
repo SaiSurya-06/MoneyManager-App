@@ -352,7 +352,7 @@ class _BudgetsPageState extends ConsumerState<BudgetsPage> {
             tooltip: 'Money Map Guide',
             onPressed: () => showBudgetGuide(context),
           ),
-          IconButton(
+          if (_selectedTab != 0) IconButton(
             icon: const Icon(Icons.calendar_month),
             tooltip: 'Select Month',
             onPressed: () => _selectMonth(context, ref, ref.read(budgetsProvider).selectedMonth),
@@ -501,25 +501,33 @@ class _BudgetsPageState extends ConsumerState<BudgetsPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: TextButton.icon(
-                  onPressed: () => _selectMonth(context, ref, budgetsState.selectedMonth),
-                  icon: const Icon(Icons.calendar_month_outlined),
-                  label: Text(DateFormat.yMMMM().format(selected),
-                      style: Theme.of(context).textTheme.titleMedium),
-                  style: TextButton.styleFrom(
-                    alignment: Alignment.centerLeft,
-                    minimumSize: const Size(48, 48),
-                  ),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final large = MediaQuery.textScalerOf(context).scale(16) > 24;
+              final picker = TextButton.icon(
+                onPressed: () => _selectMonth(context, ref, budgetsState.selectedMonth),
+                icon: const Icon(Icons.calendar_month_outlined),
+                label: Text(DateFormat.yMMMM().format(selected),
+                    style: Theme.of(context).textTheme.titleMedium),
+                style: TextButton.styleFrom(
+                  alignment: Alignment.centerLeft,
+                  minimumSize: const Size(48, 48),
                 ),
-              ),
-              IconButton(icon: const Icon(Icons.chevron_left),
-                  tooltip: 'Previous month', onPressed: () => shiftMonth(-1)),
-              IconButton(icon: const Icon(Icons.chevron_right),
-                  tooltip: 'Next month', onPressed: () => shiftMonth(1)),
-            ],
+              );
+              final arrows = [
+                IconButton(icon: const Icon(Icons.chevron_left),
+                    tooltip: 'Previous month', onPressed: () => shiftMonth(-1)),
+                IconButton(icon: const Icon(Icons.chevron_right),
+                    tooltip: 'Next month', onPressed: () => shiftMonth(1)),
+              ];
+              if (large) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [picker, Row(children: arrows)],
+                );
+              }
+              return Row(children: [Expanded(child: picker), ...arrows]);
+            },
           ),
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,

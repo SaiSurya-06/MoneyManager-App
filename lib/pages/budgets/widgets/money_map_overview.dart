@@ -70,13 +70,24 @@ class MoneyMapOverview extends StatelessWidget {
                 else
                   Text(heroLabel, style: theme.textTheme.titleMedium),
                 const SizedBox(height: 6),
-                Text(
-                  hasBudget ? _format(displayAmount) : 'No spending budget',
-                  style: theme.textTheme.headlineLarge?.copyWith(
-                    color: overspent && !futureMonth ? colors.error : accent,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
+                if (hasBudget)
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: AlignmentDirectional.centerStart,
+                    child: Text(
+                      _format(displayAmount),
+                      maxLines: 1,
+                      style: theme.textTheme.headlineLarge?.copyWith(
+                        color:
+                            overspent && !futureMonth ? colors.error : accent,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  )
+                else
+                  Text('No spending budget',
+                      style: theme.textTheme.headlineSmall
+                          ?.copyWith(color: accent)),
                 if (today != null) ...[
                   const SizedBox(height: 4),
                   Text(
