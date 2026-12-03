@@ -102,7 +102,7 @@ class _BulkTransactionScreenState extends ConsumerState<BulkTransactionScreen> {
       } else {
         // Start with 2 empty rows in Add Mode
         _addNewRow(defaultAccount!, defaultCategory);
-        _addNewRow(defaultAccount!, defaultCategory);
+        _addNewRow(defaultAccount, defaultCategory);
       }
     });
   }

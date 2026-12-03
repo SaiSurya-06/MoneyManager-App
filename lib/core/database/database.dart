@@ -323,6 +323,11 @@ class AppDatabase {
       }
     }
     if (oldVersion < 19 && newVersion >= 19) {
+      final columns = await db.rawQuery('PRAGMA table_info(transaction_log)');
+      if (columns.isNotEmpty &&
+          !columns.any((column) => column['name'] == 'recurrence_resume_after')) {
+        await db.execute('ALTER TABLE transaction_log ADD COLUMN recurrence_resume_after TEXT');
+      }
       await _createMonthlyReportCatalog(db);
     }
   }
@@ -811,6 +816,7 @@ class AppDatabase {
         is_budget_included INTEGER NOT NULL DEFAULT 1,
         recurrence_template_id INTEGER,
         recurrence_scheduled_date TEXT,
+        recurrence_resume_after TEXT,
         FOREIGN KEY (account_id) REFERENCES account (id) ON DELETE CASCADE,
         FOREIGN KEY (category_id) REFERENCES category (id) ON DELETE CASCADE,
         FOREIGN KEY (subcategory_id) REFERENCES category (id) ON DELETE SET NULL

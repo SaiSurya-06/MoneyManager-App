@@ -55,6 +55,7 @@ class TransactionDao {
             (destinationId != null && !_isActive(destination))) {
           continue;
         }
+        final ruleResume = row['recurrence_resume_after'] as String?;
         final sourceResume = source?['recurrence_resume_after'] as String?;
         final destinationResume = destination?['recurrence_resume_after'] as String?;
         final postedRows = await txn.query(
@@ -88,7 +89,8 @@ class TransactionDao {
 
         for (final date in RecurrenceEngine.datesThrough(template, today)) {
           final scheduledDate = date.toIso8601String().substring(0, 10);
-          if ((sourceResume != null && scheduledDate.compareTo(sourceResume) <= 0) ||
+          if ((ruleResume != null && scheduledDate.compareTo(ruleResume) <= 0) ||
+              (sourceResume != null && scheduledDate.compareTo(sourceResume) <= 0) ||
               (destinationResume != null && scheduledDate.compareTo(destinationResume) <= 0) ||
               postedDates.contains(scheduledDate) ||
               (legacyThrough != null && scheduledDate.compareTo(legacyThrough) <= 0)) {
@@ -151,9 +153,22 @@ class TransactionDao {
     }
 
     await _validateAccounts(txn, newTx, previous: saved);
+    final updates = newTx.toMap();
+    if (saved.recurrence != 'none' && newTx.recurrence != 'none') {
+      final previousDestination = _balanceDestination(saved);
+      final replacedArchivedSource = saved.accountId != newTx.accountId &&
+          (await _accountState(txn, saved.accountId))?['is_archived'] == 1;
+      final replacedArchivedDestination = previousDestination != null &&
+          previousDestination != _balanceDestination(newTx) &&
+          (await _accountState(txn, previousDestination))?['is_archived'] == 1;
+      if (replacedArchivedSource || replacedArchivedDestination) {
+        updates['recurrence_resume_after'] =
+            DateTime.now().toIso8601String().substring(0, 10);
+      }
+    }
     final count = await txn.update(
       'transaction_log',
-      newTx.toMap(),
+      updates,
       where: 'id = ?',
       whereArgs: [newTx.id],
     );
