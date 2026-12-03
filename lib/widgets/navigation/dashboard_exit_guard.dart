@@ -33,18 +33,22 @@ class _DashboardExitGuardState extends State<DashboardExitGuard> {
     try {
       final exit = await showDialog<bool>(
         context: context,
-        builder: (dialogContext) => AlertDialog(
-          content: const Text('Do you want to exit the app?'),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext, false),
-              child: const Text('No'),
-            ),
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext, true),
-              child: const Text('Yes'),
-            ),
-          ],
+        barrierDismissible: false,
+        builder: (dialogContext) => PopScope<bool>(
+          canPop: false,
+          child: AlertDialog(
+            content: const Text('Do you want to exit the app?'),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext, false),
+                child: const Text('No'),
+              ),
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext, true),
+                child: const Text('Yes'),
+              ),
+            ],
+          ),
         ),
       );
       if (exit == true && mounted && widget.isAuthenticated()) {
@@ -76,7 +80,21 @@ class _DashboardExitGuardState extends State<DashboardExitGuard> {
           GoRouter.of(context).go('/dashboard');
         }
       },
-      child: widget.child,
+      child: NotificationListener<NavigationNotification>(
+        onNotification: (notification) {
+          if (!isAndroid ||
+              !widget.isAuthenticated() ||
+              notification.canHandlePop) {
+            return false;
+          }
+          // A nested navigator at its first page cannot pop, but the shell
+          // still handles Back. Publish the shell's eligibility above this
+          // listener before WidgetsApp informs the Android embedding.
+          const NavigationNotification(canHandlePop: true).dispatch(context);
+          return true;
+        },
+        child: widget.child,
+      ),
     );
   }
 }
