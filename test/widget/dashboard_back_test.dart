@@ -7,7 +7,7 @@ import 'package:money_manager/widgets/navigation/dashboard_exit_guard.dart';
 void main() {
   testWidgets('Back pops shell pages and overlays before Dashboard exit',
       (tester) async {
-    var exitCount = 0;
+    final activityCalls = <String>[];
     var authenticated = true;
     final backOwnership = <bool>[];
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
@@ -17,8 +17,7 @@ void main() {
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     const activityChannel = MethodChannel('com.example.money_manager/activity');
     messenger.setMockMethodCallHandler(activityChannel, (call) async {
-      expect(call.method, 'finishActivity');
-      exitCount++;
+      activityCalls.add(call.method);
       return null;
     });
     messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
@@ -146,11 +145,11 @@ void main() {
     await tester.tap(find.text('No'));
     await tester.pumpAndSettle();
     expect(confirmation, findsNothing);
-    expect(exitCount, 0);
+    expect(activityCalls, isEmpty);
     await back();
     await tester.tap(find.text('Yes'));
     await tester.pumpAndSettle();
-    expect(exitCount, 1);
+    expect(activityCalls, ['finishActivity']);
 
     router.go('/ledger');
     await tester.pumpAndSettle();
