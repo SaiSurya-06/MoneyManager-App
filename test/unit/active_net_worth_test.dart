@@ -50,9 +50,13 @@ void main() {
     fixture.replace([asset, liability, card.copyWith(balance: 5.03), archived]);
     expect(container.read(activeNetWorthMinorProvider), 9001);
     fixture.replace([
-      _account(50000), _account(10000), _account(20000),
-      _account(15000, archived: true), _account(-25000, type: 'Credit Card'),
-      _account(2000, type: 'Credit Card'), _account(0, type: 'Credit Card'),
+      _account(50000),
+      _account(10000),
+      _account(20000),
+      _account(15000, archived: true),
+      _account(-25000, type: 'Credit Card'),
+      _account(2000, type: 'Credit Card'),
+      _account(0, type: 'Credit Card'),
     ]);
     expect(container.read(activeNetWorthMinorProvider), 8000000);
     fixture.replace([asset.copyWith(balance: 75.01), liability, card]);
