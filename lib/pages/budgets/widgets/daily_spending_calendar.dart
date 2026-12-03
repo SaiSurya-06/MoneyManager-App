@@ -230,8 +230,22 @@ class _DailySpendingCalendarState extends ConsumerState<DailySpendingCalendar> {
             ],
           ),
           const SizedBox(height: 12),
-          const Text(
-              'Rollover carries unused allowance to the next day. Overspending reduces the next day’s allowance.'),
+          if (hasBudget) ...[
+            LinearProgressIndicator(
+              value: (summary.totalSpentMinor / summary.totalBudgetMinor).clamp(0.0, 1.0),
+              semanticsLabel: 'Monthly spending progress',
+              semanticsValue: '${format(summary.totalSpentMinor)} spent of ${format(summary.totalBudgetMinor)}',
+              color: remaining < 0
+                  ? Theme.of(context).colorScheme.error
+                  : (Theme.of(context).brightness == Brightness.dark
+                      ? const Color(0xFFD4AF37)
+                      : const Color(0xFF7A5A00)),
+            ),
+            const SizedBox(height: 10),
+          ],
+          if (summary.today case final today?)
+            Text('Rollover into today: ${format(today.carriedInMinor)}'),
+          const Text('Daily rollover stays within the selected month.'),
         ],
       ),
     );

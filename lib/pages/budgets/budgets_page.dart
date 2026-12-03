@@ -179,7 +179,7 @@ class _BudgetsPageState extends ConsumerState<BudgetsPage> {
       return Scaffold(
         backgroundColor: bg,
         body: const Center(
-          child: CircularProgressIndicator(color: Colors.blueAccent),
+          child: CircularProgressIndicator(semanticsLabel: 'Loading Money Map'),
         ),
       );
     }
@@ -469,7 +469,8 @@ class _BudgetsPageState extends ConsumerState<BudgetsPage> {
     final categoriesState = ref.watch(categoriesProvider);
     final summary = ref.watch(monthlyBudgetSummaryProvider(null));
 
-    if (budgetsState.isLoading || categoriesState.isLoading) {
+    if (budgetsState.isLoading || categoriesState.isLoading || state.isLoading ||
+        state.selectedMonth != budgetsState.selectedMonth) {
       return const Center(
         child: CircularProgressIndicator(color: Colors.blueAccent),
       );
@@ -492,20 +493,41 @@ class _BudgetsPageState extends ConsumerState<BudgetsPage> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           GlassmorphismCard(
-            padding: const EdgeInsets.all(12),
-            child: Wrap(
-              spacing: 20,
-              runSpacing: 8,
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                FinancialValue(FinancialMetric.plannedIncome, CurrencyFormatter.format(incomeMinor / 100, currency)),
-                FinancialValue(FinancialMetric.allocatedIncome, CurrencyFormatter.format(allocatedMinor / 100, currency)),
-                FinancialValue(FinancialMetric.unallocatedIncome, CurrencyFormatter.format((incomeMinor - allocatedMinor) / 100, currency)),
-                if (today != null)
-                  FinancialValue(FinancialMetric.today, CurrencyFormatter.format(today.remainingMinor / 100, currency)),
+                Text(
+                  isCurrentMonth ? 'Safe to Spend Today' : 'Selected month budget',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                const SizedBox(height: 6),
+                if (today != null || (!isCurrentMonth && summary.totalBudgetMinor > 0))
+                  Text(
+                    CurrencyFormatter.format((today?.remainingMinor ?? summary.remainingMinor) / 100, currency),
+                    style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                      color: (today?.remainingMinor ?? summary.remainingMinor) < 0
+                          ? Theme.of(context).colorScheme.error
+                          : textColor,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  )
+                else
+                  const Text('Set a spending budget in Plan to see your allowance.'),
+                const Divider(height: 28),
+                Wrap(
+                  spacing: 20,
+                  runSpacing: 12,
+                  children: [
+                    FinancialValue(FinancialMetric.plannedIncome, CurrencyFormatter.format(incomeMinor / 100, currency)),
+                    FinancialValue(FinancialMetric.allocatedIncome, CurrencyFormatter.format(allocatedMinor / 100, currency)),
+                    FinancialValue(FinancialMetric.unallocatedIncome, CurrencyFormatter.format((incomeMinor - allocatedMinor) / 100, currency)),
+                  ],
+                ),
               ],
             ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 16),
 
           // Daily Spending Calendar with Rollover
           const DailySpendingCalendar(),
