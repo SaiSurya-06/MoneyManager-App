@@ -60,9 +60,21 @@ class _DashboardExitGuardState extends State<DashboardExitGuard> {
     final isAndroid = Theme.of(context).platform == TargetPlatform.android;
     final hasPreviousPage = ModalRoute.canPopOf(context) ?? false;
     return PopScope<void>(
-      canPop: !isAndroid || !widget.atDashboard || hasPreviousPage,
+      canPop: !isAndroid || hasPreviousPage,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop && isAndroid && !hasPreviousPage) _confirmExit();
+        if (didPop ||
+            !isAndroid ||
+            hasPreviousPage ||
+            !widget.isAuthenticated()) return;
+        if (MediaQuery.viewInsetsOf(context).bottom > 0) {
+          FocusManager.instance.primaryFocus?.unfocus();
+          return;
+        }
+        if (widget.atDashboard) {
+          _confirmExit();
+        } else if (!GoRouter.of(context).canPop()) {
+          GoRouter.of(context).go('/dashboard');
+        }
       },
       child: widget.child,
     );

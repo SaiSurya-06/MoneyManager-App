@@ -21,6 +21,10 @@ void main() {
     final router = GoRouter(
       initialLocation: '/dashboard',
       routes: [
+        GoRoute(
+          path: '/detail',
+          builder: (_, __) => const Scaffold(body: Text('Transaction details')),
+        ),
         ShellRoute(
           builder: (_, state, child) => DashboardExitGuard(
             atDashboard: state.uri.path == '/dashboard',
@@ -40,7 +44,7 @@ void main() {
                 ),
               ),
             ),
-            for (final route in ['ledger', 'money-map'])
+            for (final route in ['accounts', 'ledger', 'money-map', 'more'])
               GoRoute(
                 path: '/$route',
                 builder: (_, __) => Scaffold(body: Text(route)),
@@ -56,16 +60,22 @@ void main() {
     ));
     await tester.pumpAndSettle();
 
-    router.push<void>('/ledger');
-    await tester.pumpAndSettle();
-    router.push<void>('/money-map');
-    await tester.pumpAndSettle();
-
     Future<void> back() async {
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
     }
 
+    for (final destination in ['/accounts', '/ledger', '/money-map', '/more']) {
+      router.go(destination);
+      await tester.pumpAndSettle();
+    }
+    await back();
+    expect(find.text('Dashboard'), findsOneWidget);
+
+    router.go('/ledger');
+    await tester.pumpAndSettle();
+    router.push<void>('/detail');
+    await tester.pumpAndSettle();
     await back();
     expect(find.text('ledger'), findsOneWidget);
     await back();

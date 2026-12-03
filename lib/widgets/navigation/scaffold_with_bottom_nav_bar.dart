@@ -103,7 +103,7 @@ class _ScaffoldWithBottomNavBarState extends ConsumerState<ScaffoldWithBottomNav
     final router = GoRouter.of(context);
     final destination = routes[index];
     if (GoRouterState.of(context).uri.path != destination) {
-      router.push<void>(destination);
+      router.go(destination);
     }
   }
 
