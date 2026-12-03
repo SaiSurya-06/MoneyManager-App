@@ -150,38 +150,44 @@ class _MoneyManagerAppState extends ConsumerState<MoneyManagerApp> {
           routes: [
             GoRoute(
               path: '/dashboard',
-              pageBuilder: (context, state) => const NoTransitionPage(
-                child: DashboardPage(),
+              pageBuilder: (context, state) => NoTransitionPage(
+                key: state.pageKey,
+                child: const DashboardPage(),
               ),
             ),
             GoRoute(
               path: '/transactions',
-              pageBuilder: (context, state) => const NoTransitionPage(
-                child: TransactionsPage(),
+              pageBuilder: (context, state) => NoTransitionPage(
+                key: state.pageKey,
+                child: const TransactionsPage(),
               ),
             ),
             GoRoute(
               path: '/accounts',
-              pageBuilder: (context, state) => const NoTransitionPage(
-                child: AccountsPage(),
+              pageBuilder: (context, state) => NoTransitionPage(
+                key: state.pageKey,
+                child: const AccountsPage(),
               ),
             ),
             GoRoute(
               path: '/budgets',
-              pageBuilder: (context, state) => const NoTransitionPage(
-                child: BudgetsPage(),
+              pageBuilder: (context, state) => NoTransitionPage(
+                key: state.pageKey,
+                child: const BudgetsPage(),
               ),
             ),
             GoRoute(
               path: '/partners',
-              pageBuilder: (context, state) => const NoTransitionPage(
-                child: MorePage(),
+              pageBuilder: (context, state) => NoTransitionPage(
+                key: state.pageKey,
+                child: const MorePage(),
               ),
             ),
             GoRoute(
               path: '/settings',
-              pageBuilder: (context, state) => const NoTransitionPage(
-                child: SettingsPage(),
+              pageBuilder: (context, state) => NoTransitionPage(
+                key: state.pageKey,
+                child: const SettingsPage(),
               ),
             ),
           ],

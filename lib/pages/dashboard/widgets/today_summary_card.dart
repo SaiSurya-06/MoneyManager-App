@@ -32,7 +32,7 @@ class TodaySummaryCard extends StatelessWidget {
     return GlassmorphismCard(
       padding: EdgeInsets.zero,
       child: InkWell(
-        onTap: () => GoRouter.of(context).go('/transactions'),
+        onTap: () => GoRouter.of(context).push<void>('/transactions'),
         borderRadius: BorderRadius.circular(20),
         child: Padding(
           padding: const EdgeInsets.all(20.0),
