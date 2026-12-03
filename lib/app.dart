@@ -219,7 +219,12 @@ class _MoneyManagerAppState extends ConsumerState<MoneyManagerApp> {
             _reportCatchUpStarted = false;
             return;
           }
-          unawaited(MonthlyPdfReportService.instance.checkAndGeneratePreviousMonthReports()
+          final profileId = ref.read(authProvider).profile?.id;
+          if (profileId == null) {
+            _reportCatchUpStarted = false;
+            return;
+          }
+          unawaited(MonthlyPdfReportService.instance.checkAndGeneratePreviousMonthReports(profileId)
               .catchError((Object error, StackTrace stack) {
             _reportCatchUpStarted = false;
             AppLogger.w('Monthly report catch-up failed', tag: 'Startup');

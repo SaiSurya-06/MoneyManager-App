@@ -1,4 +1,6 @@
+import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:typed_data';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/services.dart' show rootBundle;
@@ -95,68 +97,131 @@ class MonthlyPdfReportService {
     return sha256.convert(bytes).toString();
   }
 
-  /// Queries all generated reports from report_history table
-  Future<List<MonthlyReportRecord>> getReportHistory() async {
-    final db = await AppDatabase.instance.database;
-    final rows = await db.query('report_history', orderBy: 'reporting_month DESC, generated_at DESC');
-    return rows.map((r) => MonthlyReportRecord.fromMap(r)).toList();
-  }
-
-  /// Queries a specific report by type and month
-  Future<MonthlyReportRecord?> getReport(String reportType, String reportingMonth) async {
-    final db = await AppDatabase.instance.database;
-    final rows = await db.query(
-      'report_history',
-      where: 'report_type = ? AND reporting_month = ?',
-      whereArgs: [reportType, reportingMonth],
-      orderBy: 'generated_at DESC',
-      limit: 1,
+  Future<Uint8List> readReport(
+    int profileId,
+    MonthlyReportRecord report,
+  ) async {
+    final relativePath = report.filePath;
+    final scopedPath = RegExp(
+      '^profile-$profileId/generation-[A-Za-z0-9_-]+/'
+      r'Money_Manager_(Income_Expense|Budget)_Report_\d{4}-\d{2}\.pdf$',
     );
-    if (rows.isEmpty) return null;
-    return MonthlyReportRecord.fromMap(rows.first);
+    if (!scopedPath.hasMatch(relativePath)) {
+      throw const FormatException('Report path is outside the current profile.');
+    }
+    final directory = await _getReportsDirectory();
+    final root = await directory.resolveSymbolicLinks();
+    final file = File('$root/$relativePath');
+    if (await file.resolveSymbolicLinks() != file.path ||
+        report.fileSizeBytes <= 0 || await file.length() != report.fileSizeBytes) {
+      throw const FormatException('Report file is unavailable.');
+    }
+    final bytes = await file.readAsBytes();
+    final checksum = report.checksum;
+    final size = report.fileSizeBytes;
+    final valid = await Isolate.run(() => _validPdf(bytes, size, checksum));
+    if (!valid) throw const FormatException('Report file could not be verified.');
+    return bytes;
   }
 
-  /// Catch-up check on app launch: If current day >= 1 and reports for previous month are missing, generate them.
-  Future<void> checkAndGeneratePreviousMonthReports() async {
-    final now = DateTime.now();
-    final prevMonthDate = DateTime(now.year, now.month - 1, 1);
-    final prevMonthStr = DateFormat('yyyy-MM').format(prevMonthDate);
+  static bool _validPdf(Uint8List bytes, int size, String checksum) {
+    if (bytes.length != size || bytes.length < 12 ||
+        ascii.decode(bytes.sublist(0, 5), allowInvalid: true) != '%PDF-') {
+      return false;
+    }
+    final tail = ascii.decode(
+      bytes.sublist(bytes.length > 1024 ? bytes.length - 1024 : 0),
+      allowInvalid: true,
+    );
+    return tail.trimRight().endsWith('%%EOF') &&
+        calculateChecksum(bytes) == checksum;
+  }
 
-    final incExpReport = await getReport('income_expense', prevMonthStr);
-    final budgetReport = await getReport('budget_performance', prevMonthStr);
+  Future<List<MonthlyReportRecord>> getReportHistory(int profileId) async {
+    final db = await AppDatabase.instance.database;
+    final rows = await db.query('monthly_report_catalog',
+        where: 'profile_id = ?', whereArgs: [profileId],
+        orderBy: 'reporting_month DESC');
+    final history = <MonthlyReportRecord>[];
+    for (final row in rows) {
+      final reports = await _validatedPair(profileId, row);
+      history.addAll(reports);
+    }
+    return history;
+  }
 
-    if (incExpReport == null || incExpReport.isOutdated ||
-        budgetReport == null || budgetReport.isOutdated) {
-      await generateReportsForMonth(prevMonthStr, isAuto: true);
+  Future<List<MonthlyReportRecord>> _validatedPair(
+      int profileId, Map<String, Object?> row) async {
+    try {
+      final reports = (jsonDecode(row['assets_json'] as String) as List)
+          .map((record) => MonthlyReportRecord.fromMap(record as Map<String, dynamic>))
+          .toList();
+      if (reports.length != 2 || reports[0].reportType != 'income_expense' ||
+          reports[1].reportType != 'budget_performance' ||
+          reports.any((report) => report.reportingMonth != row['reporting_month'])) {
+        return [];
+      }
+      for (final report in reports) {
+        await readReport(profileId, report);
+      }
+      return reports;
+    } catch (_) {
+      return [];
     }
   }
 
-  /// Generates both reports for the given month (e.g. '2026-03').
-  final _activeGenerations = <String, Future<List<MonthlyReportRecord>>>{};
-
-  Future<List<MonthlyReportRecord>> generateReportsForMonth(
-    String monthStr, {
-    bool forceRegenerate = false,
-    bool isAuto = false,
-    String currency = 'INR',
-  }) {
-    return _activeGenerations.putIfAbsent(monthStr, () async {
-      try {
-        return await _generateReportsForMonth(monthStr,
-          forceRegenerate: forceRegenerate, isAuto: isAuto, currency: currency);
-      } finally {
-        _activeGenerations.remove(monthStr);
-      }
-    });
+  Future<void> checkAndGeneratePreviousMonthReports(int profileId) async {
+    final now = DateTime.now();
+    final month = DateFormat('yyyy-MM').format(DateTime(now.year, now.month - 1));
+    await generateReportsForMonth(profileId, month, isAuto: true);
   }
 
-  Future<List<MonthlyReportRecord>> _generateReportsForMonth(
+  final _activeGenerations = <int, Future<List<MonthlyReportRecord>>>{};
+
+  Future<List<MonthlyReportRecord>> generateReportsForMonth(
+    int profileId,
     String monthStr, {
     bool forceRegenerate = false,
     bool isAuto = false,
     String currency = 'INR',
   }) async {
+    if (!RegExp(r'^\d{4}-(0[1-9]|1[0-2])$').hasMatch(monthStr)) {
+      throw const FormatException('Select a valid reporting month.');
+    }
+    final pending = _activeGenerations[profileId];
+    if (pending != null) {
+      final reports = await pending;
+      if (reports.first.reportingMonth == monthStr) return reports;
+      return generateReportsForMonth(profileId, monthStr,
+          forceRegenerate: forceRegenerate, isAuto: isAuto, currency: currency);
+    }
+    final generation = _generateReportsForMonth(profileId, monthStr,
+        forceRegenerate: forceRegenerate, isAuto: isAuto, currency: currency);
+    _activeGenerations[profileId] = generation;
+    try {
+      return await generation;
+    } finally {
+      _activeGenerations.remove(profileId);
+    }
+  }
+
+  Future<List<MonthlyReportRecord>> _generateReportsForMonth(
+    int profileId,
+    String monthStr, {
+    required bool forceRegenerate,
+    required bool isAuto,
+    required String currency,
+  }) async {
     final db = await AppDatabase.instance.database;
+    if (!forceRegenerate) {
+      final rows = await db.query('monthly_report_catalog',
+          where: 'profile_id = ? AND reporting_month = ?',
+          whereArgs: [profileId, monthStr]);
+      if (rows.isNotEmpty) {
+        final valid = await _validatedPair(profileId, rows.single);
+        if (valid.isNotEmpty) return valid;
+      }
+    }
 
     // Load data from DB
     final txRows = await db.query(
@@ -186,90 +251,57 @@ class MonthlyPdfReportService {
     final plannedSpending = (income * (spendingPercent * 100).round() + 5000) ~/ 10000;
 
     final reportsDir = await _getReportsDirectory();
-    final generatedRecords = <MonthlyReportRecord>[];
-
-    // 1. Generate Report 1: Monthly Income & Expense Analysis
-    final incExpFileName = 'Money_Manager_Income_Expense_Report_$monthStr.pdf';
-    final incExpFile = File('${reportsDir.path}/$incExpFileName');
-
-    final existingIncExp = await getReport('income_expense', monthStr);
-    if (existingIncExp == null || existingIncExp.isOutdated || forceRegenerate || !await incExpFile.exists()) {
-      final bytes = await buildIncomeExpenseReportPdf(
-        monthStr: monthStr,
-        transactions: transactions,
-        accounts: accounts,
-        categories: categories,
-        currency: currency,
-      );
-
-      await incExpFile.writeAsBytes(bytes, flush: true);
-      final checksum = calculateChecksum(bytes);
-
+    final profileDir = await Directory('${reportsDir.path}/profile-$profileId')
+        .create(recursive: true);
+    final staging = await profileDir.createTemp('generation-');
+    final relativeDirectory = 'profile-$profileId/${staging.path.split(Platform.pathSeparator).last}';
+    final generatedAt = DateTime.now();
+    Future<MonthlyReportRecord> stage(
+        String type, String name, Uint8List bytes) async {
+      final file = File('${staging.path}/$name');
+      await file.writeAsBytes(bytes, flush: true);
       final record = MonthlyReportRecord(
-        reportType: 'income_expense',
+        reportType: type,
         reportingMonth: monthStr,
-        generatedAt: DateTime.now(),
-        filePath: incExpFile.path,
+        generatedAt: generatedAt,
+        filePath: '$relativeDirectory/$name',
         fileSizeBytes: bytes.length,
-        checksum: checksum,
+        checksum: await Isolate.run(() => calculateChecksum(bytes)),
         isAutoGenerated: isAuto,
       );
-
-      await db.transaction((txn) async {
-        await txn.delete('report_history',
-            where: 'report_type = ? AND reporting_month = ?',
-            whereArgs: [record.reportType, record.reportingMonth]);
-        await txn.insert('report_history', record.toMap());
-      });
-      generatedRecords.add(record);
-    } else {
-      generatedRecords.add(existingIncExp);
+      await readReport(profileId, record);
+      return record;
     }
 
-    // 2. Generate Report 2: Monthly Budget Performance Report
-    final budgetFileName = 'Money_Manager_Budget_Report_$monthStr.pdf';
-    final budgetFile = File('${reportsDir.path}/$budgetFileName');
-
-    final existingBudget = await getReport('budget_performance', monthStr);
-    if (existingBudget == null || existingBudget.isOutdated || forceRegenerate || !await budgetFile.exists()) {
-      final bytes = await buildBudgetPerformanceReportPdf(
-        monthStr: monthStr,
-        transactions: transactions,
-        budgets: budgets,
-        categories: categories,
-        currency: currency,
-        plannedIncomeMinor: income,
-        fallbackSpendingBudgetMinor: plannedSpending,
-      );
-
-      await budgetFile.writeAsBytes(bytes, flush: true);
-      final checksum = calculateChecksum(bytes);
-
-      final record = MonthlyReportRecord(
-        reportType: 'budget_performance',
-        reportingMonth: monthStr,
-        generatedAt: DateTime.now(),
-        filePath: budgetFile.path,
-        fileSizeBytes: bytes.length,
-        checksum: checksum,
-        isAutoGenerated: isAuto,
-      );
-
-      await db.transaction((txn) async {
-        await txn.delete('report_history',
-            where: 'report_type = ? AND reporting_month = ?',
-            whereArgs: [record.reportType, record.reportingMonth]);
-        await txn.insert('report_history', record.toMap());
-      });
-      generatedRecords.add(record);
-    } else {
-      generatedRecords.add(existingBudget);
+    final List<MonthlyReportRecord> records;
+    try {
+      records = [
+        await stage('income_expense', 'Money_Manager_Income_Expense_Report_$monthStr.pdf',
+          await buildIncomeExpenseReportPdf(monthStr: monthStr,
+            transactions: transactions, accounts: accounts, categories: categories,
+            currency: currency)),
+        await stage('budget_performance', 'Money_Manager_Budget_Report_$monthStr.pdf',
+          await buildBudgetPerformanceReportPdf(monthStr: monthStr,
+            transactions: transactions, budgets: budgets, categories: categories,
+            currency: currency, plannedIncomeMinor: income,
+            fallbackSpendingBudgetMinor: plannedSpending)),
+      ];
+      await db.rawInsert("""
+        INSERT INTO monthly_report_catalog (profile_id, reporting_month, assets_json)
+        VALUES (?, ?, ?)
+        ON CONFLICT(profile_id, reporting_month)
+        DO UPDATE SET assets_json = excluded.assets_json
+      """, [profileId, monthStr, jsonEncode(records.map((r) => r.toMap()).toList())]);
+    } catch (_) {
+      try {
+        await staging.delete(recursive: true);
+      } catch (_) {
+        // A directory that never became canonical is invisible to readers.
+      }
+      rethrow;
     }
-
-    // Trigger Notification
-    await NotificationService.instance.showMonthlyReportAlert(monthStr);
-
-    return generatedRecords;
+    if (isAuto) await NotificationService.instance.showMonthlyReportAlert(monthStr);
+    return records;
   }
 
   /// Builds Report 1: Monthly Income & Expense Analysis PDF
@@ -722,11 +754,10 @@ class MonthlyPdfReportService {
   }
 
   /// Shares a report file via Android share sheet
-  Future<void> shareReport(String filePath) async {
-    final file = File(filePath);
-    if (!await file.exists()) {
-      throw FileSystemException('Report file does not exist at $filePath');
-    }
-    await Share.shareXFiles([XFile(filePath)], text: 'Money Manager Monthly Financial Report');
+  Future<void> shareReport(int profileId, MonthlyReportRecord report) async {
+    await readReport(profileId, report);
+    final directory = await _getReportsDirectory();
+    await Share.shareXFiles([XFile('${directory.path}/${report.filePath}', mimeType: 'application/pdf')],
+        text: 'Money Manager Monthly Financial Report');
   }
 }

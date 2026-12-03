@@ -6,7 +6,7 @@ import 'package:path/path.dart';
 import 'package:path_provider/path_provider.dart';
 
 class AppDatabase {
-  static const schemaVersion = 18;
+  static const schemaVersion = 19;
   static final AppDatabase instance = AppDatabase._init();
   static Database? _database;
   Completer<void>? _replacement;
@@ -322,6 +322,20 @@ class AppDatabase {
         await db.execute('ALTER TABLE account ADD COLUMN recurrence_resume_after TEXT');
       }
     }
+    if (oldVersion < 19 && newVersion >= 19) {
+      await _createMonthlyReportCatalog(db);
+    }
+  }
+
+  Future<void> _createMonthlyReportCatalog(Database db) async {
+    await db.execute("""
+      CREATE TABLE IF NOT EXISTS monthly_report_catalog (
+        profile_id INTEGER NOT NULL,
+        reporting_month TEXT NOT NULL,
+        assets_json TEXT NOT NULL,
+        PRIMARY KEY (profile_id, reporting_month)
+      )
+    """);
   }
 
   Future<void> _createRecurrenceIndex(Database db) async {
@@ -975,6 +989,8 @@ class AppDatabase {
         is_auto_generated INTEGER NOT NULL DEFAULT 1
       )
     ''');
+
+    await _createMonthlyReportCatalog(db);
 
     // 18. backup_metadata Table
     await db.execute('''
