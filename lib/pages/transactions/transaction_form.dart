@@ -47,6 +47,7 @@ class _TransactionFormState extends ConsumerState<TransactionForm> {
   
   late String _selectedType; // 'income', 'expense', 'transfer'
   int? _selectedAccountId;
+  bool _initializedAccountDefaults = false;
   int? _selectedTargetAccountId; // Only for transfers
   int? _selectedCreditCardAccountId; // Target credit card for payback category
   int? _selectedCategoryId;
@@ -317,7 +318,8 @@ class _TransactionFormState extends ConsumerState<TransactionForm> {
 
     final accounts = ref.read(accountsProvider).accounts;
     final selectedAcc = accounts.where((a) => a.id == _selectedAccountId).firstOrNull;
-    if (selectedAcc == null || selectedAcc.isArchived) {
+    if (selectedAcc == null ||
+        (selectedAcc.isArchived && widget.transaction?.accountId != selectedAcc.id)) {
       ToastNotification.show(context, 'Account no longer available — please select an active account', isError: true);
       return;
     }
@@ -335,7 +337,9 @@ class _TransactionFormState extends ConsumerState<TransactionForm> {
         return;
       }
       final destAcc = accounts.where((a) => a.id == _selectedTargetAccountId).firstOrNull;
-      if (destAcc == null || destAcc.isArchived) {
+      if (destAcc == null ||
+          (destAcc.isArchived && (widget.transaction?.type != 'transfer' ||
+              widget.transaction?.effectiveDestinationAccountId != destAcc.id))) {
         ToastNotification.show(context, 'Destination account no longer available — please select an active account', isError: true);
         return;
       }
@@ -346,6 +350,14 @@ class _TransactionFormState extends ConsumerState<TransactionForm> {
     } else if (isCreditCardPayment) {
       if (_selectedCreditCardAccountId == null) {
         ToastNotification.show(context, 'Please select a Credit Card to pay back', isError: true);
+        return;
+      }
+      final card = accounts.where((a) => a.id == _selectedCreditCardAccountId).firstOrNull;
+      final oldCardId = widget.transaction?.transferToAccountId ??
+          _parseCreditCardTargetAccountId(widget.transaction?.note);
+      if (card == null || card.type != 'Credit Card' ||
+          (card.isArchived && (widget.transaction?.type != 'expense' || card.id != oldCardId))) {
+        ToastNotification.show(context, 'Select an eligible active credit card', isError: true);
         return;
       }
       if (_selectedAccountId == _selectedCreditCardAccountId) {
@@ -563,13 +575,20 @@ class _TransactionFormState extends ConsumerState<TransactionForm> {
       }
     }
 
-    // Set default selected account if null
-    if (_selectedAccountId == null && accounts.isNotEmpty) {
-      _selectedAccountId = accounts.first.id;
-    }
-    if (_selectedType == 'transfer' && _selectedTargetAccountId == null && accounts.length > 1) {
-      // Pick second account as target by default
-      _selectedTargetAccountId = accounts.firstWhere((a) => a.id != _selectedAccountId).id;
+    final activeAccounts = accounts.where((account) => !account.isArchived).toList();
+    final original = widget.transaction;
+    final sourceChoices = accounts.where((account) => !account.isArchived ||
+        (account.id == original?.accountId && account.id == _selectedAccountId)).toList();
+    final transferChoices = accounts.where((account) =>
+        account.id != _selectedAccountId && (!account.isArchived ||
+            (original?.type == 'transfer' &&
+             account.id == original?.effectiveDestinationAccountId &&
+             account.id == _selectedTargetAccountId))).toList();
+    if (!_initializedAccountDefaults && accounts.isNotEmpty) {
+      _initializedAccountDefaults = true;
+      if (original == null && widget.initialAccountId == null) {
+        _selectedAccountId ??= activeAccounts.firstOrNull?.id;
+      }
     }
 
     // Set default selected category if null/invalid
@@ -722,20 +741,22 @@ class _TransactionFormState extends ConsumerState<TransactionForm> {
               const SizedBox(height: 16),
 
               // Account dropdown
-              if (accounts.isNotEmpty) ...[
+              if (sourceChoices.isNotEmpty) ...[
                 Row(
                   children: [
                     Expanded(
                       child: DropdownButtonFormField<int>(
-                        value: _selectedAccountId,
+                        key: ValueKey(sourceChoices.any((a) => a.id == _selectedAccountId) ? _selectedAccountId : null),
+                        value: sourceChoices.any((a) => a.id == _selectedAccountId) ? _selectedAccountId : null,
                         decoration: InputDecoration(
                           labelText: _selectedType == 'transfer' ? 'Source Account' : 'Account',
                           prefixIcon: const Icon(Icons.account_balance_wallet_outlined),
                         ),
                         dropdownColor: isDark ? const Color(0xFF1E1E2E) : Colors.white,
-                        items: accounts.map((acc) {
+                        items: sourceChoices.map((acc) {
                           return DropdownMenuItem(
                             value: acc.id,
+                            enabled: !acc.isArchived,
                             child: Row(
                               children: [
                                 Text(acc.name),
@@ -773,7 +794,7 @@ class _TransactionFormState extends ConsumerState<TransactionForm> {
                 ),
                 () {
                   final selectedAcc = accounts.where((a) => a.id == _selectedAccountId).firstOrNull;
-                  if (selectedAcc != null && selectedAcc.isArchived) {
+                  if (selectedAcc != null && selectedAcc.isArchived && selectedAcc.id == original?.accountId) {
                     return Padding(
                       padding: const EdgeInsets.only(top: 6.0),
                       child: Container(
@@ -789,7 +810,7 @@ class _TransactionFormState extends ConsumerState<TransactionForm> {
                             SizedBox(width: 6),
                             Expanded(
                               child: Text(
-                                'Account no longer available — please select an active account',
+                                'Archived account. Select an active account to change this association.',
                                 style: TextStyle(color: Colors.amber, fontSize: 12),
                               ),
                             ),
@@ -805,16 +826,17 @@ class _TransactionFormState extends ConsumerState<TransactionForm> {
               const SizedBox(height: 16),
 
               // Target Account dropdown (Only for transfers)
-              if (_selectedType == 'transfer' && accounts.length > 1) ...[
+              if (_selectedType == 'transfer') ...[
                 DropdownButtonFormField<int>(
-                  value: _selectedTargetAccountId,
+                  key: ValueKey(transferChoices.any((a) => a.id == _selectedTargetAccountId) ? _selectedTargetAccountId : null),
+                  value: transferChoices.any((a) => a.id == _selectedTargetAccountId) ? _selectedTargetAccountId : null,
                   decoration: const InputDecoration(
                     labelText: 'Destination Account',
                     prefixIcon: Icon(Icons.account_balance_wallet_outlined),
                   ),
                   dropdownColor: isDark ? const Color(0xFF1E1E2E) : Colors.white,
-                  items: accounts.map((acc) {
-                    return DropdownMenuItem(value: acc.id, child: Text(acc.name));
+                  items: transferChoices.map((acc) {
+                    return DropdownMenuItem(value: acc.id, enabled: !acc.isArchived, child: Text(acc.isArchived ? '${acc.name} (Archived)' : acc.name));
                   }).toList(),
                   onChanged: (val) {
                     if (val != null) {
@@ -1134,7 +1156,12 @@ class _TransactionFormState extends ConsumerState<TransactionForm> {
                   );
                   final isCreditCardPayment = selectedCategory.name.toLowerCase() == 'credit card payment';
                   if (isCreditCardPayment) {
-                    final creditCards = accounts.where((a) => a.type == 'Credit Card').toList();
+                    final oldCardId = original?.transferToAccountId ??
+                        _parseCreditCardTargetAccountId(original?.note);
+                    final creditCards = accounts.where((a) =>
+                        a.type == 'Credit Card' && a.id != _selectedAccountId &&
+                        (!a.isArchived || (original?.type == 'expense' &&
+                            a.id == oldCardId && a.id == _selectedCreditCardAccountId))).toList();
                     if (creditCards.isEmpty) {
                       return Padding(
                         padding: const EdgeInsets.only(bottom: 16.0),
@@ -1144,21 +1171,21 @@ class _TransactionFormState extends ConsumerState<TransactionForm> {
                         ),
                       );
                     }
-                    if (_selectedCreditCardAccountId == null || !creditCards.any((cc) => cc.id == _selectedCreditCardAccountId)) {
-                      _selectedCreditCardAccountId = creditCards.first.id;
-                    }
+                    final selectedCard = creditCards.any((cc) => cc.id == _selectedCreditCardAccountId)
+                        ? _selectedCreditCardAccountId : null;
                     return Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         DropdownButtonFormField<int>(
-                          value: _selectedCreditCardAccountId,
+                          key: ValueKey(selectedCard),
+                          value: selectedCard,
                           decoration: const InputDecoration(
                             labelText: 'Select Credit Card to Pay',
                             prefixIcon: Icon(Icons.credit_card_outlined),
                           ),
                           dropdownColor: isDark ? const Color(0xFF1E1E2E) : Colors.white,
                           items: creditCards.map((cc) {
-                            return DropdownMenuItem(value: cc.id, child: Text(cc.name));
+                            return DropdownMenuItem(value: cc.id, enabled: !cc.isArchived, child: Text(cc.isArchived ? '${cc.name} (Archived)' : cc.name));
                           }).toList(),
                           onChanged: (val) {
                             if (val != null) {

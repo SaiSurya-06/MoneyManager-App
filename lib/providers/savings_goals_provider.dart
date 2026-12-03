@@ -105,10 +105,11 @@ class SavingsGoalsNotifier extends StateNotifier<SavingsGoalsState> {
 
       await db.transaction((txn) async {
         // 1. Subtract balance from account
-        await txn.rawUpdate(
-          'UPDATE account SET balance = balance - ? WHERE id = ?',
+        final updated = await txn.rawUpdate(
+          'UPDATE account SET balance = balance - ? WHERE id = ? AND is_archived = 0',
           [amount, fromAccountId],
         );
+        if (updated != 1) throw StateError('Select an active account.');
         // 2. Add current_amount to goal
         await txn.rawUpdate(
           'UPDATE savings_goal SET current_amount = current_amount + ? WHERE id = ?',
@@ -151,10 +152,11 @@ class SavingsGoalsNotifier extends StateNotifier<SavingsGoalsState> {
 
       await db.transaction((txn) async {
         // 1. Add balance to account
-        await txn.rawUpdate(
-          'UPDATE account SET balance = balance + ? WHERE id = ?',
+        final updated = await txn.rawUpdate(
+          'UPDATE account SET balance = balance + ? WHERE id = ? AND is_archived = 0',
           [amount, toAccountId],
         );
+        if (updated != 1) throw StateError('Select an active account.');
         // 2. Subtract current_amount from goal
         await txn.rawUpdate(
           'UPDATE savings_goal SET current_amount = current_amount - ? WHERE id = ?',

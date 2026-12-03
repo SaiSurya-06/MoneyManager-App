@@ -6,7 +6,7 @@ import 'package:path/path.dart';
 import 'package:path_provider/path_provider.dart';
 
 class AppDatabase {
-  static const schemaVersion = 17;
+  static const schemaVersion = 18;
   static final AppDatabase instance = AppDatabase._init();
   static Database? _database;
   Completer<void>? _replacement;
@@ -315,6 +315,12 @@ class AppDatabase {
     }
     if (oldVersion < 17 && newVersion >= 17) {
       await db.execute('ALTER TABLE account ADD COLUMN billing_configuration TEXT');
+    }
+    if (oldVersion < 18 && newVersion >= 18) {
+      final columns = await db.rawQuery('PRAGMA table_info(account)');
+      if (!columns.any((column) => column['name'] == 'recurrence_resume_after')) {
+        await db.execute('ALTER TABLE account ADD COLUMN recurrence_resume_after TEXT');
+      }
     }
   }
 
@@ -739,6 +745,7 @@ class AppDatabase {
         is_shared INTEGER NOT NULL DEFAULT 1,
         is_archived INTEGER NOT NULL DEFAULT 0,
         archived_at TEXT,
+        recurrence_resume_after TEXT,
         billing_cycle_start_day INTEGER,
         statement_due_day INTEGER,
         minimum_due REAL,

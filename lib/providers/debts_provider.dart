@@ -105,10 +105,11 @@ class DebtsNotifier extends StateNotifier<DebtsState> {
       
       await db.transaction((txn) async {
         // 1. Subtract balance from funding account
-        await txn.rawUpdate(
-          'UPDATE account SET balance = balance - ? WHERE id = ?',
+        final updated = await txn.rawUpdate(
+          'UPDATE account SET balance = balance - ? WHERE id = ? AND is_archived = 0',
           [amount, accountId],
         );
+        if (updated != 1) throw StateError('Select an active account.');
         // 2. Update debt balance
         final double newBalance = (debt.balance - amount).clamp(0.0, double.infinity);
         await txn.rawUpdate(

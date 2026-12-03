@@ -32,7 +32,7 @@ class _SavingsGoalsPageState extends ConsumerState<SavingsGoalsPage> {
   }
 
   void _showContributeDialog(SavingsGoal goal, String currency) {
-    final accounts = ref.read(accountsProvider).accounts;
+    final accounts = ref.read(accountsProvider).activeAccounts;
     if (accounts.isEmpty) {
       ToastNotification.show(context, 'Please create a funding account first.', isError: true);
       return;
@@ -114,7 +114,7 @@ class _SavingsGoalsPageState extends ConsumerState<SavingsGoalsPage> {
   }
 
   void _showWithdrawDialog(SavingsGoal goal, String currency) {
-    final accounts = ref.read(accountsProvider).accounts;
+    final accounts = ref.read(accountsProvider).activeAccounts;
     if (accounts.isEmpty) {
       ToastNotification.show(context, 'Please create a destination account first.', isError: true);
       return;

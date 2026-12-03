@@ -27,7 +27,7 @@ class _DebtsPageState extends ConsumerState<DebtsPage> {
   }
 
   void _showRecordPaymentDialog(DebtLoan debt, String currency) {
-    final accounts = ref.read(accountsProvider).accounts;
+    final accounts = ref.read(accountsProvider).activeAccounts;
     if (accounts.isEmpty) {
       ToastNotification.show(context, 'Please create a funding account first.', isError: true);
       return;

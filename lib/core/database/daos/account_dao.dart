@@ -164,8 +164,9 @@ class AccountDao {
         {
           'is_archived': 0,
           'archived_at': null,
+          'recurrence_resume_after': DateTime.now().toIso8601String().substring(0, 10),
         },
-        where: 'id = ?',
+        where: 'id = ? AND is_archived = 1',
         whereArgs: [id],
       );
     } catch (e) {

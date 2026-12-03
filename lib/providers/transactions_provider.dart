@@ -1,6 +1,6 @@
 import 'dart:io';
 import 'dart:convert';
-import 'package:flutter/foundation.dart' show compute, debugPrint;
+import 'package:flutter/foundation.dart' show compute, debugPrint, listEquals;
 import 'package:flutter/material.dart' show BuildContext;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:csv/csv.dart';
@@ -130,6 +130,12 @@ class TransactionsNotifier extends StateNotifier<TransactionsState> {
           selectedTags: [],
           presets: [],
         )) {
+    _ref.listen(accountsProvider, (_, next) {
+      if (!next.isLoading && next.errorMessage == null &&
+          state.filterAccountIds.isNotEmpty) {
+        setFilterAccounts(state.filterAccountIds);
+      }
+    });
     loadTransactions();
     loadPresets();
   }
@@ -591,7 +597,7 @@ class TransactionsNotifier extends StateNotifier<TransactionsState> {
 
   Future<bool> restoreTransaction(Transaction tx) async {
     try {
-      final id = await _transactionDao.insertTransaction(tx);
+      final id = await _transactionDao.insertTransaction(tx, restoring: true);
       await loadTransactions();
       await AppDatabase.queueSyncAction('insert', 'transaction_log', id, tx.copyWith(id: id).toMap());
       _ref.read(accountsProvider.notifier).loadAccounts();
@@ -613,19 +619,20 @@ class TransactionsNotifier extends StateNotifier<TransactionsState> {
   }
 
   void setFilterAccount(int? accountId) {
-    if (accountId == null) {
-      state = state.copyWith(clearAccount: true);
-    } else {
-      state = state.copyWith(filterAccountIds: [accountId]);
-    }
+    setFilterAccounts(accountId == null ? [] : [accountId]);
+  }
+
+  List<int> _eligibleFilterIds(List<int> ids) {
+    final accounts = _ref.read(accountsProvider);
+    if (accounts.isLoading || accounts.errorMessage != null) return ids;
+    final eligible = accounts.activeAccounts.map((account) => account.id).toSet();
+    return ids.where(eligible.contains).toList();
   }
 
   void setFilterAccounts(List<int> accountIds) {
-    if (accountIds.isEmpty) {
-      state = state.copyWith(clearAccount: true);
-    } else {
-      state = state.copyWith(filterAccountIds: accountIds);
-    }
+    final eligible = _eligibleFilterIds(accountIds);
+    if (listEquals(eligible, state.filterAccountIds)) return;
+    state = state.copyWith(filterAccountIds: eligible);
   }
 
   void toggleFilterAccount(int accountId) {
@@ -738,6 +745,7 @@ class TransactionsNotifier extends StateNotifier<TransactionsState> {
       accountIds = [filters['filterAccountId'] as int];
     }
 
+    accountIds = _eligibleFilterIds(accountIds);
     state = state.copyWith(
       filterType: filters['filterType'] as String?,
       filterAccountIds: accountIds,
@@ -1164,7 +1172,7 @@ class TransactionsNotifier extends StateNotifier<TransactionsState> {
     state = state.copyWith(isLoading: true);
     try {
       for (var tx in txList) {
-        await addTransaction(
+        final saved = await addTransaction(
           accountId: tx.accountId,
           categoryId: tx.categoryId,
           title: tx.title,
@@ -1178,6 +1186,7 @@ class TransactionsNotifier extends StateNotifier<TransactionsState> {
           tags: tx.tags,
           transferToAccountId: tx.transferToAccountId,
         );
+        if (!saved) throw StateError(state.errorMessage ?? 'A row could not be saved.');
       }
       state = state.copyWith(isLoading: false);
       return true;
@@ -1191,7 +1200,9 @@ class TransactionsNotifier extends StateNotifier<TransactionsState> {
     state = state.copyWith(isLoading: true);
     try {
       for (int i = 0; i < oldList.length; i++) {
-        await updateTransaction(newList[i], oldList[i]);
+        if (!await updateTransaction(newList[i], oldList[i])) {
+          throw StateError(state.errorMessage ?? 'A row could not be updated.');
+        }
       }
       state = state.copyWith(isLoading: false);
       return true;

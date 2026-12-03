@@ -47,6 +47,7 @@ void main() {
         is_shared INTEGER NOT NULL DEFAULT 1,
         is_archived INTEGER NOT NULL DEFAULT 0,
         archived_at TEXT,
+        recurrence_resume_after TEXT,
         billing_cycle_start_day INTEGER,
         statement_due_day INTEGER,
         minimum_due REAL,
