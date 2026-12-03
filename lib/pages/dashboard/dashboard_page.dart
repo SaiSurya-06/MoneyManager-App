@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../providers/auth_provider.dart';
@@ -66,42 +65,6 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
     }
   }
 
-  bool _exitDialogOpen = false;
-
-  Future<void> _confirmExit() async {
-    if (_exitDialogOpen ||
-        ref.read(authProvider).status != AuthStatus.authenticated ||
-        ModalRoute.of(context)?.isCurrent != true ||
-        GoRouter.of(context).canPop()) {
-      return;
-    }
-    _exitDialogOpen = true;
-    try {
-      final exit = await showDialog<bool>(
-        context: context,
-        builder: (dialogContext) => AlertDialog(
-          content: const Text('Do you want to exit the app?'),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext, false),
-              child: const Text('No'),
-            ),
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext, true),
-              child: const Text('Yes'),
-            ),
-          ],
-        ),
-      );
-      if (exit == true && mounted &&
-          ref.read(authProvider).status == AuthStatus.authenticated) {
-        await SystemNavigator.pop();
-      }
-    } finally {
-      _exitDialogOpen = false;
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final authState = ref.watch(authProvider);
@@ -114,14 +77,7 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
 
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
-    final isAndroid = Theme.of(context).platform == TargetPlatform.android;
-    final hasPreviousPage = ModalRoute.canPopOf(context) ?? false;
-    return PopScope<void>(
-      canPop: !isAndroid || hasPreviousPage,
-      onPopInvokedWithResult: (didPop, _) {
-        if (!didPop && isAndroid && !hasPreviousPage) _confirmExit();
-      },
-      child: Scaffold(
+    return Scaffold(
       floatingActionButton: AnimatedOpacity(
         opacity: _showFab ? 1.0 : 0.0,
         duration: const Duration(milliseconds: 250),
@@ -306,7 +262,6 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
             ),
           ),
         ),
-      ),
       ),
     );
   }

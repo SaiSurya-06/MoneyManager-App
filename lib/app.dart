@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'widgets/navigation/dashboard_exit_guard.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -145,7 +146,12 @@ class _MoneyManagerAppState extends ConsumerState<MoneyManagerApp> {
         ShellRoute(
           navigatorKey: _shellNavigatorKey,
           builder: (context, state, child) {
-            return ScaffoldWithBottomNavBar(child: child);
+            return DashboardExitGuard(
+              atDashboard: state.uri.path == '/dashboard',
+              isAuthenticated: () =>
+                  mounted && ref.read(authProvider).status == AuthStatus.authenticated,
+              child: ScaffoldWithBottomNavBar(child: child),
+            );
           },
           routes: [
             GoRoute(
