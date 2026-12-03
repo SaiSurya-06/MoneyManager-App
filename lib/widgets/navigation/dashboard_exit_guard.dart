@@ -19,6 +19,7 @@ class DashboardExitGuard extends StatefulWidget {
 }
 
 class _DashboardExitGuardState extends State<DashboardExitGuard> {
+  static const _activity = MethodChannel('com.example.money_manager/activity');
   bool _dialogOpen = false;
 
   Future<void> _confirmExit() async {
@@ -52,7 +53,7 @@ class _DashboardExitGuardState extends State<DashboardExitGuard> {
         ),
       );
       if (exit == true && mounted && widget.isAuthenticated()) {
-        await SystemNavigator.pop();
+        await _activity.invokeMethod<void>('finishActivity');
       }
     } finally {
       _dialogOpen = false;
