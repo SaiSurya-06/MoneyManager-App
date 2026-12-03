@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/database/database.dart';
+import '../core/utils/money.dart';
 import '../core/database/daos/savings_goal_dao.dart';
 import '../models/savings_goal.dart';
 import 'accounts_provider.dart';
@@ -103,24 +104,26 @@ class SavingsGoalsNotifier extends StateNotifier<SavingsGoalsState> {
       final db = await AppDatabase.instance.database;
       final goal = state.goals.firstWhere((g) => g.id == goalId);
 
+      final amountMinor = Money.fromMajorUnits(amount).minorUnits;
       await db.transaction((txn) async {
         // 1. Subtract balance from account
         final updated = await txn.rawUpdate(
-          'UPDATE account SET balance = balance - ? WHERE id = ? AND is_archived = 0',
-          [amount, fromAccountId],
+          'UPDATE account SET balance = (balance_minor - ?) / 100.0, balance_minor = balance_minor - ? WHERE id = ? AND is_archived = 0',
+          [amountMinor, amountMinor, fromAccountId],
         );
         if (updated != 1) throw StateError('Select an active account.');
         // 2. Add current_amount to goal
         await txn.rawUpdate(
-          'UPDATE savings_goal SET current_amount = current_amount + ? WHERE id = ?',
-          [amount, goalId],
+          'UPDATE savings_goal SET current_amount = (current_amount_minor + ?) / 100.0, current_amount_minor = current_amount_minor + ? WHERE id = ?',
+          [amountMinor, amountMinor, goalId],
         );
         // 3. Insert transaction log
         await txn.insert('transaction_log', {
           'account_id': fromAccountId,
           'category_id': 8, // Category 'Other'
           'title': 'Savings: ${goal.name}',
-          'amount': amount,
+          'amount': amountMinor / 100,
+          'amount_minor': amountMinor,
           'type': 'expense',
           'date': DateTime.now().toIso8601String().substring(0, 10),
           'note': 'Contribution to savings goal "${goal.name}".',
@@ -150,24 +153,26 @@ class SavingsGoalsNotifier extends StateNotifier<SavingsGoalsState> {
       final db = await AppDatabase.instance.database;
       final goal = state.goals.firstWhere((g) => g.id == goalId);
 
+      final amountMinor = Money.fromMajorUnits(amount).minorUnits;
       await db.transaction((txn) async {
         // 1. Add balance to account
         final updated = await txn.rawUpdate(
-          'UPDATE account SET balance = balance + ? WHERE id = ? AND is_archived = 0',
-          [amount, toAccountId],
+          'UPDATE account SET balance = (balance_minor + ?) / 100.0, balance_minor = balance_minor + ? WHERE id = ? AND is_archived = 0',
+          [amountMinor, amountMinor, toAccountId],
         );
         if (updated != 1) throw StateError('Select an active account.');
         // 2. Subtract current_amount from goal
         await txn.rawUpdate(
-          'UPDATE savings_goal SET current_amount = current_amount - ? WHERE id = ?',
-          [amount, goalId],
+          'UPDATE savings_goal SET current_amount = (current_amount_minor - ?) / 100.0, current_amount_minor = current_amount_minor - ? WHERE id = ?',
+          [amountMinor, amountMinor, goalId],
         );
         // 3. Insert transaction log
         await txn.insert('transaction_log', {
           'account_id': toAccountId,
           'category_id': 8, // Category 'Other'
           'title': 'Withdrawal: ${goal.name}',
-          'amount': amount,
+          'amount': amountMinor / 100,
+          'amount_minor': amountMinor,
           'type': 'income',
           'date': DateTime.now().toIso8601String().substring(0, 10),
           'note': 'Withdrawal from savings goal "${goal.name}".',

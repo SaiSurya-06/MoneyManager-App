@@ -25,7 +25,7 @@ class _AccountComparisonPageState extends ConsumerState<AccountComparisonPage> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      final accounts = ref.read(accountsProvider).accounts;
+      final accounts = ref.read(accountsProvider).activeAccounts;
       setState(() {
         _selectedAccountIds = accounts.map((a) => a.id!).toSet();
       });
@@ -42,7 +42,7 @@ class _AccountComparisonPageState extends ConsumerState<AccountComparisonPage> {
     final now = DateTime.now();
     final currentMonth = now.toIso8601String().substring(0, 7);
 
-    final accounts = accountsState.accounts;
+    final accounts = accountsState.activeAccounts;
     if (accounts.isEmpty) {
       return Scaffold(
         appBar: AppBar(title: const Text('Account Comparison')),

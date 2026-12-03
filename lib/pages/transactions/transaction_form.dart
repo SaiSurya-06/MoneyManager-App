@@ -741,6 +741,8 @@ class _TransactionFormState extends ConsumerState<TransactionForm> {
               const SizedBox(height: 16),
 
               // Account dropdown
+              if (sourceChoices.isEmpty)
+                const Text('No eligible active accounts. Add or restore an account to continue.'),
               if (sourceChoices.isNotEmpty) ...[
                 Row(
                   children: [
