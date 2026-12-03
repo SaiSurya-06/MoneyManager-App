@@ -56,6 +56,17 @@ class MainActivity: FlutterFragmentActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            "com.example.money_manager/activity",
+        ).setMethodCallHandler { call, result ->
+            if (call.method == "finishActivity") {
+                result.success(null)
+                finish()
+            } else {
+                result.notImplemented()
+            }
+        }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL).setMethodCallHandler { call, result ->
             if (call.method == "getWidgetAction") {
                 result.success(initialAction)

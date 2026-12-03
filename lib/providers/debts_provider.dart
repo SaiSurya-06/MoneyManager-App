@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/database/database.dart';
+import '../core/utils/money.dart';
 import '../core/database/daos/debt_loan_dao.dart';
 import '../models/debt_loan.dart';
 import 'accounts_provider.dart';
@@ -103,24 +104,28 @@ class DebtsNotifier extends StateNotifier<DebtsState> {
       final db = await AppDatabase.instance.database;
       final debt = state.debts.firstWhere((d) => d.id == id);
       
+      final amountMinor = Money.fromMajorUnits(amount).minorUnits;
       await db.transaction((txn) async {
         // 1. Subtract balance from funding account
-        await txn.rawUpdate(
-          'UPDATE account SET balance = balance - ? WHERE id = ?',
-          [amount, accountId],
+        final updated = await txn.rawUpdate(
+          'UPDATE account SET balance = (balance_minor - ?) / 100.0, balance_minor = balance_minor - ? WHERE id = ? AND is_archived = 0',
+          [amountMinor, amountMinor, accountId],
         );
+        if (updated != 1) throw StateError('Select an active account.');
         // 2. Update debt balance
-        final double newBalance = (debt.balance - amount).clamp(0.0, double.infinity);
+        final remainingMinor = Money.fromMajorUnits(debt.balance).minorUnits - amountMinor;
+        final newBalanceMinor = remainingMinor < 0 ? 0 : remainingMinor;
         await txn.rawUpdate(
-          'UPDATE debt_loan SET balance = ? WHERE id = ?',
-          [newBalance, id],
+          'UPDATE debt_loan SET balance = ?, balance_minor = ? WHERE id = ?',
+          [newBalanceMinor / 100, newBalanceMinor, id],
         );
         // 3. Insert transaction log
         await txn.insert('transaction_log', {
           'account_id': accountId,
           'category_id': 8, // Category 'Other'
           'title': 'Debt Payment: ${debt.name}',
-          'amount': amount,
+          'amount': amountMinor / 100,
+          'amount_minor': amountMinor,
           'type': 'expense',
           'date': DateTime.now().toIso8601String().substring(0, 10),
           'note': 'Payment towards debt/loan "${debt.name}".',

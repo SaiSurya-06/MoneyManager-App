@@ -1229,7 +1229,7 @@ class _TransactionsPageState extends ConsumerState<TransactionsPage> {
     );
   }
 
-  void _showMultiAccountFilterModal(BuildContext context, List<Account> accounts) {
+  void _showMultiAccountFilterModal(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     showModalBottomSheet(
       context: context,
@@ -1241,6 +1241,7 @@ class _TransactionsPageState extends ConsumerState<TransactionsPage> {
         return Consumer(
           builder: (context, ref, child) {
             final txState = ref.watch(transactionsProvider);
+            final accounts = ref.watch(accountsProvider).activeAccounts;
             final selectedIds = txState.filterAccountIds;
             final isAllSelected = selectedIds.isEmpty;
 
@@ -1347,7 +1348,7 @@ class _TransactionsPageState extends ConsumerState<TransactionsPage> {
     }
 
     return InkWell(
-      onTap: () => _showMultiAccountFilterModal(context, accounts),
+      onTap: () => _showMultiAccountFilterModal(context),
       borderRadius: BorderRadius.circular(10),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
@@ -2007,8 +2008,8 @@ class _AdvancedFiltersSheetState extends ConsumerState<AdvancedFiltersSheet> {
             const SizedBox(height: 8),
             Consumer(
               builder: (context, ref, child) {
-                final accounts = ref.watch(accountsProvider).accounts;
-                final selectedIds = txState.filterAccountIds;
+                final accounts = ref.watch(accountsProvider).activeAccounts;
+                final selectedIds = ref.watch(transactionsProvider).filterAccountIds;
                 if (accounts.isEmpty) return const SizedBox.shrink();
 
                 return Wrap(

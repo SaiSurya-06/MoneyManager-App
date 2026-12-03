@@ -208,10 +208,7 @@ class _AccountsPageState extends ConsumerState<AccountsPage> {
                                 Expanded(
                                   child: Text(
                                     CurrencyFormatter.format(
-                                      accountsState.activeAccounts.fold<double>(
-                                        0.0,
-                                        (sum, acc) => acc.type != 'Credit Card' ? sum + acc.balance : sum,
-                                      ),
+                                      ref.watch(activeNetWorthMinorProvider) / 100,
                                       currency,
                                     ),
                                     style: theme.textTheme.headlineSmall?.copyWith(

@@ -203,3 +203,13 @@ final accountsProvider =
     StateNotifierProvider<AccountsNotifier, AccountsState>((ref) {
   return AccountsNotifier();
 });
+
+/// Current net worth in minor units. Historical chart scope is independent.
+final activeNetWorthMinorProvider = Provider<int>((ref) {
+  final accounts = ref.watch(accountsProvider.select((state) => state.accounts));
+  return accounts.fold(0, (sum, account) {
+    return account.isArchived || account.type == 'Credit Card'
+        ? sum
+        : sum + account.balanceMinorUnits;
+  });
+});

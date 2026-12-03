@@ -99,22 +99,11 @@ class _ScaffoldWithBottomNavBarState extends ConsumerState<ScaffoldWithBottomNav
   }
 
   void _onItemTapped(int index, BuildContext context) {
-    switch (index) {
-      case 0:
-        GoRouter.of(context).go('/dashboard');
-        break;
-      case 1:
-        GoRouter.of(context).go('/transactions');
-        break;
-      case 2:
-        GoRouter.of(context).go('/accounts');
-        break;
-      case 3:
-        GoRouter.of(context).go('/budgets');
-        break;
-      case 4:
-        GoRouter.of(context).go('/partners');
-        break;
+    const routes = ['/dashboard', '/transactions', '/accounts', '/budgets', '/partners'];
+    final router = GoRouter.of(context);
+    final destination = routes[index];
+    if (GoRouterState.of(context).uri.path != destination) {
+      router.go(destination);
     }
   }
 

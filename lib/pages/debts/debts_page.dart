@@ -27,7 +27,7 @@ class _DebtsPageState extends ConsumerState<DebtsPage> {
   }
 
   void _showRecordPaymentDialog(DebtLoan debt, String currency) {
-    final accounts = ref.read(accountsProvider).accounts;
+    final accounts = ref.read(accountsProvider).activeAccounts;
     if (accounts.isEmpty) {
       ToastNotification.show(context, 'Please create a funding account first.', isError: true);
       return;
@@ -39,7 +39,11 @@ class _DebtsPageState extends ConsumerState<DebtsPage> {
     showDialog(
       context: context,
       builder: (context) => StatefulBuilder(
-        builder: (context, setDialogState) => AlertDialog(
+        builder: (context, setDialogState) => Consumer(
+          builder: (context, ref, _) {
+          final eligible = ref.watch(accountsProvider).activeAccounts;
+          final selected = eligible.where((a) => a.id == selectedAccountId).firstOrNull;
+          return AlertDialog(
           title: Text('Record Payment to ${debt.name}'),
           content: Column(
             mainAxisSize: MainAxisSize.min,
@@ -53,9 +57,10 @@ class _DebtsPageState extends ConsumerState<DebtsPage> {
               const Text('Source Account', style: TextStyle(fontSize: 12, color: Colors.grey)),
               const SizedBox(height: 6),
               DropdownButtonFormField<int>(
-                value: selectedAccountId,
+                key: ValueKey(selected?.id),
+                value: selected?.id,
                 decoration: const InputDecoration(contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 8)),
-                items: accounts.map((acc) => DropdownMenuItem(value: acc.id, child: Text('${acc.name} (${CurrencyFormatter.format(acc.balance, currency)})'))).toList(),
+                items: eligible.map((acc) => DropdownMenuItem(value: acc.id, child: Text('${acc.name} (${CurrencyFormatter.format(acc.balance, currency)})'))).toList(),
                 onChanged: (val) {
                   if (val != null) {
                     setDialogState(() => selectedAccountId = val);
@@ -83,19 +88,19 @@ class _DebtsPageState extends ConsumerState<DebtsPage> {
                 backgroundColor: const Color(0xFFE53935),
                 foregroundColor: Colors.white,
               ),
-              onPressed: () async {
+              onPressed: selected == null ? null : () async {
                 final amt = double.tryParse(amountController.text) ?? 0.0;
                 if (amt <= 0) {
                   ToastNotification.show(context, 'Please enter a valid amount', isError: true);
                   return;
                 }
-                final acc = accounts.firstWhere((a) => a.id == selectedAccountId);
+                final acc = selected;
                 if (acc.balance < amt) {
                   ToastNotification.show(context, 'Insufficient balance in selected account.', isError: true);
                   return;
                 }
 
-                final success = await ref.read(debtsProvider.notifier).recordPayment(debt.id!, amt, selectedAccountId!);
+                final success = await ref.read(debtsProvider.notifier).recordPayment(debt.id!, amt, selected.id!);
                 if (success && mounted) {
                   ToastNotification.show(context, 'Payment of ${CurrencyFormatter.format(amt, currency)} recorded.');
                   Navigator.pop(context);
@@ -104,6 +109,8 @@ class _DebtsPageState extends ConsumerState<DebtsPage> {
               child: const Text('Save'),
             ),
           ],
+          );
+          },
         ),
       ),
     );

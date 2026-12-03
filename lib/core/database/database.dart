@@ -6,7 +6,7 @@ import 'package:path/path.dart';
 import 'package:path_provider/path_provider.dart';
 
 class AppDatabase {
-  static const schemaVersion = 17;
+  static const schemaVersion = 19;
   static final AppDatabase instance = AppDatabase._init();
   static Database? _database;
   Completer<void>? _replacement;
@@ -316,6 +316,31 @@ class AppDatabase {
     if (oldVersion < 17 && newVersion >= 17) {
       await db.execute('ALTER TABLE account ADD COLUMN billing_configuration TEXT');
     }
+    if (oldVersion < 18 && newVersion >= 18) {
+      final columns = await db.rawQuery('PRAGMA table_info(account)');
+      if (!columns.any((column) => column['name'] == 'recurrence_resume_after')) {
+        await db.execute('ALTER TABLE account ADD COLUMN recurrence_resume_after TEXT');
+      }
+    }
+    if (oldVersion < 19 && newVersion >= 19) {
+      final columns = await db.rawQuery('PRAGMA table_info(transaction_log)');
+      if (columns.isNotEmpty &&
+          !columns.any((column) => column['name'] == 'recurrence_resume_after')) {
+        await db.execute('ALTER TABLE transaction_log ADD COLUMN recurrence_resume_after TEXT');
+      }
+      await _createMonthlyReportCatalog(db);
+    }
+  }
+
+  Future<void> _createMonthlyReportCatalog(Database db) async {
+    await db.execute("""
+      CREATE TABLE IF NOT EXISTS monthly_report_catalog (
+        profile_id INTEGER NOT NULL,
+        reporting_month TEXT NOT NULL,
+        assets_json TEXT NOT NULL,
+        PRIMARY KEY (profile_id, reporting_month)
+      )
+    """);
   }
 
   Future<void> _createRecurrenceIndex(Database db) async {
@@ -739,6 +764,7 @@ class AppDatabase {
         is_shared INTEGER NOT NULL DEFAULT 1,
         is_archived INTEGER NOT NULL DEFAULT 0,
         archived_at TEXT,
+        recurrence_resume_after TEXT,
         billing_cycle_start_day INTEGER,
         statement_due_day INTEGER,
         minimum_due REAL,
@@ -790,6 +816,7 @@ class AppDatabase {
         is_budget_included INTEGER NOT NULL DEFAULT 1,
         recurrence_template_id INTEGER,
         recurrence_scheduled_date TEXT,
+        recurrence_resume_after TEXT,
         FOREIGN KEY (account_id) REFERENCES account (id) ON DELETE CASCADE,
         FOREIGN KEY (category_id) REFERENCES category (id) ON DELETE CASCADE,
         FOREIGN KEY (subcategory_id) REFERENCES category (id) ON DELETE SET NULL
@@ -968,6 +995,8 @@ class AppDatabase {
         is_auto_generated INTEGER NOT NULL DEFAULT 1
       )
     ''');
+
+    await _createMonthlyReportCatalog(db);
 
     // 18. backup_metadata Table
     await db.execute('''

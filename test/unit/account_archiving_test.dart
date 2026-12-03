@@ -47,6 +47,7 @@ void main() {
         is_shared INTEGER NOT NULL DEFAULT 1,
         is_archived INTEGER NOT NULL DEFAULT 0,
         archived_at TEXT,
+        recurrence_resume_after TEXT,
         billing_cycle_start_day INTEGER,
         statement_due_day INTEGER,
         minimum_due REAL,
@@ -393,6 +394,51 @@ void main() {
     expect(posted.every((row) => row['is_budget_included'] == 0), isTrue);
     expect((await accountDao.getAccount(from))!.balance, 60);
     expect((await accountDao.getAccount(to))!.balance, 40);
+  });
+
+  test('archived destination blocks batch without partial balance or row changes', () async {
+    await AppDatabase.instance.upgradeDatabase(db, 14, 15);
+    final date = DateTime(2026, 1, 31);
+    final source = await accountDao.insertAccount(Account(
+      name: 'Checking', type: 'Bank', balance: 100, icon: 'wallet',
+      color: '000000', isShared: false, createdAt: date,
+    ));
+    final destination = await accountDao.insertAccount(Account(
+      name: 'Savings', type: 'Bank', balance: 0, icon: 'wallet',
+      color: '000000', isShared: false, createdAt: date,
+    ));
+    final transfer = Transaction(
+      accountId: source, transferToAccountId: destination, categoryId: 1,
+      title: 'Savings transfer', amount: 12.34, type: 'transfer', date: date,
+      recurrence: 'monthly', isPrivate: false, createdAt: date,
+    );
+    final id = await transactionDao.insertTransaction(transfer);
+    await accountDao.archiveAccount(destination);
+    final before = await db.query('account');
+    await expectLater(transactionDao.insertBatch([
+      transfer.copyWith(type: 'income', transferToAccountId: null),
+      transfer,
+    ]), throwsStateError);
+    expect(await db.query('account'), before);
+    expect(await db.query('transaction_log'), hasLength(1));
+
+    final saved = (await transactionDao.getTransaction(id))!;
+    expect(await transactionDao.updateTransaction(
+      saved.copyWith(title: 'Renamed transfer'), saved,
+    ), 1);
+    expect(await db.query('account'), before);
+    expect(await transactionDao.postDueRecurrences(DateTime(2026, 3, 31)), false);
+
+    await accountDao.restoreAccount(destination);
+    await db.update('account', {'recurrence_resume_after': '2026-03-01'},
+        where: 'id = ?', whereArgs: [destination]);
+    expect(await transactionDao.postDueRecurrences(DateTime(2026, 3, 31)), true);
+    expect(await transactionDao.postDueRecurrences(DateTime(2026, 3, 31)), false);
+    final postings = await db.query('transaction_log',
+        where: 'recurrence_template_id = ?', whereArgs: [id]);
+    expect(postings.single['recurrence_scheduled_date'], '2026-03-31');
+    expect((await accountDao.getAccount(source))!.balanceMinorUnits, 7532);
+    expect((await accountDao.getAccount(destination))!.balanceMinorUnits, 2468);
   });
 
   test('restore keeps the device PIN profile and remaps imported diagnostics',

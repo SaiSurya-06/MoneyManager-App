@@ -3,7 +3,7 @@ name: Flutter CI/CD
 on:
   push:
     # This accepted branch is validated by PR checks; skip duplicate push builds.
-    branches: [main, master, develop, 'feature/**', 'fix/**', '!feature/credit-card-billing-cycle']
+    branches: [main, master, develop, 'feature/**', 'fix/**', '!feature/credit-card-billing-cycle', '!feature/post-release-enhancements']
   pull_request:
     branches: [main, master, develop]
   workflow_dispatch:
@@ -48,7 +48,7 @@ jobs:
           channel: stable
           cache: true
       - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3
-        if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request' && github.ref_name != github.event.repository.default_branch
         with:
           packages: platform-tools platforms;android-34 build-tools;34.0.0 ndk;27.0.12077973
       - name: Install SQLite test dependencies
@@ -60,10 +60,10 @@ jobs:
       - run: flutter test --no-pub
       - run: node --test sync-server/snapshot_v3.test.cjs
       - name: 🐘 Set up Gradle cache
-        if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request' && github.ref_name != github.event.repository.default_branch
         uses: gradle/actions/setup-gradle@v4
       - name: Build and verify Debug and Profile APK metadata
-        if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request' && github.ref_name != github.event.repository.default_branch
         run: |
           version="$(awk '/^version:/ {split($2, fields, "+"); print fields[1]}' pubspec.yaml)"
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
@@ -74,6 +74,12 @@ jobs:
             bash scripts/verify-android-apk.sh "build/app/outputs/flutter-apk/app-$1.apk" \
               "com.example.money_manager.$1" "$version" "$GITHUB_RUN_NUMBER"
           }
+          if [[ "$GITHUB_REF_NAME" == 'feature/post-release-enhancements' ]]; then
+            [[ "$GITHUB_EVENT_NAME" == 'workflow_dispatch' ]]
+            (( GITHUB_RUN_NUMBER > 99 ))
+            build_variant profile
+            exit 0
+          fi
           build_variant debug
           if [[ "$GITHUB_REF_NAME" == 'fix/production-stabilization' || "$GITHUB_REF_NAME" == 'feature/credit-card-billing-cycle' ]]; then
             build_variant profile
@@ -84,14 +90,14 @@ jobs:
             cmp "$RUNNER_TEMP/debug-cert" "$RUNNER_TEMP/profile-cert"
           fi
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request' && github.ref_name != github.event.repository.default_branch && github.ref_name != 'feature/post-release-enhancements'
         with:
           name: MoneyManager-debug-${{ github.run_number }}
           path: build/app/outputs/flutter-apk/app-debug.apk*
           if-no-files-found: error
           retention-days: 14
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        if: github.event_name != 'pull_request' && (github.ref_name == 'fix/production-stabilization' || github.ref_name == 'feature/credit-card-billing-cycle')
+        if: github.event_name != 'pull_request' && github.ref_name != github.event.repository.default_branch && (github.ref_name == 'fix/production-stabilization' || github.ref_name == 'feature/credit-card-billing-cycle' || (github.event_name == 'workflow_dispatch' && github.ref_name == 'feature/post-release-enhancements'))
         with:
           name: MoneyManager-profile-${{ github.run_number }}
           path: build/app/outputs/flutter-apk/app-profile.apk*

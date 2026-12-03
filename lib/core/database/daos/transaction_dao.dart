@@ -8,13 +8,31 @@ import '../../../models/transaction.dart';
 class TransactionDao {
   final AppDatabase _dbProvider = AppDatabase.instance;
 
-  Future<int> insertTransaction(Transaction tx) async {
+  Future<int> insertTransaction(Transaction tx, {bool restoring = false}) async {
     final db = await _dbProvider.database;
     return db.transaction((txn) async {
-      final id = await txn.insert('transaction_log', tx.toMap());
-      await _adjustBalances(txn, tx, 1);
-      return id;
+      if (!restoring) return insertInTransaction(txn, tx);
+      return _insertAndAdjust(txn, tx);
     });
+  }
+
+  Future<int> insertInTransaction(DatabaseExecutor txn, Transaction tx) async {
+    await _validateAccounts(txn, tx);
+    return _insertAndAdjust(txn, tx);
+  }
+
+  Future<int> _insertAndAdjust(DatabaseExecutor txn, Transaction tx) async {
+    final id = await txn.insert('transaction_log', tx.toMap());
+    await _adjustBalances(txn, tx, 1);
+    return id;
+  }
+
+  Future<List<int>> insertBatch(List<Transaction> transactions) async {
+    final db = await _dbProvider.database;
+    return db.transaction((txn) async => [
+      for (final transaction in transactions)
+        await insertInTransaction(txn, transaction),
+    ]);
   }
 
   Future<bool> postDueRecurrences(DateTime today) async {
@@ -28,6 +46,18 @@ class TransactionDao {
       for (final row in templates) {
         final template = Transaction.fromMap(row);
         final templateId = template.id!;
+        final source = await _accountState(txn, template.accountId);
+        final destinationId = _balanceDestination(template);
+        final destination = destinationId == null
+            ? null
+            : await _accountState(txn, destinationId);
+        if (!_isActive(source) ||
+            (destinationId != null && !_isActive(destination))) {
+          continue;
+        }
+        final ruleResume = row['recurrence_resume_after'] as String?;
+        final sourceResume = source?['recurrence_resume_after'] as String?;
+        final destinationResume = destination?['recurrence_resume_after'] as String?;
         final postedRows = await txn.query(
           'transaction_log',
           columns: ['recurrence_scheduled_date'],
@@ -59,7 +89,10 @@ class TransactionDao {
 
         for (final date in RecurrenceEngine.datesThrough(template, today)) {
           final scheduledDate = date.toIso8601String().substring(0, 10);
-          if (postedDates.contains(scheduledDate) ||
+          if ((ruleResume != null && scheduledDate.compareTo(ruleResume) <= 0) ||
+              (sourceResume != null && scheduledDate.compareTo(sourceResume) <= 0) ||
+              (destinationResume != null && scheduledDate.compareTo(destinationResume) <= 0) ||
+              postedDates.contains(scheduledDate) ||
               (legacyThrough != null && scheduledDate.compareTo(legacyThrough) <= 0)) {
             continue;
           }
@@ -86,33 +119,64 @@ class TransactionDao {
   }
 
   Future<int> updateTransaction(Transaction newTx, Transaction oldTx) async {
+    final db = await _dbProvider.database;
+    return db.transaction((txn) => _updateInTransaction(txn, newTx, oldTx));
+  }
+
+  Future<void> updateBatch(
+      List<Transaction> updated, List<Transaction> original) async {
+    if (updated.length != original.length) {
+      throw ArgumentError('Every edit must reference an original transaction.');
+    }
+    final db = await _dbProvider.database;
+    await db.transaction((txn) async {
+      for (var index = 0; index < original.length; index++) {
+        if (await _updateInTransaction(txn, updated[index], original[index]) != 1) {
+          throw StateError('A transaction no longer exists.');
+        }
+      }
+    });
+  }
+
+  Future<int> _updateInTransaction(
+      DatabaseExecutor txn, Transaction newTx, Transaction oldTx) async {
     if (newTx.id == null || newTx.id != oldTx.id) {
       throw ArgumentError('An edit must reference the same saved transaction.');
     }
+    final saved = await _getTransaction(txn, newTx.id!);
+    if (saved == null) return 0;
 
-    final db = await _dbProvider.database;
-    return db.transaction((txn) async {
-      final saved = await _getTransaction(txn, newTx.id!);
-      if (saved == null) return 0;
+    // Compare the persisted representation so date-only fields and rounded
+    // amounts are compared with the same precision as SQLite.
+    if (!mapEquals(saved.toMap(), Transaction.fromMap(oldTx.toMap()).toMap())) {
+      throw StateError('This transaction changed. Reopen it before editing.');
+    }
 
-      // Compare the persisted representation so date-only fields and rounded
-      // amounts are compared with the same precision as SQLite.
-      if (!mapEquals(saved.toMap(), Transaction.fromMap(oldTx.toMap()).toMap())) {
-        throw StateError('This transaction changed. Reopen it before editing.');
+    await _validateAccounts(txn, newTx, previous: saved);
+    final updates = newTx.toMap();
+    if (saved.recurrence != 'none' && newTx.recurrence != 'none') {
+      final previousDestination = _balanceDestination(saved);
+      final replacedArchivedSource = saved.accountId != newTx.accountId &&
+          (await _accountState(txn, saved.accountId))?['is_archived'] == 1;
+      final replacedArchivedDestination = previousDestination != null &&
+          previousDestination != _balanceDestination(newTx) &&
+          (await _accountState(txn, previousDestination))?['is_archived'] == 1;
+      if (replacedArchivedSource || replacedArchivedDestination) {
+        updates['recurrence_resume_after'] =
+            DateTime.now().toIso8601String().substring(0, 10);
       }
-
-      final count = await txn.update(
-        'transaction_log',
-        newTx.toMap(),
-        where: 'id = ?',
-        whereArgs: [newTx.id],
-      );
-      if (count != 1) throw StateError('The transaction could not be updated.');
-      await _adjustBalances(txn, saved, -1);
-      await _adjustBalances(txn, newTx, 1);
-      await _markMonthlyReportsOutdated(txn, [saved.date, newTx.date]);
-      return count;
-    });
+    }
+    final count = await txn.update(
+      'transaction_log',
+      updates,
+      where: 'id = ?',
+      whereArgs: [newTx.id],
+    );
+    if (count != 1) throw StateError('The transaction could not be updated.');
+    await _adjustBalances(txn, saved, -1);
+    await _adjustBalances(txn, newTx, 1);
+    await _markMonthlyReportsOutdated(txn, [saved.date, newTx.date]);
+    return count;
   }
 
   Future<int> deleteTransaction(Transaction tx) async {
@@ -149,6 +213,47 @@ class TransactionDao {
     }
   }
 
+  Future<Map<String, Object?>?> _accountState(DatabaseExecutor db, int id) async {
+    final rows = await db.query('account', where: 'id = ?', whereArgs: [id]);
+    return rows.firstOrNull;
+  }
+
+  bool _isActive(Map<String, Object?>? row) =>
+      row != null && row['is_archived'] != 1;
+
+  int? _balanceDestination(Transaction tx) {
+    if (tx.type != 'expense' && tx.type != 'transfer') return null;
+    return tx.transferToAccountId ??
+        (tx.type == 'expense'
+            ? _parseCreditCardTargetAccountId(tx.note)
+            : _parseDestAccountId(tx.note));
+  }
+
+  Future<void> _validateAccounts(
+    DatabaseExecutor db,
+    Transaction tx, {
+    Transaction? previous,
+  }) async {
+    if (tx.accountId != previous?.accountId &&
+        !_isActive(await _accountState(db, tx.accountId))) {
+      throw StateError('Select an active transaction account.');
+    }
+    final destination = _balanceDestination(tx);
+    if (destination == null) return;
+    if (destination == _balanceDestination(previous ?? tx) &&
+        previous != null && previous.type == tx.type) {
+      return;
+    }
+    if (destination == tx.accountId) {
+      throw StateError('Source and destination accounts must differ.');
+    }
+    final target = await _accountState(db, destination);
+    if (!_isActive(target) ||
+        (tx.type == 'expense' && target?['type'] != 'Credit Card')) {
+      throw StateError('Select an eligible active destination account.');
+    }
+  }
+
   Future<void> _adjustBalances(
     DatabaseExecutor db,
     Transaction tx,
@@ -165,10 +270,7 @@ class TransactionDao {
       case 'expense':
       case 'transfer':
         await _adjustAccount(db, tx.accountId, -amount);
-        final destination = tx.transferToAccountId ??
-            (tx.type == 'expense'
-                ? _parseCreditCardTargetAccountId(tx.note)
-                : _parseDestAccountId(tx.note));
+        final destination = _balanceDestination(tx);
         if (destination != null) {
           await _adjustAccount(db, destination, amount);
         }

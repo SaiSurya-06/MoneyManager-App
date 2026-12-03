@@ -13,7 +13,9 @@ import '../../../providers/monthly_budget_summary_provider.dart';
 import '../../../widgets/common/glassmorphism_card.dart';
 
 class DailySpendingCalendar extends ConsumerStatefulWidget {
-  const DailySpendingCalendar({super.key});
+  const DailySpendingCalendar({super.key, this.dashboard = false});
+
+  final bool dashboard;
 
   @override
   ConsumerState<DailySpendingCalendar> createState() =>
@@ -23,6 +25,7 @@ class DailySpendingCalendar extends ConsumerStatefulWidget {
 class _DailySpendingCalendarState extends ConsumerState<DailySpendingCalendar> {
   int? _selectedCategoryId;
   bool _isAgendaView = false;
+  DateTime? _selectedDate;
 
   DateTime get _selectedMonthDate =>
       DateTime.parse('${ref.read(budgetsProvider).selectedMonth}-01');
@@ -44,6 +47,13 @@ class _DailySpendingCalendarState extends ConsumerState<DailySpendingCalendar> {
         'INR';
 
     ref.watch(budgetsProvider.select((state) => state.selectedMonth));
+    ref.listen(budgetsProvider.select((state) => state.selectedMonth),
+        (previous, next) {
+      setState(() {
+        _selectedDate = null;
+        _selectedCategoryId = null;
+      });
+    });
     final categories =
         ref.watch(categoriesProvider.select((state) => state.categories));
     final accounts =
@@ -70,7 +80,14 @@ class _DailySpendingCalendarState extends ConsumerState<DailySpendingCalendar> {
         const SizedBox(height: 8),
 
         // 3. Monthly Summary Card
-        _buildMonthlySummaryCard(summary, currency, textColor),
+        if (!widget.dashboard || _selectedCategoryId != null)
+          _buildMonthlySummaryCard(summary, currency, textColor)
+        else
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 8),
+            child: Text(
+                'Unused allowance or a deficit carries to the next day within this month.'),
+          ),
 
         const SizedBox(height: 8),
 
@@ -89,28 +106,29 @@ class _DailySpendingCalendarState extends ConsumerState<DailySpendingCalendar> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          children: [
-            IconButton(
-              icon: const Icon(Icons.chevron_left),
-              onPressed: () => _shiftMonth(-1),
-              tooltip: 'Previous month',
-            ),
-            Expanded(
-              child: Text(monthTitle,
-                  style: TextStyle(
-                    color: textColor,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 18,
-                  )),
-            ),
-            IconButton(
-              icon: const Icon(Icons.chevron_right),
-              onPressed: () => _shiftMonth(1),
-              tooltip: 'Next month',
-            ),
-          ],
-        ),
+        if (!widget.dashboard)
+          Row(
+            children: [
+              IconButton(
+                icon: const Icon(Icons.chevron_left),
+                onPressed: () => _shiftMonth(-1),
+                tooltip: 'Previous month',
+              ),
+              Expanded(
+                child: Text(monthTitle,
+                    style: TextStyle(
+                      color: textColor,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 18,
+                    )),
+              ),
+              IconButton(
+                icon: const Icon(Icons.chevron_right),
+                onPressed: () => _shiftMonth(1),
+                tooltip: 'Next month',
+              ),
+            ],
+          ),
         if (useLargeTextList)
           const Text('List view')
         else
@@ -230,8 +248,24 @@ class _DailySpendingCalendarState extends ConsumerState<DailySpendingCalendar> {
             ],
           ),
           const SizedBox(height: 12),
-          const Text(
-              'Rollover carries unused allowance to the next day. Overspending reduces the next day’s allowance.'),
+          if (hasBudget) ...[
+            LinearProgressIndicator(
+              value: (summary.totalSpentMinor / summary.totalBudgetMinor)
+                  .clamp(0.0, 1.0),
+              semanticsLabel: 'Monthly spending progress',
+              semanticsValue:
+                  '${format(summary.totalSpentMinor)} spent of ${format(summary.totalBudgetMinor)}',
+              color: remaining < 0
+                  ? Theme.of(context).colorScheme.error
+                  : (Theme.of(context).brightness == Brightness.dark
+                      ? const Color(0xFFD4AF37)
+                      : const Color(0xFF7A5A00)),
+            ),
+            const SizedBox(height: 10),
+          ],
+          if (summary.today case final today?)
+            Text('Rollover into today: ${format(today.carriedInMinor)}'),
+          const Text('Daily rollover stays within the selected month.'),
         ],
       ),
     );
@@ -346,8 +380,11 @@ class _DailySpendingCalendarState extends ConsumerState<DailySpendingCalendar> {
     }
 
     final isToday = DateUtils.isSameDay(day.date, DateTime.now());
-    final status = day.isFuture ? 'Future date' : '${day.status} budget';
+    final status = _dayStatus(day);
+    final isSelected = DateUtils.isSameDay(day.date, _selectedDate);
     return Semantics(
+      selected: isSelected,
+      button: true,
       label:
           '${DateFormat.yMMMd().format(day.date)}, $status, ${CurrencyFormatter.format(day.actualSpent, currency)} spent',
       child: InkWell(
@@ -359,8 +396,10 @@ class _DailySpendingCalendarState extends ConsumerState<DailySpendingCalendar> {
             color: cellColor,
             borderRadius: BorderRadius.circular(10),
             border: Border.all(
-              color: isToday ? badgeColor : Colors.transparent,
-              width: isToday ? 2 : 1,
+              color: isSelected || isToday
+                  ? Theme.of(context).colorScheme.primary
+                  : Colors.transparent,
+              width: isSelected || isToday ? 2 : 1,
             ),
           ),
           padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
@@ -408,6 +447,13 @@ class _DailySpendingCalendarState extends ConsumerState<DailySpendingCalendar> {
     );
   }
 
+  String _dayStatus(DailyBudgetDay day) {
+    if (day.isFuture) return 'Future date';
+    if (day.isOverBudget) return 'Over allowance';
+    if (day.isAtBudget) return 'At allowance';
+    return 'Under allowance';
+  }
+
   Widget _buildAgendaView(
     DailyBudgetMonthSummary summary,
     String currency,
@@ -421,9 +467,15 @@ class _DailySpendingCalendarState extends ConsumerState<DailySpendingCalendar> {
       itemCount: summary.days.length,
       itemBuilder: (context, index) {
         final day = summary.days[index];
-        final status = day.isFuture ? 'Future date' : '${day.status} budget';
+        final status = _dayStatus(day);
         final amount = CurrencyFormatter.format(day.actualSpent, currency);
         return ListTile(
+          selected: DateUtils.isSameDay(day.date, _selectedDate),
+          leading: Icon(day.isFuture
+              ? Icons.schedule_outlined
+              : day.isOverBudget
+                  ? Icons.trending_up
+                  : Icons.check_circle_outline),
           title: Text(DateFormat('EEEE, MMM d').format(day.date)),
           subtitle: Text(day.isFuture ? status : '$amount spent · $status'),
           trailing: const Icon(Icons.chevron_right),
@@ -442,6 +494,7 @@ class _DailySpendingCalendarState extends ConsumerState<DailySpendingCalendar> {
     Map<int?, String> accountMap,
     Map<int?, String> categoryMap,
   ) {
+    if (widget.dashboard) setState(() => _selectedDate = day.date);
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -453,7 +506,7 @@ class _DailySpendingCalendarState extends ConsumerState<DailySpendingCalendar> {
       builder: (context) {
         return DraggableScrollableSheet(
           expand: false,
-          initialChildSize: 0.55,
+          initialChildSize: widget.dashboard ? 0.70 : 0.55,
           minChildSize: 0.35,
           maxChildSize: 0.85,
           builder: (context, scrollController) {

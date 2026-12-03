@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'widgets/navigation/dashboard_exit_guard.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -145,43 +146,54 @@ class _MoneyManagerAppState extends ConsumerState<MoneyManagerApp> {
         ShellRoute(
           navigatorKey: _shellNavigatorKey,
           builder: (context, state, child) {
-            return ScaffoldWithBottomNavBar(child: child);
+            return DashboardExitGuard(
+              atDashboard: state.uri.path == '/dashboard',
+              isAuthenticated: () =>
+                  mounted && ref.read(authProvider).status == AuthStatus.authenticated,
+              child: ScaffoldWithBottomNavBar(child: child),
+            );
           },
           routes: [
             GoRoute(
               path: '/dashboard',
-              pageBuilder: (context, state) => const NoTransitionPage(
-                child: DashboardPage(),
+              pageBuilder: (context, state) => NoTransitionPage(
+                key: state.pageKey,
+                child: const DashboardPage(),
               ),
             ),
             GoRoute(
               path: '/transactions',
-              pageBuilder: (context, state) => const NoTransitionPage(
-                child: TransactionsPage(),
+              pageBuilder: (context, state) => NoTransitionPage(
+                key: state.pageKey,
+                child: const TransactionsPage(),
               ),
             ),
             GoRoute(
               path: '/accounts',
-              pageBuilder: (context, state) => const NoTransitionPage(
-                child: AccountsPage(),
+              pageBuilder: (context, state) => NoTransitionPage(
+                key: state.pageKey,
+                child: const AccountsPage(),
               ),
             ),
             GoRoute(
               path: '/budgets',
-              pageBuilder: (context, state) => const NoTransitionPage(
-                child: BudgetsPage(),
+              pageBuilder: (context, state) => NoTransitionPage(
+                key: state.pageKey,
+                child: const BudgetsPage(),
               ),
             ),
             GoRoute(
               path: '/partners',
-              pageBuilder: (context, state) => const NoTransitionPage(
-                child: MorePage(),
+              pageBuilder: (context, state) => NoTransitionPage(
+                key: state.pageKey,
+                child: const MorePage(),
               ),
             ),
             GoRoute(
               path: '/settings',
-              pageBuilder: (context, state) => const NoTransitionPage(
-                child: SettingsPage(),
+              pageBuilder: (context, state) => NoTransitionPage(
+                key: state.pageKey,
+                child: const SettingsPage(),
               ),
             ),
           ],
@@ -213,7 +225,12 @@ class _MoneyManagerAppState extends ConsumerState<MoneyManagerApp> {
             _reportCatchUpStarted = false;
             return;
           }
-          unawaited(MonthlyPdfReportService.instance.checkAndGeneratePreviousMonthReports()
+          final profileId = ref.read(authProvider).profile?.id;
+          if (profileId == null) {
+            _reportCatchUpStarted = false;
+            return;
+          }
+          unawaited(MonthlyPdfReportService.instance.checkAndGeneratePreviousMonthReports(profileId)
               .catchError((Object error, StackTrace stack) {
             _reportCatchUpStarted = false;
             AppLogger.w('Monthly report catch-up failed', tag: 'Startup');

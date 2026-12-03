@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../providers/planning_state_provider.dart';
 import '../../providers/money_intelligence_provider.dart';
@@ -7,16 +8,15 @@ import '../../providers/budgets_provider.dart';
 import '../../providers/categories_provider.dart';
 import '../../providers/monthly_budget_summary_provider.dart';
 import '../../core/utils/money.dart';
-import '../../core/utils/currency_formatter.dart';
 import '../../widgets/common/glassmorphism_card.dart';
 import 'widgets/planning_wizard.dart';
 import 'widgets/budget_guide.dart';
-import 'widgets/financial_info.dart';
 import 'widgets/plan_tab.dart';
 import 'widgets/track_tab.dart';
 import 'widgets/adjust_tab.dart';
 import 'widgets/review_tab.dart';
 import 'widgets/daily_spending_calendar.dart';
+import 'widgets/money_map_overview.dart';
 import '../../models/category.dart';
 
 class BudgetsPage extends ConsumerStatefulWidget {
@@ -179,7 +179,7 @@ class _BudgetsPageState extends ConsumerState<BudgetsPage> {
       return Scaffold(
         backgroundColor: bg,
         body: const Center(
-          child: CircularProgressIndicator(color: Colors.blueAccent),
+          child: CircularProgressIndicator(semanticsLabel: 'Loading Money Map'),
         ),
       );
     }
@@ -348,6 +348,11 @@ class _BudgetsPageState extends ConsumerState<BudgetsPage> {
         ),
         actions: [
           IconButton(
+            icon: const Icon(Icons.help_outline),
+            tooltip: 'Money Map Guide',
+            onPressed: () => showBudgetGuide(context),
+          ),
+          if (_selectedTab != 0) IconButton(
             icon: const Icon(Icons.calendar_month),
             tooltip: 'Select Month',
             onPressed: () => _selectMonth(context, ref, ref.read(budgetsProvider).selectedMonth),
@@ -469,7 +474,8 @@ class _BudgetsPageState extends ConsumerState<BudgetsPage> {
     final categoriesState = ref.watch(categoriesProvider);
     final summary = ref.watch(monthlyBudgetSummaryProvider(null));
 
-    if (budgetsState.isLoading || categoriesState.isLoading) {
+    if (budgetsState.isLoading || categoriesState.isLoading || state.isLoading ||
+        state.selectedMonth != budgetsState.selectedMonth) {
       return const Center(
         child: CircularProgressIndicator(color: Colors.blueAccent),
       );
@@ -483,33 +489,76 @@ class _BudgetsPageState extends ConsumerState<BudgetsPage> {
         ? (incomeMinor * (allocatedPct * 100).round() + 5000) ~/ 10000
         : budgetsState.budgets.fold(0, (sum, budget) => sum + budget.limitAmountMinor);
     final currency = ref.watch(authProvider).profile?.preferredCurrency ?? 'INR';
-    final isCurrentMonth = budgetsState.selectedMonth ==
-        DateTime.now().toIso8601String().substring(0, 7);
-    final today = isCurrentMonth && summary.totalBudgetMinor > 0 ? summary.today : null;
+    final selected = DateTime.parse('${budgetsState.selectedMonth}-01');
+    final now = DateTime.now();
+    final current = DateTime(now.year, now.month);
+    void shiftMonth(int offset) {
+      final next = DateTime(selected.year, selected.month + offset);
+      ref.read(selectMoneyMapMonthProvider)(DateFormat('yyyy-MM').format(next));
+    }
 
     return SingleChildScrollView(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          GlassmorphismCard(
-            padding: const EdgeInsets.all(12),
-            child: Wrap(
-              spacing: 20,
-              runSpacing: 8,
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final large = MediaQuery.textScalerOf(context).scale(16) > 24;
+              final picker = TextButton.icon(
+                onPressed: () => _selectMonth(context, ref, budgetsState.selectedMonth),
+                icon: const Icon(Icons.calendar_month_outlined),
+                label: Text(DateFormat.yMMMM().format(selected),
+                    style: Theme.of(context).textTheme.titleMedium),
+                style: TextButton.styleFrom(
+                  alignment: Alignment.centerLeft,
+                  minimumSize: const Size(48, 48),
+                ),
+              );
+              final arrows = [
+                IconButton(icon: const Icon(Icons.chevron_left),
+                    tooltip: 'Previous month', onPressed: () => shiftMonth(-1)),
+                IconButton(icon: const Icon(Icons.chevron_right),
+                    tooltip: 'Next month', onPressed: () => shiftMonth(1)),
+              ];
+              if (large) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [picker, Row(children: arrows)],
+                );
+              }
+              return Row(children: [Expanded(child: picker), ...arrows]);
+            },
+          ),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
               children: [
-                FinancialValue(FinancialMetric.plannedIncome, CurrencyFormatter.format(incomeMinor / 100, currency)),
-                FinancialValue(FinancialMetric.allocatedIncome, CurrencyFormatter.format(allocatedMinor / 100, currency)),
-                FinancialValue(FinancialMetric.unallocatedIncome, CurrencyFormatter.format((incomeMinor - allocatedMinor) / 100, currency)),
-                if (today != null)
-                  FinancialValue(FinancialMetric.today, CurrencyFormatter.format(today.remainingMinor / 100, currency)),
+                for (final (index, label) in
+                    ['Dashboard', 'Plan', 'Track', 'Adjust', 'Review'].indexed)
+                  Padding(
+                    padding: const EdgeInsetsDirectional.only(end: 6),
+                    child: ChoiceChip(
+                      label: Text(label),
+                      selected: index == 0,
+                      onSelected: (_) => setState(() => _selectedTab = index),
+                    ),
+                  ),
               ],
             ),
           ),
+          const SizedBox(height: 12),
+          MoneyMapOverview(
+            summary: summary,
+            currency: currency,
+            incomeMinor: incomeMinor,
+            allocatedMinor: allocatedMinor,
+            currentMonth: selected == current,
+            futureMonth: selected.isAfter(current),
+          ),
+          const SizedBox(height: 26),
+          Text('Daily activity', style: Theme.of(context).textTheme.titleLarge),
           const SizedBox(height: 8),
-
-          // Daily Spending Calendar with Rollover
-          const DailySpendingCalendar(),
-
+          const DailySpendingCalendar(dashboard: true),
           const SizedBox(height: 24),
 
           // Core Splits
@@ -548,16 +597,15 @@ class _BudgetsPageState extends ConsumerState<BudgetsPage> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                'Top Category Budgets',
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: textColor, fontFamily: 'Inter'),
-              ),
-              GestureDetector(
-                onTap: () => setState(() => _selectedTab = 2), // Jump to Track tab
-                child: const Text(
-                  'View All',
-                  style: TextStyle(color: Colors.blueAccent, fontSize: 13, fontWeight: FontWeight.bold),
+              Flexible(
+                child: Text(
+                  'Top Category Budgets',
+                  style: Theme.of(context).textTheme.titleMedium,
                 ),
+              ),
+              TextButton(
+                onPressed: () => setState(() => _selectedTab = 2),
+                child: const Text('View all'),
               ),
             ],
           ),
@@ -637,8 +685,8 @@ class _BudgetsPageState extends ConsumerState<BudgetsPage> {
           decoration: BoxDecoration(color: color, shape: BoxShape.circle),
         ),
         const SizedBox(width: 8),
-        Text(label, style: const TextStyle(fontWeight: FontWeight.w500, fontSize: 13)),
-        const Spacer(),
+        Expanded(child: Text(label, style: const TextStyle(fontWeight: FontWeight.w500, fontSize: 13))),
+        const SizedBox(width: 8),
         Text('${pct.toStringAsFixed(0)}%', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
       ],
     );
@@ -683,7 +731,8 @@ class _BudgetsPageState extends ConsumerState<BudgetsPage> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Text(cat.name, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                      Expanded(child: Text(cat.name, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13))),
+                      const SizedBox(width: 8),
                       Text(
                         isOver
                             ? 'Overspent'
