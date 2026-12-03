@@ -208,6 +208,8 @@ final accountsProvider =
 final activeNetWorthMinorProvider = Provider<int>((ref) {
   final accounts = ref.watch(accountsProvider.select((state) => state.accounts));
   return accounts.fold(0, (sum, account) {
-    return account.isArchived ? sum : sum + account.balanceMinorUnits;
+    return account.isArchived || account.type == 'Credit Card'
+        ? sum
+        : sum + account.balanceMinorUnits;
   });
 });
