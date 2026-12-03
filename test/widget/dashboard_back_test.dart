@@ -15,8 +15,13 @@ void main() {
         .handleAppLifecycleStateChanged(AppLifecycleState.detached));
     final messenger =
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    const activityChannel = MethodChannel('com.example.money_manager/activity');
+    messenger.setMockMethodCallHandler(activityChannel, (call) async {
+      expect(call.method, 'finishActivity');
+      exitCount++;
+      return null;
+    });
     messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
-      if (call.method == 'SystemNavigator.pop') exitCount++;
       if (call.method == 'SystemNavigator.setFrameworkHandlesBack') {
         backOwnership.add(call.arguments as bool);
       }
@@ -24,6 +29,7 @@ void main() {
     });
     addTearDown(() {
       messenger.setMockMethodCallHandler(SystemChannels.platform, null);
+      messenger.setMockMethodCallHandler(activityChannel, null);
     });
 
     final router = GoRouter(
