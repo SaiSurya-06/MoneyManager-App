@@ -1168,27 +1168,27 @@ class TransactionsNotifier extends StateNotifier<TransactionsState> {
     }
   }
 
+  void _validateBulkRows(List<Transaction> transactions) {
+    for (final tx in transactions) {
+      if (tx.title.trim().isEmpty || tx.amountMinorUnits <= 0 ||
+          !const {'income', 'expense', 'transfer'}.contains(tx.type)) {
+        throw ArgumentError('Check each transaction title, amount, and type.');
+      }
+    }
+  }
+
   Future<bool> bulkAddTransactions(List<Transaction> txList) async {
     state = state.copyWith(isLoading: true);
     try {
-      for (var tx in txList) {
-        final saved = await addTransaction(
-          accountId: tx.accountId,
-          categoryId: tx.categoryId,
-          title: tx.title,
-          amount: tx.amount,
-          type: tx.type,
-          date: tx.date,
-          note: tx.note,
-          recurrence: tx.recurrence,
-          recurrenceEndDate: tx.recurrenceEndDate,
-          isPrivate: tx.isPrivate,
-          tags: tx.tags,
-          transferToAccountId: tx.transferToAccountId,
+      _validateBulkRows(txList);
+      final ids = await _transactionDao.insertBatch(txList);
+      for (var i = 0; i < ids.length; i++) {
+        await AppDatabase.queueSyncAction(
+          'insert', 'transaction_log', ids[i], txList[i].copyWith(id: ids[i]).toMap(),
         );
-        if (!saved) throw StateError(state.errorMessage ?? 'A row could not be saved.');
       }
-      state = state.copyWith(isLoading: false);
+      await loadTransactions();
+      await _ref.read(accountsProvider.notifier).loadAccounts();
       return true;
     } catch (e) {
       state = state.copyWith(isLoading: false, errorMessage: 'Bulk add failed: $e');
@@ -1199,12 +1199,13 @@ class TransactionsNotifier extends StateNotifier<TransactionsState> {
   Future<bool> bulkUpdateTransactions(List<Transaction> oldList, List<Transaction> newList) async {
     state = state.copyWith(isLoading: true);
     try {
-      for (int i = 0; i < oldList.length; i++) {
-        if (!await updateTransaction(newList[i], oldList[i])) {
-          throw StateError(state.errorMessage ?? 'A row could not be updated.');
-        }
+      _validateBulkRows(newList);
+      await _transactionDao.updateBatch(newList, oldList);
+      for (final tx in newList) {
+        await AppDatabase.queueSyncAction('update', 'transaction_log', tx.id!, tx.toMap());
       }
-      state = state.copyWith(isLoading: false);
+      await loadTransactions();
+      await _ref.read(accountsProvider.notifier).loadAccounts();
       return true;
     } catch (e) {
       state = state.copyWith(isLoading: false, errorMessage: 'Bulk update failed: $e');
@@ -1354,52 +1355,20 @@ class TransactionsNotifier extends StateNotifier<TransactionsState> {
 
           final isPrivate = isPrivateStr == 'yes' || isPrivateStr == 'true' || isPrivateStr == '1';
 
-          // Insert the transaction log row
-          final txMap = {
-            'account_id': accountId,
-            'category_id': categoryId,
-            'title': title,
-            'amount': amount,
-            'type': type,
-            'date': dateVal,
-            'note': note.isEmpty ? null : note,
-            'recurrence': recurrence,
-            'recurrence_end_date': recurrenceEndDate?.toIso8601String().substring(0, 10),
-            'is_private': isPrivate ? 1 : 0,
-            'created_at': DateTime.now().toIso8601String(),
-          };
-
-          await txn.insert('transaction_log', txMap);
-          existingTxKeys.add(key); // Avoid duplicates within the same CSV
-
-          // Update account balance
-          if (type == 'income') {
-            await txn.rawUpdate(
-              'UPDATE account SET balance = balance + ? WHERE id = ?',
-              [amount, accountId],
-            );
-          } else if (type == 'expense') {
-            await txn.rawUpdate(
-              'UPDATE account SET balance = balance - ? WHERE id = ?',
-              [amount, accountId],
-            );
-          } else if (type == 'transfer') {
-            await txn.rawUpdate(
-              'UPDATE account SET balance = balance - ? WHERE id = ?',
-              [amount, accountId],
-            );
-            final destRegExp = RegExp(r'Transfer to target account ID: (\d+)');
-            final match = destRegExp.firstMatch(note);
-            if (match != null) {
-              final destId = int.tryParse(match.group(1) ?? '');
-              if (destId != null) {
-                await txn.rawUpdate(
-                  'UPDATE account SET balance = balance + ? WHERE id = ?',
-                  [amount, destId],
-                );
-              }
-            }
-          }
+          await _transactionDao.insertInTransaction(txn, Transaction(
+            accountId: accountId,
+            categoryId: categoryId,
+            title: title,
+            amount: amount,
+            type: type,
+            date: date,
+            note: note.isEmpty ? null : note,
+            recurrence: recurrence,
+            recurrenceEndDate: recurrenceEndDate,
+            isPrivate: isPrivate,
+            createdAt: DateTime.now(),
+          ));
+          existingTxKeys.add(key);
 
           importedCount++;
         }
@@ -1578,33 +1547,18 @@ class TransactionsNotifier extends StateNotifier<TransactionsState> {
         for (var item in items) {
           if (item.isMatched) continue;
 
-          final dateStr = item.date.toIso8601String().substring(0, 10);
-          final txMap = {
-            'account_id': accountId,
-            'category_id': otherCategoryId,
-            'title': item.description,
-            'amount': item.amount,
-            'type': item.type,
-            'date': dateStr,
-            'note': 'Imported from reconciled bank statement.',
-            'recurrence': 'none',
-            'is_private': 0,
-            'created_at': DateTime.now().toIso8601String(),
-          };
-
-          await txn.insert('transaction_log', txMap);
-
-          if (item.type == 'income') {
-            await txn.rawUpdate(
-              'UPDATE account SET balance = balance + ? WHERE id = ?',
-              [item.amount, accountId],
-            );
-          } else {
-            await txn.rawUpdate(
-              'UPDATE account SET balance = balance - ? WHERE id = ?',
-              [item.amount, accountId],
-            );
-          }
+          await _transactionDao.insertInTransaction(txn, Transaction(
+            accountId: accountId,
+            categoryId: otherCategoryId,
+            title: item.description,
+            amount: item.amount,
+            type: item.type,
+            date: item.date,
+            note: 'Imported from reconciled bank statement.',
+            recurrence: 'none',
+            isPrivate: false,
+            createdAt: DateTime.now(),
+          ));
         }
       });
 

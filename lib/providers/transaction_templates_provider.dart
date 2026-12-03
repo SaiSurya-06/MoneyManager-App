@@ -59,7 +59,12 @@ class TransactionTemplatesNotifier extends StateNotifier<TransactionTemplatesSta
         categoryId: categoryId,
         accountId: accountId,
       );
-      await db.insert('transaction_template', template.toMap());
+      await db.transaction((txn) async {
+        final accounts = await txn.query('account', columns: ['id'],
+            where: 'id = ? AND is_archived = 0', whereArgs: [accountId]);
+        if (accounts.isEmpty) throw StateError('Select an active account.');
+        await txn.insert('transaction_template', template.toMap());
+      });
       await loadTemplates();
       return true;
     } catch (e) {

@@ -11,11 +11,28 @@ class TransactionDao {
   Future<int> insertTransaction(Transaction tx, {bool restoring = false}) async {
     final db = await _dbProvider.database;
     return db.transaction((txn) async {
-      if (!restoring) await _validateAccounts(txn, tx);
-      final id = await txn.insert('transaction_log', tx.toMap());
-      await _adjustBalances(txn, tx, 1);
-      return id;
+      if (!restoring) return insertInTransaction(txn, tx);
+      return _insertAndAdjust(txn, tx);
     });
+  }
+
+  Future<int> insertInTransaction(DatabaseExecutor txn, Transaction tx) async {
+    await _validateAccounts(txn, tx);
+    return _insertAndAdjust(txn, tx);
+  }
+
+  Future<int> _insertAndAdjust(DatabaseExecutor txn, Transaction tx) async {
+    final id = await txn.insert('transaction_log', tx.toMap());
+    await _adjustBalances(txn, tx, 1);
+    return id;
+  }
+
+  Future<List<int>> insertBatch(List<Transaction> transactions) async {
+    final db = await _dbProvider.database;
+    return db.transaction((txn) async => [
+      for (final transaction in transactions)
+        await insertInTransaction(txn, transaction),
+    ]);
   }
 
   Future<bool> postDueRecurrences(DateTime today) async {
@@ -100,34 +117,51 @@ class TransactionDao {
   }
 
   Future<int> updateTransaction(Transaction newTx, Transaction oldTx) async {
+    final db = await _dbProvider.database;
+    return db.transaction((txn) => _updateInTransaction(txn, newTx, oldTx));
+  }
+
+  Future<void> updateBatch(
+      List<Transaction> updated, List<Transaction> original) async {
+    if (updated.length != original.length) {
+      throw ArgumentError('Every edit must reference an original transaction.');
+    }
+    final db = await _dbProvider.database;
+    await db.transaction((txn) async {
+      for (var index = 0; index < original.length; index++) {
+        if (await _updateInTransaction(txn, updated[index], original[index]) != 1) {
+          throw StateError('A transaction no longer exists.');
+        }
+      }
+    });
+  }
+
+  Future<int> _updateInTransaction(
+      DatabaseExecutor txn, Transaction newTx, Transaction oldTx) async {
     if (newTx.id == null || newTx.id != oldTx.id) {
       throw ArgumentError('An edit must reference the same saved transaction.');
     }
+    final saved = await _getTransaction(txn, newTx.id!);
+    if (saved == null) return 0;
 
-    final db = await _dbProvider.database;
-    return db.transaction((txn) async {
-      final saved = await _getTransaction(txn, newTx.id!);
-      if (saved == null) return 0;
+    // Compare the persisted representation so date-only fields and rounded
+    // amounts are compared with the same precision as SQLite.
+    if (!mapEquals(saved.toMap(), Transaction.fromMap(oldTx.toMap()).toMap())) {
+      throw StateError('This transaction changed. Reopen it before editing.');
+    }
 
-      // Compare the persisted representation so date-only fields and rounded
-      // amounts are compared with the same precision as SQLite.
-      if (!mapEquals(saved.toMap(), Transaction.fromMap(oldTx.toMap()).toMap())) {
-        throw StateError('This transaction changed. Reopen it before editing.');
-      }
-
-      await _validateAccounts(txn, newTx, previous: saved);
-      final count = await txn.update(
-        'transaction_log',
-        newTx.toMap(),
-        where: 'id = ?',
-        whereArgs: [newTx.id],
-      );
-      if (count != 1) throw StateError('The transaction could not be updated.');
-      await _adjustBalances(txn, saved, -1);
-      await _adjustBalances(txn, newTx, 1);
-      await _markMonthlyReportsOutdated(txn, [saved.date, newTx.date]);
-      return count;
-    });
+    await _validateAccounts(txn, newTx, previous: saved);
+    final count = await txn.update(
+      'transaction_log',
+      newTx.toMap(),
+      where: 'id = ?',
+      whereArgs: [newTx.id],
+    );
+    if (count != 1) throw StateError('The transaction could not be updated.');
+    await _adjustBalances(txn, saved, -1);
+    await _adjustBalances(txn, newTx, 1);
+    await _markMonthlyReportsOutdated(txn, [saved.date, newTx.date]);
+    return count;
   }
 
   Future<int> deleteTransaction(Transaction tx) async {

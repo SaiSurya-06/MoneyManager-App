@@ -74,12 +74,12 @@ class _BulkTransactionScreenState extends ConsumerState<BulkTransactionScreen> {
   }
 
   void _setupInitialRows() {
-    final accounts = ref.read(accountsProvider).accounts;
+    final accounts = ref.read(accountsProvider).activeAccounts;
     final categories = ref.read(categoriesProvider).categories;
 
-    if (accounts.isEmpty || categories.isEmpty) return;
+    if (categories.isEmpty || (widget.mode == BulkMode.add && accounts.isEmpty)) return;
 
-    final defaultAccount = accounts.first.id!;
+    final defaultAccount = accounts.firstOrNull?.id;
     final defaultCategory = categories.first.id!;
 
     setState(() {
@@ -101,8 +101,8 @@ class _BulkTransactionScreenState extends ConsumerState<BulkTransactionScreen> {
         }
       } else {
         // Start with 2 empty rows in Add Mode
-        _addNewRow(defaultAccount, defaultCategory);
-        _addNewRow(defaultAccount, defaultCategory);
+        _addNewRow(defaultAccount!, defaultCategory);
+        _addNewRow(defaultAccount!, defaultCategory);
       }
     });
   }
@@ -225,7 +225,9 @@ class _BulkTransactionScreenState extends ConsumerState<BulkTransactionScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final accounts = ref.watch(accountsProvider).accounts;
+    final accountState = ref.watch(accountsProvider);
+    final accounts = accountState.accounts;
+    final activeAccounts = accountState.activeAccounts;
     final categories = ref.watch(categoriesProvider).categories;
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
@@ -274,14 +276,14 @@ class _BulkTransactionScreenState extends ConsumerState<BulkTransactionScreen> {
                       },
                     ),
             ),
-            if (widget.mode == BulkMode.add && accounts.isNotEmpty && categories.isNotEmpty)
+            if (widget.mode == BulkMode.add && activeAccounts.isNotEmpty && categories.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 12.0),
                 child: Row(
                   children: [
                     Expanded(
                       child: OutlinedButton.icon(
-                        onPressed: () => _addNewRow(accounts.first.id!, categories.first.id!),
+                        onPressed: () => _addNewRow(activeAccounts.first.id!, categories.first.id!),
                         icon: const Icon(Icons.add, size: 18),
                         label: const Text('Add Another Transaction Row', style: TextStyle(fontWeight: FontWeight.bold)),
                         style: OutlinedButton.styleFrom(
@@ -310,6 +312,16 @@ class _BulkTransactionScreenState extends ConsumerState<BulkTransactionScreen> {
     Color textColor,
     bool isDark,
   ) {
+    final original = widget.initialTransactions?.where((tx) => tx.id == row.id).firstOrNull;
+    final sourceChoices = accounts.where((account) => !account.isArchived ||
+        (account.id == original?.accountId && account.id == row.accountId)).toList();
+    final destinations = accounts.where((account) => account.id != row.accountId &&
+        (!account.isArchived || (original?.type == 'transfer' &&
+         account.id == original?.effectiveDestinationAccountId &&
+         account.id == row.transferToAccountId))).toList();
+    final source = sourceChoices.any((a) => a.id == row.accountId) ? row.accountId : null;
+    final destination = destinations.any((a) => a.id == row.transferToAccountId)
+        ? row.transferToAccountId : null;
     return Container(
       margin: const EdgeInsets.only(bottom: 16.0),
       child: GlassmorphismCard(
@@ -427,7 +439,8 @@ class _BulkTransactionScreenState extends ConsumerState<BulkTransactionScreen> {
                 children: [
                   Expanded(
                     child: DropdownButtonFormField<int>(
-                      value: row.accountId,
+                      key: ValueKey(source),
+                      value: source,
                       decoration: const InputDecoration(
                         labelText: 'Account',
                         labelStyle: TextStyle(fontSize: 12),
@@ -435,10 +448,11 @@ class _BulkTransactionScreenState extends ConsumerState<BulkTransactionScreen> {
                         contentPadding: EdgeInsets.zero,
                       ),
                       style: TextStyle(color: textColor, fontSize: 13),
-                      items: accounts.map((acc) {
+                      items: sourceChoices.map((acc) {
                         return DropdownMenuItem<int>(
                           value: acc.id,
-                          child: Text(acc.name, overflow: TextOverflow.ellipsis),
+                          enabled: !acc.isArchived,
+                          child: Text(acc.isArchived ? '${acc.name} (Archived)' : acc.name, overflow: TextOverflow.ellipsis),
                         );
                       }).toList(),
                       onChanged: (val) {
@@ -483,7 +497,8 @@ class _BulkTransactionScreenState extends ConsumerState<BulkTransactionScreen> {
               if (row.type == 'transfer') ...[
                 const SizedBox(height: 16),
                 DropdownButtonFormField<int>(
-                  value: row.transferToAccountId,
+                  key: ValueKey(destination),
+                  value: destination,
                   decoration: const InputDecoration(
                     labelText: 'Destination Account',
                     labelStyle: TextStyle(fontSize: 12),
@@ -491,10 +506,11 @@ class _BulkTransactionScreenState extends ConsumerState<BulkTransactionScreen> {
                     contentPadding: EdgeInsets.zero,
                   ),
                   style: TextStyle(color: textColor, fontSize: 13),
-                  items: accounts.map((acc) {
+                  items: destinations.map((acc) {
                     return DropdownMenuItem<int>(
                       value: acc.id,
-                      child: Text(acc.name, overflow: TextOverflow.ellipsis),
+                      enabled: !acc.isArchived,
+                      child: Text(acc.isArchived ? '${acc.name} (Archived)' : acc.name, overflow: TextOverflow.ellipsis),
                     );
                   }).toList(),
                   onChanged: (val) {

@@ -825,6 +825,17 @@ class _TransactionFormState extends ConsumerState<TransactionForm> {
 
               const SizedBox(height: 16),
 
+              if (_selectedRecurrence != 'none' &&
+                  accounts.any((account) => account.isArchived &&
+                    (account.id == _selectedAccountId ||
+                     (_selectedType == 'transfer' && account.id == _selectedTargetAccountId) ||
+                     (original?.effectiveDestinationAccountId == account.id &&
+                        account.id == _selectedCreditCardAccountId))))
+                const Padding(
+                  padding: EdgeInsets.only(bottom: 12),
+                  child: Text('Recurring posting is paused. Select an active account to resume future occurrences.'),
+                ),
+
               // Target Account dropdown (Only for transfers)
               if (_selectedType == 'transfer') ...[
                 DropdownButtonFormField<int>(

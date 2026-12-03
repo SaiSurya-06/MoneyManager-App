@@ -78,8 +78,7 @@ void main() {
     await db.rawQuery('PRAGMA journal_mode = WAL');
     final dao = TransactionDao();
     final date = DateTime(2026, 11, 30);
-    Future<int> account(String name, String type, int opening,
-            {bool archived = false}) =>
+    Future<int> account(String name, String type, int opening) =>
         db.insert('account', {
           'name': name,
           'type': type,
@@ -90,13 +89,12 @@ void main() {
           'balance': opening / 100,
           'initial_balance_minor': opening,
           'balance_minor': opening,
-          'is_archived': archived ? 1 : 0,
         });
     final bank = await account('Bank', 'Bank', 2000000);
     final cash = await account('Cash', 'Cash', 500000);
     final savings = await account('Savings', 'Bank', 1000000);
     final card = await account('Card', 'Credit Card', 0);
-    final clearing = await account('Clearing', 'Bank', 300000, archived: true);
+    final clearing = await account('Clearing', 'Bank', 300000);
     final category = (await db.query('category')).first['id'] as int;
     Future<void> post(int from, double amount, String type,
         {int? to, String recurrence = 'none'}) async {
@@ -120,6 +118,8 @@ void main() {
     await post(clearing, 2000, 'transfer', to: savings);
     await post(card, 3000, 'expense');
     await post(clearing, 1000, 'transfer', to: card);
+    await db.update('account', {'is_archived': 1},
+        where: 'id = ?', whereArgs: [clearing]);
 
     final before = await fingerprints(db);
     final balances = {
