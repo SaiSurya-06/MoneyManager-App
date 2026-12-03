@@ -210,7 +210,7 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
                   
                   // 1. Summary Cards Section
                   SummaryCards(
-                    totalBalance: analyticsState.totalBalance,
+                    totalBalance: ref.watch(activeNetWorthMinorProvider) / 100,
                     monthlyIncome: analyticsState.monthlyIncome,
                     monthlyExpenses: analyticsState.monthlyExpenses,
                     netSavings: analyticsState.netSavings,
