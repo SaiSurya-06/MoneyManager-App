@@ -677,8 +677,8 @@ class _BudgetsPageState extends ConsumerState<BudgetsPage> {
           decoration: BoxDecoration(color: color, shape: BoxShape.circle),
         ),
         const SizedBox(width: 8),
-        Text(label, style: const TextStyle(fontWeight: FontWeight.w500, fontSize: 13)),
-        const Spacer(),
+        Expanded(child: Text(label, style: const TextStyle(fontWeight: FontWeight.w500, fontSize: 13))),
+        const SizedBox(width: 8),
         Text('${pct.toStringAsFixed(0)}%', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
       ],
     );
@@ -723,7 +723,8 @@ class _BudgetsPageState extends ConsumerState<BudgetsPage> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Text(cat.name, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                      Expanded(child: Text(cat.name, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13))),
+                      const SizedBox(width: 8),
                       Text(
                         isOver
                             ? 'Overspent'
