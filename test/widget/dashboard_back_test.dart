@@ -8,10 +8,18 @@ void main() {
   testWidgets('Back pops shell pages and overlays before Dashboard exit',
       (tester) async {
     var exitCount = 0;
+    var authenticated = true;
+    final backOwnership = <bool>[];
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    addTearDown(() => tester.binding
+        .handleAppLifecycleStateChanged(AppLifecycleState.detached));
     final messenger =
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
       if (call.method == 'SystemNavigator.pop') exitCount++;
+      if (call.method == 'SystemNavigator.setFrameworkHandlesBack') {
+        backOwnership.add(call.arguments as bool);
+      }
       return null;
     });
     addTearDown(() {
@@ -20,15 +28,31 @@ void main() {
 
     final router = GoRouter(
       initialLocation: '/dashboard',
+      redirect: (context, state) {
+        if (!authenticated && state.uri.path != '/login') return '/login';
+        if (authenticated && state.uri.path == '/login') return '/dashboard';
+        return null;
+      },
       routes: [
+        GoRoute(
+          path: '/login',
+          builder: (_, __) => const Scaffold(body: Text('PIN screen')),
+        ),
         GoRoute(
           path: '/detail',
           builder: (_, __) => const Scaffold(body: Text('Transaction details')),
         ),
+        GoRoute(
+          path: '/draft',
+          builder: (_, __) => const PopScope<void>(
+            canPop: false,
+            child: Scaffold(body: Text('Unsaved draft')),
+          ),
+        ),
         ShellRoute(
           builder: (_, state, child) => DashboardExitGuard(
             atDashboard: state.uri.path == '/dashboard',
-            isAuthenticated: () => true,
+            isAuthenticated: () => authenticated,
             child: child,
           ),
           routes: [
@@ -61,9 +85,21 @@ void main() {
     await tester.pumpAndSettle();
 
     Future<void> back() async {
-      await tester.binding.handlePopRoute();
+      expect(backOwnership.last, isTrue,
+          reason: 'Android must still route Back to Flutter');
+      await messenger.handlePlatformMessage(
+        SystemChannels.navigation.name,
+        SystemChannels.navigation.codec
+            .encodeMethodCall(const MethodCall('popRoute')),
+        null,
+      );
       await tester.pumpAndSettle();
     }
+
+    await back();
+    expect(find.text('Do you want to exit the app?'), findsOneWidget);
+    await tester.tap(find.text('No'));
+    await tester.pumpAndSettle();
 
     for (final destination in ['/accounts', '/ledger', '/money-map', '/more']) {
       router.go(destination);
@@ -78,6 +114,13 @@ void main() {
     await tester.pumpAndSettle();
     await back();
     expect(find.text('ledger'), findsOneWidget);
+    router.push<void>('/draft');
+    await tester.pumpAndSettle();
+    await back();
+    expect(find.text('Unsaved draft'), findsOneWidget);
+    expect(find.text('Do you want to exit the app?'), findsNothing);
+    router.pop();
+    await tester.pumpAndSettle();
     await back();
     expect(find.text('Dashboard'), findsOneWidget);
 
@@ -91,6 +134,9 @@ void main() {
     expect(confirmation, findsNothing);
     await back();
     expect(confirmation, findsOneWidget);
+    await back();
+    await back();
+    expect(confirmation, findsOneWidget);
     await tester.tap(find.text('No'));
     await tester.pumpAndSettle();
     expect(confirmation, findsNothing);
@@ -99,5 +145,15 @@ void main() {
     await tester.tap(find.text('Yes'));
     await tester.pumpAndSettle();
     expect(exitCount, 1);
+
+    router.go('/ledger');
+    await tester.pumpAndSettle();
+    authenticated = false;
+    router.refresh();
+    await tester.pumpAndSettle();
+    expect(find.text('PIN screen'), findsOneWidget);
+    expect(backOwnership.last, isFalse);
+    expect(router.canPop(), isFalse);
+    expect(confirmation, findsNothing);
   });
 }
