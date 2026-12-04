@@ -3,36 +3,37 @@
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'design_system.dart';
 
 /// ─── COLOR TOKENS ──────────────────────────────────────────────────────────
 abstract class AppColors {
   // Dark palette
-  static const darkBackground   = Color(0xFF0B0B10);
-  static const darkSurface      = Color(0xFF141420);
-  static const darkSurfaceVar   = Color(0xFF1C1C2E);
-  static const darkDivider      = Color(0xFF2A2A3E);
-  static const darkOnSurface    = Color(0xFFEAEAF0);
-  static const darkOnSurfaceMut = Color(0xFF9090A8);
+  static const darkBackground   = Color(0xFF101114);
+  static const darkSurface      = Color(0xFF1A1C21);
+  static const darkSurfaceVar   = Color(0xFF24272E);
+  static const darkDivider      = Color(0xFF32353D);
+  static const darkOnSurface    = Color(0xFFF5F5F7);
+  static const darkOnSurfaceMut = Color(0xFFA5A8B2);
 
   // Light palette
-  static const lightBackground  = Color(0xFFFFFFFF);
-  static const lightSurface     = Color(0xFFF8F9FA);
-  static const lightSurfaceVar  = Color(0xFFEDEEF2);
-  static const lightDivider     = Color(0xFFD8D9E2);
-  static const lightOnSurface   = Color(0xFF0D0D1A);
-  static const lightOnSurfaceMut= Color(0xFF5A5A72);
+  static const lightBackground  = Color(0xFFFAF9F6);
+  static const lightSurface     = Color(0xFFFFFFFF);
+  static const lightSurfaceVar  = Color(0xFFF2F0EB);
+  static const lightDivider     = Color(0xFFE3E1DB);
+  static const lightOnSurface   = Color(0xFF17191F);
+  static const lightOnSurfaceMut= Color(0xFF626873);
 
   // Semantic — shared
-  static const gold             = Color(0xFFD4AF37); // primary gold token
-  static const goldHighlightDk  = Color(0xFFFFD700); // dark-mode highlights only
-  static const goldHighlightLt  = Color(0xFFB8960C); // light-mode (contrast-safe)
+  static const gold             = Color(0xFFF5B800); // primary gold token
+  static const goldHighlightDk  = Color(0xFFFFD98B); // dark-mode highlights only
+  static const goldHighlightLt  = Color(0xFF795900); // light-mode (contrast-safe)
   static const expense          = Color(0xFFE53935);
-  static const expenseDark      = Color(0xFFC62828); // small text on light bg
-  static const income           = Color(0xFF00E676); // dark mode
-  static const incomeLight      = Color(0xFF2ECC71); // light mode
-  static const incomeLightText  = Color(0xFF1A8A4A); // body text on white
+  static const expenseDark      = Color(0xFFA8343E); // small text on light bg
+  static const income           = Color(0xFF79D6AC); // dark mode
+  static const incomeLight      = Color(0xFF176747); // light mode
+  static const incomeLightText  = Color(0xFF176747); // body text on white
   static const error            = Color(0xFFCF6679); // Material error (not expense)
-  static const shimmerBase      = Color(0xFF1C1C2E); // dark shimmer
+  static const shimmerBase      = Color(0xFF24272E); // dark shimmer
   static const shimmerHighlight = Color(0xFF2E2E45); // dark shimmer highlight
   static const shimmerBaseLt    = Color(0xFFE8E9EF); // light shimmer
   static const shimmerHighLt    = Color(0xFFF4F5F8); // light shimmer highlight
@@ -40,14 +41,14 @@ abstract class AppColors {
 
 /// ─── TYPOGRAPHY ────────────────────────────────────────────────────────────
 class AppTypography {
-  static const _base = TextStyle(fontFamily: 'Roboto', letterSpacing: 0.15);
+  static const _base = TextStyle(fontFamily: 'DM Sans', fontFamilyFallback: ['Noto Sans Devanagari'], letterSpacing: 0.15);
 
   static final displayLarge  = _base.copyWith(fontSize: 57, fontWeight: FontWeight.w300, letterSpacing: -0.25);
   static final displayMedium = _base.copyWith(fontSize: 45, fontWeight: FontWeight.w300);
-  static final headlineLarge = _base.copyWith(fontSize: 32, fontWeight: FontWeight.w600);
-  static final headlineMedium= _base.copyWith(fontSize: 28, fontWeight: FontWeight.w600);
-  static final headlineSmall = _base.copyWith(fontSize: 24, fontWeight: FontWeight.w600);
-  static final titleLarge    = _base.copyWith(fontSize: 22, fontWeight: FontWeight.w500);
+  static final headlineLarge = _base.copyWith(fontFamily: 'Manrope', fontSize: 32, fontWeight: FontWeight.w600);
+  static final headlineMedium= _base.copyWith(fontFamily: 'Manrope', fontSize: 28, fontWeight: FontWeight.w600);
+  static final headlineSmall = _base.copyWith(fontFamily: 'Manrope', fontSize: 24, fontWeight: FontWeight.w600);
+  static final titleLarge    = _base.copyWith(fontFamily: 'Manrope', fontSize: 22, fontWeight: FontWeight.w500);
   static final titleMedium   = _base.copyWith(fontSize: 16, fontWeight: FontWeight.w500, letterSpacing: 0.15);
   static final titleSmall    = _base.copyWith(fontSize: 14, fontWeight: FontWeight.w500, letterSpacing: 0.1);
   static final bodyLarge     = _base.copyWith(fontSize: 16, fontWeight: FontWeight.w400);
@@ -58,8 +59,8 @@ class AppTypography {
   static final labelSmall    = _base.copyWith(fontSize: 11, fontWeight: FontWeight.w500, letterSpacing: 0.5);
 
   // Financial-specific
-  static final netWorthValue = _base.copyWith(fontSize: 36, fontWeight: FontWeight.w700, letterSpacing: -0.5);
-  static final transactionAmount = _base.copyWith(fontSize: 16, fontWeight: FontWeight.w600);
+  static final netWorthValue = _base.copyWith(fontFamily: 'Manrope', fontFeatures: const [FontFeature.tabularFigures()], fontSize: 36, fontWeight: FontWeight.w700, letterSpacing: -0.5);
+  static final transactionAmount = _base.copyWith(fontFamily: 'Manrope', fontFeatures: const [FontFeature.tabularFigures()], fontSize: 16, fontWeight: FontWeight.w600);
   static final currencySymbol = _base.copyWith(fontSize: 14, fontWeight: FontWeight.w400);
 }
 
@@ -83,6 +84,7 @@ class AppTheme {
     final divider      = isDark ? AppColors.darkDivider      : AppColors.lightDivider;
     final incomeColor  = isDark ? AppColors.income           : AppColors.incomeLight;
     final goldHL       = isDark ? AppColors.goldHighlightDk  : AppColors.goldHighlightLt;
+    final controlBorder = isDark ? const Color(0xFF8D919B) : const Color(0xFF646A74);
 
     final colorScheme = ColorScheme(
       brightness:           brightness,
@@ -101,7 +103,7 @@ class AppTheme {
       surface:              surface,
       onSurface:            onSurface,
       surfaceContainerHighest: surfaceVar,
-      outline:              divider,
+      outline:              controlBorder,
       outlineVariant:       divider.withValues(alpha: 0.5),
       scrim:                Colors.black87,
       inverseSurface:       onSurface,
@@ -113,6 +115,7 @@ class AppTheme {
       useMaterial3:    true,
       brightness:      brightness,
       colorScheme:     colorScheme,
+      extensions:     [MoneyDesignTokens.forBrightness(brightness)],
       scaffoldBackgroundColor: background,
       canvasColor:     surface,
       cardColor:       surface,
@@ -140,13 +143,13 @@ class AppTheme {
         indicatorColor:           AppColors.gold.withValues(alpha: 0.15),
         iconTheme: WidgetStateProperty.resolveWith((states) {
           if (states.contains(WidgetState.selected)) {
-            return const IconThemeData(color: AppColors.gold, size: 24);
+            return IconThemeData(color: goldHL, size: 24);
           }
           return IconThemeData(color: onSurfaceMut, size: 24);
         }),
         labelTextStyle: WidgetStateProperty.resolveWith((states) {
           if (states.contains(WidgetState.selected)) {
-            return AppTypography.labelMedium.copyWith(color: AppColors.gold);
+            return AppTypography.labelMedium.copyWith(color: goldHL);
           }
           return AppTypography.labelMedium.copyWith(color: onSurfaceMut);
         }),
@@ -157,11 +160,11 @@ class AppTheme {
 
       bottomNavigationBarTheme: BottomNavigationBarThemeData(
         backgroundColor:      surface,
-        selectedItemColor:    AppColors.gold,
+        selectedItemColor:    goldHL,
         unselectedItemColor:  onSurfaceMut,
-        selectedIconTheme:    const IconThemeData(color: AppColors.gold, size: 24),
+        selectedIconTheme:    IconThemeData(color: goldHL, size: 24),
         unselectedIconTheme:  IconThemeData(color: onSurfaceMut, size: 24),
-        selectedLabelStyle:   AppTypography.labelMedium.copyWith(color: AppColors.gold, fontWeight: FontWeight.bold),
+        selectedLabelStyle:   AppTypography.labelMedium.copyWith(color: goldHL, fontWeight: FontWeight.bold),
         unselectedLabelStyle: AppTypography.labelMedium.copyWith(color: onSurfaceMut),
         showUnselectedLabels: true,
         type:                 BottomNavigationBarType.fixed,
@@ -172,9 +175,9 @@ class AppTheme {
       navigationRailTheme: NavigationRailThemeData(
         backgroundColor:   surface,
         indicatorColor:    AppColors.gold.withValues(alpha: 0.15),
-        selectedIconTheme: const IconThemeData(color: AppColors.gold, size: 24),
+        selectedIconTheme: IconThemeData(color: goldHL, size: 24),
         unselectedIconTheme: IconThemeData(color: onSurfaceMut, size: 24),
-        selectedLabelTextStyle: AppTypography.labelMedium.copyWith(color: AppColors.gold),
+        selectedLabelTextStyle: AppTypography.labelMedium.copyWith(color: goldHL),
         unselectedLabelTextStyle: AppTypography.labelMedium.copyWith(color: onSurfaceMut),
         elevation: 0,
       ),
@@ -203,6 +206,7 @@ class AppTheme {
           shape:              RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
           padding:            const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
           textStyle:          AppTypography.labelLarge,
+          minimumSize:       const Size(0, MoneySpacing.touch),
         ),
       ),
 
@@ -214,14 +218,16 @@ class AppTheme {
           shape:            RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
           padding:          const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
           textStyle:        AppTypography.labelLarge,
+          minimumSize:     const Size(0, MoneySpacing.touch),
         ),
       ),
 
       // ── Text Button ─────────────────────────────────────────────────────
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
-          foregroundColor: AppColors.gold,
+          foregroundColor: goldHL,
           textStyle:       AppTypography.labelLarge,
+          minimumSize:     const Size(0, MoneySpacing.touch),
           shape:           RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
         ),
       ),
@@ -265,7 +271,7 @@ class AppTheme {
         ),
         hintStyle:       AppTypography.bodyMedium.copyWith(color: onSurfaceMut),
         labelStyle:      AppTypography.bodyMedium.copyWith(color: onSurfaceMut),
-        floatingLabelStyle: AppTypography.labelMedium.copyWith(color: AppColors.gold),
+        floatingLabelStyle: AppTypography.labelMedium.copyWith(color: goldHL),
         prefixIconColor: onSurfaceMut,
         suffixIconColor: onSurfaceMut,
         errorStyle:      AppTypography.bodySmall.copyWith(color: AppColors.expense),
@@ -277,7 +283,7 @@ class AppTheme {
         selectedColor:     AppColors.gold.withValues(alpha: 0.18),
         disabledColor:     divider,
         labelStyle:        AppTypography.labelMedium.copyWith(color: onSurface),
-        secondaryLabelStyle: AppTypography.labelMedium.copyWith(color: AppColors.gold),
+        secondaryLabelStyle: AppTypography.labelMedium.copyWith(color: goldHL),
         side:              BorderSide(color: divider),
         shape:             RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         padding:           const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
@@ -387,11 +393,11 @@ class AppTheme {
 
       // ── Icon ────────────────────────────────────────────────────────────
       iconTheme: IconThemeData(color: onSurface, size: 24),
-      primaryIconTheme: const IconThemeData(color: AppColors.gold, size: 24),
+      primaryIconTheme: IconThemeData(color: goldHL, size: 24),
 
       // ── SnackBar ────────────────────────────────────────────────────────
       snackBarTheme: SnackBarThemeData(
-        backgroundColor:    isDark ? const Color(0xFF2A2A3E) : const Color(0xFF1A1A2E),
+        backgroundColor:    isDark ? const Color(0xFF32353D) : const Color(0xFF1A1A2E),
         contentTextStyle:   AppTypography.bodyMedium.copyWith(color: Colors.white),
         actionTextColor:    AppColors.gold,
         shape:              RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
@@ -402,7 +408,7 @@ class AppTheme {
       // ── Tooltip ─────────────────────────────────────────────────────────
       tooltipTheme: TooltipThemeData(
         decoration: BoxDecoration(
-          color:        isDark ? const Color(0xFF2E2E45) : const Color(0xFF2A2A3E),
+          color:        isDark ? const Color(0xFF2E2E45) : const Color(0xFF32353D),
           borderRadius: BorderRadius.circular(8),
         ),
         textStyle: AppTypography.bodySmall.copyWith(color: Colors.white),

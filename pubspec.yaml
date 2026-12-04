@@ -53,6 +53,16 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  fonts:
+    - family: Manrope
+      fonts:
+        - asset: assets/fonts/Manrope-Variable.ttf
+    - family: DM Sans
+      fonts:
+        - asset: assets/fonts/DM-Sans-Variable.ttf
+    - family: Noto Sans Devanagari
+      fonts:
+        - asset: assets/fonts/NotoSansDevanagari-Variable.ttf
   assets:
     - assets/logo.png
     - assets/gas_sync_template.js
