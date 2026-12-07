@@ -1,6 +1,9 @@
 name: Profile baseline APKs
 
 on:
+  push:
+    branches: ['feature/perf-002-stabilization']
+    paths: ['.github/workflows/profile_baselines.yml']
   workflow_dispatch:
 
 permissions:
