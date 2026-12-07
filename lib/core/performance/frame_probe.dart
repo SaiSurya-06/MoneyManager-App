@@ -1,4 +1,5 @@
 import 'dart:developer' as developer;
+import 'dart:ui' show FrameTiming;
 import 'package:flutter/widgets.dart';
 
 /// Opt in with --dart-define=PERF_TRACE=true on a profile build. Emits only
