@@ -261,6 +261,98 @@ void main() {
       expect(closing.liability, opening.liability);
     });
 
+    test('v17 upgrade keeps the real ledger and retries after rollback',
+        () async {
+      await transaction(await account('Credit Card', 0));
+      final categoriesBefore =
+          await db.query('category', columns: ['id', 'name', 'type']);
+      final transactionsBefore = await db.query('transaction_log', columns: [
+        'id',
+        'category_id',
+        'account_id',
+        'date',
+        'amount_minor',
+        'note'
+      ]);
+      final accountsBefore = await db.query('account',
+          columns: ['id', 'balance_minor', 'initial_balance_minor']);
+      await db.execute('DROP INDEX category_uncategorized_type');
+      await db.execute('ALTER TABLE category DROP COLUMN is_archived');
+      await db.execute('ALTER TABLE category DROP COLUMN is_uncategorized');
+      await db
+          .execute('ALTER TABLE account DROP COLUMN recurrence_resume_after');
+      await db.execute(
+          'ALTER TABLE transaction_log DROP COLUMN recurrence_resume_after');
+      await db.execute('DROP TABLE monthly_report_catalog');
+      await db.setVersion(17);
+      final path = db.path;
+      await database.close();
+
+      Future<Database> open({bool fail = false}) =>
+          databaseFactory.openDatabase(
+            path,
+            options: OpenDatabaseOptions(
+              version: AppDatabase.schemaVersion,
+              singleInstance: false,
+              onUpgrade: (db, from, to) async {
+                await database.upgradeDatabase(db, from, to);
+                if (fail) throw StateError('Simulated upgrade interruption');
+              },
+            ),
+          );
+      await expectLater(open(fail: true), throwsStateError);
+      final rolledBack = await databaseFactory.openDatabase(path,
+          options: OpenDatabaseOptions(singleInstance: false));
+      try {
+        expect(await rolledBack.getVersion(), 17);
+        final columns =
+            await rolledBack.rawQuery('PRAGMA table_info(category)');
+        expect(columns.map((column) => column['name']),
+            isNot(contains('is_archived')));
+        expect(
+            await rolledBack.query('transaction_log', columns: [
+              'id',
+              'category_id',
+              'account_id',
+              'date',
+              'amount_minor',
+              'note'
+            ]),
+            transactionsBefore);
+      } finally {
+        await rolledBack.close();
+      }
+
+      final upgraded = await open();
+      try {
+        await database.upgradeDatabase(upgraded, 19, AppDatabase.schemaVersion);
+        expect(await upgraded.getVersion(), AppDatabase.schemaVersion);
+        expect(
+            await upgraded.query('category', columns: ['id', 'name', 'type']),
+            categoriesBefore);
+        expect(
+            await upgraded.query('category',
+                columns: ['is_archived', 'is_uncategorized']),
+            everyElement({'is_archived': 0, 'is_uncategorized': 0}));
+        expect(
+            await upgraded.query('transaction_log', columns: [
+              'id',
+              'category_id',
+              'account_id',
+              'date',
+              'amount_minor',
+              'note'
+            ]),
+            transactionsBefore);
+        expect(
+            await upgraded.query('account',
+                columns: ['id', 'balance_minor', 'initial_balance_minor']),
+            accountsBefore);
+      } finally {
+        await upgraded.close();
+      }
+    });
+
     test('JSON round trip and v19 upgrade preserve category data', () async {
       final id = await category('Legacy v19');
       final v19 = await databaseFactory.openDatabase(inMemoryDatabasePath,

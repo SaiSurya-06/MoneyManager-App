@@ -333,15 +333,19 @@ class AppDatabase {
     if (oldVersion < 20 && newVersion >= 20) {
       final columns = await db.rawQuery('PRAGMA table_info(category)');
       if (columns.isNotEmpty) {
-        await db.execute('ALTER TABLE category ADD COLUMN is_archived INTEGER NOT NULL DEFAULT 0');
-        await db.execute('ALTER TABLE category ADD COLUMN is_uncategorized INTEGER NOT NULL DEFAULT 0');
+        final existing = columns.map((column) => column['name']).toSet();
+        for (final name in ['is_archived', 'is_uncategorized']) {
+          if (!existing.contains(name)) {
+            await db.execute('ALTER TABLE category ADD COLUMN $name INTEGER NOT NULL DEFAULT 0');
+          }
+        }
         await _createUncategorizedIndex(db);
       }
     }
   }
 
   Future<void> _createUncategorizedIndex(DatabaseExecutor db) => db.execute(
-      'CREATE UNIQUE INDEX category_uncategorized_type ON category(type) WHERE is_uncategorized = 1');
+      'CREATE UNIQUE INDEX IF NOT EXISTS category_uncategorized_type ON category(type) WHERE is_uncategorized = 1');
 
   Future<void> _createMonthlyReportCatalog(Database db) async {
     await db.execute("""
