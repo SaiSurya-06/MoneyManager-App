@@ -9,7 +9,7 @@ Gate 1 is the current scope. Gates 2–7 require explicit approval.
 | BUG-002 | Compact INR currency, full accessibility labels and narrow layout | PASS | `835a963`, four formatter and two calendar widget tests |
 | MM-001 | Positive-balance recovery on the existing Money Map engine | PASS | `756fe38`, five projection tests and overview and guide widget checks |
 | REGRESSION | Full Flutter suite and Partner snapshot Node suite | FAIL | Flutter 189 passed, 3 baseline failures, 0 skipped. Node 3 passed. See the automated test report. |
-| ANDROID | Debug build and signed in-place UAT | NOT TESTED | Build in progress. See Android manual UAT checklist. |
+| ANDROID | Debug build and signed in-place UAT | BLOCKED | ARM64 debug Build 118 verified with Android build tools. Signed upgrade and manual UAT are BLOCKED. |
 
 ## Assumptions and decisions
 

@@ -12,7 +12,7 @@
 | BUG-002 | PASS | The original formatter returned ₹1.3T. The replacement returned ₹1.3K. Four formatter tests and two calendar widget tests passed. |
 | MM-001 | PASS | Five engine tests and the overview and help checks passed. Recovery uses the first positive balance and stays within the selected month. |
 | REGRESSION | FAIL | 189 passed, 3 failed and 0 skipped. All three failures also occurred on the baseline. |
-| ANDROID | BLOCKED | Signed upgrade and Android manual UAT require an authorized matching certificate and test device. |
+| ANDROID | BLOCKED | ARM64 debug APK verified. Signed upgrade and Android manual UAT require the matching signer and a test device. |
 
 ## Revisions
 
@@ -31,7 +31,11 @@ The reconciliation test verified 3 transaction rows, a bank balance of 387,655 p
 
 See `AUTOMATED_TEST_REPORT.md` for commands, the 168/3/0 baseline and 189/3/0 candidate counts, failure names, targeted test counts and timed local probes. Full Flutter analysis had no issues. Device performance was not tested.
 
-The Android debug APK build is pending. The manual UAT checklist gives the separate debug and signed upgrade procedures, seeded cases and reconciliation record. The debug package uses the existing `.debug` suffix. Production upgrade verification needs the existing app ID, matching signer and a higher version code than Build 117.
+The debug build used Flutter 3.27.4, Corretto 17.0.21.1, Gradle 8.10.2, Android SDK 34 and NDK 27.0.12077973. The workspace trust store supported dependency downloads. The NDK and app intermediates were staged in temporary memory-backed storage for the successful retry. Repository Android configuration and dependency versions were unchanged.
+
+- **ARM64 debug build PASS.** `build/app/outputs/flutter-apk/app-debug.apk` is 89,696,148 bytes. Android build tools verified `com.example.money_manager.debug`, versionCode 118, versionName 1.1.3, APK SHA-256 `732c7aae5db608f7113d4084d04f230e097647afe931d7d1ad5e8d38c9e36b08` and debug certificate SHA-256 `0c652fa91e331ecdca316e97b8557c4b6d3f0fa6997c0b6759aac766b15ec409`. Gradle reported 155.6 s for assembleDebug.
+
+The manual UAT checklist gives the separate debug and signed upgrade procedures, seeded cases and reconciliation record. The debug package uses the existing `.debug` suffix. Production upgrade verification needs the existing app ID, matching signer and a higher version code than Build 117.
 
 ## Known limitations and deviations
 

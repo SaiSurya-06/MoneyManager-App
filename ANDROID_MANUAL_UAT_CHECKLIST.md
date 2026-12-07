@@ -1,11 +1,13 @@
 # Gate 1 Android UAT
 
+The verified ARM64 debug candidate is `build/app/outputs/flutter-apk/app-debug.apk`. Its SHA-256 is `732c7aae5db608f7113d4084d04f230e097647afe931d7d1ad5e8d38c9e36b08`.
+
 ## Prepare the test
 
 1. Use a dedicated device or emulator. Download the published `v1.1.3-build117` production APK from the repository's Releases page and record its version code and certificate with `aapt dump badging production.apk` and `apksigner verify --print-certs production.apk`.
    The verified Build 117 signer SHA-256 fingerprint is `be036266d1f5fec18450e0bf3d45ae31bdb87c9ef9581e4b742933718788feea`.
 2. Install it with `adb install production.apk`. Prepare a controlled ledger containing a bank account, a credit card with outstanding spend, planned budgets, a recurring template, and a split transaction. Seed Food and Shopping, and record counts, per-account balances, net worth, card liabilities, and spending totals. Export SQLite and JSON backups.
-3. For a fresh functional candidate, use `flutter pub get --enforce-lockfile` and `flutter build apk --debug --no-pub --build-name=1.1.3 --build-number=118`. Install with `adb install -r build/app/outputs/flutter-apk/app-debug.apk`. The debug application ID has the `.debug` suffix.
+3. Use an ARM64 device for the verified debug candidate. For a fresh functional candidate, use `flutter pub get --enforce-lockfile` and `flutter build apk --debug --target-platform android-arm64 --no-pub --build-name=1.1.3 --build-number=118`. Install with `adb install -r build/app/outputs/flutter-apk/app-debug.apk`. The debug application ID has the `.debug` suffix.
 4. For the production upgrade check, use the existing protected local release-signing configuration and run `flutter build apk --release --no-pub --build-name=1.1.3 --build-number=118`, substituting the next authorized version code if 118 is already used. Inspect `build/app/outputs/flutter-apk/app-release.apk` with `aapt dump badging` and `apksigner verify --print-certs`, then install over the test copy with `adb install -r build/app/outputs/flutter-apk/app-release.apk`. Keep the baseline installation and its data in place. Verify package `com.example.money_manager` and its certificate before installing.
 
 ## Verify
