@@ -220,6 +220,7 @@ void main() {
       final impact = await categories.deletionImpact(shopping);
       expect(impact.transactions, 3);
       expect(impact.splits, 1);
+      expect(impact.totalMinor, 24690);
 
       Future<({Map<int?, int> balances, int netWorth, int liability})>
           financials() async {

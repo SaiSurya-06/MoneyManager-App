@@ -54,10 +54,14 @@ class CategoryDao {
   static Future<CategoryDeletionImpact> _impact(
       DatabaseExecutor db, int id) async {
     final transactions = (await db.rawQuery('''
-      SELECT COUNT(*) AS count, COALESCE(SUM(amount_minor), 0) AS total,
-        COUNT(parent_id) AS splits
-      FROM transaction_log WHERE category_id = ? OR subcategory_id = ?
-    ''', [id, id])).single;
+      SELECT COUNT(*) AS count,
+        COALESCE(SUM(CASE WHEN parent.id IS NULL THEN entry.amount_minor ELSE 0 END), 0) AS total,
+        COUNT(entry.parent_id) AS splits
+      FROM transaction_log AS entry
+      LEFT JOIN transaction_log AS parent ON parent.id = entry.parent_id
+        AND (parent.category_id = ? OR parent.subcategory_id = ?)
+      WHERE entry.category_id = ? OR entry.subcategory_id = ?
+    ''', [id, id, id, id])).single;
     Future<int> count(String table, String column) async =>
         Sqflite.firstIntValue(await db
             .rawQuery('SELECT COUNT(*) FROM $table WHERE $column = ?', [id]))!;

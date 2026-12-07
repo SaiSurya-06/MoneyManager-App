@@ -25,10 +25,9 @@ class MoneyMapOverview extends StatelessWidget {
   final bool futureMonth;
   final DateTime? referenceDate;
 
-  String _format(int amount) => CurrencyFormatter.formatMinorUnits(
+  String _format(int amount) => CurrencyFormatter.formatLedgerMinorUnits(
         amount,
         currency,
-        locale: currency == 'INR' ? 'en_IN' : null,
       );
 
   @override

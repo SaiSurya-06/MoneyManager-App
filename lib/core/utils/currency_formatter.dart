@@ -26,7 +26,15 @@ class CurrencyFormatter {
         .format(locale: locale);
   }
 
-  /// Formats compact calendar amounts using integer minor units for INR.
+  /// Formats ledger amounts, whose stored scale is always 100 units per major unit.
+  static String formatLedgerMinorUnits(int minorUnits, String currencyCode) {
+    if (currencyCode.toUpperCase() == 'INR') {
+      return formatMinorUnits(minorUnits, 'INR', locale: 'en_IN');
+    }
+    return format(minorUnits / 100, currencyCode);
+  }
+
+  /// Formats compact calendar amounts from the ledger’s fixed hundredths.
   static String formatCompactMinorUnits(int minorUnits, String currencyCode,
       {String? locale}) {
     final code = currencyCode.toUpperCase();
@@ -35,7 +43,7 @@ class CurrencyFormatter {
         locale: locale,
         symbol: getSymbol(code),
         decimalDigits: 0,
-      ).format(Money.fromMinorUnits(minorUnits, code).toMajorUnits());
+      ).format(minorUnits / 100);
     }
 
     // BigInt also handles the magnitude of the smallest signed SQLite integer.

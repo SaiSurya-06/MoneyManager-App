@@ -72,4 +72,17 @@ void main() {
             locale: 'en_IN'),
         '-₹92,23,37,20,36,85,47,758.08');
   });
+  test('ledger amounts use a fixed hundredths scale for JPY and KWD', () {
+    expect(CurrencyFormatter.formatLedgerMinorUnits(130000, 'JPY'), '¥1,300');
+    expect(CurrencyFormatter.formatLedgerMinorUnits(130025, 'KWD'),
+        'KD 1,300.250');
+    expect(
+        CurrencyFormatter.formatCompactMinorUnits(130000, 'JPY',
+            locale: 'en_US'),
+        '¥1.3K');
+    expect(
+        CurrencyFormatter.formatCompactMinorUnits(130000, 'KWD',
+            locale: 'en_US'),
+        'KD 1.3K');
+  });
 }

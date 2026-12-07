@@ -207,11 +207,8 @@ class _DailySpendingCalendarState extends ConsumerState<DailySpendingCalendar> {
     Color textColor,
   ) {
     final remaining = summary.remainingMinor;
-    String format(int minor) => CurrencyFormatter.format(
-          minor / 100,
-          currency,
-          locale: currency == 'INR' ? 'en_IN' : null,
-        );
+    String format(int minor) =>
+        CurrencyFormatter.formatLedgerMinorUnits(minor, currency);
     final hasBudget = summary.totalBudgetMinor > 0;
 
     return GlassmorphismCard(
@@ -385,9 +382,8 @@ class _DailySpendingCalendarState extends ConsumerState<DailySpendingCalendar> {
     final isToday = DateUtils.isSameDay(day.date, DateTime.now());
     final status = _dayStatus(day);
     final isSelected = DateUtils.isSameDay(day.date, _selectedDate);
-    final amount = CurrencyFormatter.formatMinorUnits(
-        day.actualSpentMinor, currency,
-        locale: currency == 'INR' ? 'en_IN' : null);
+    final amount = CurrencyFormatter.formatLedgerMinorUnits(
+        day.actualSpentMinor, currency);
     void openDay() =>
         _showDayDetail(context, day, currency, isDark, accountMap, categoryMap);
     return Semantics(
@@ -477,9 +473,8 @@ class _DailySpendingCalendarState extends ConsumerState<DailySpendingCalendar> {
       itemBuilder: (context, index) {
         final day = summary.days[index];
         final status = _dayStatus(day);
-        final amount = CurrencyFormatter.formatMinorUnits(
-            day.actualSpentMinor, currency,
-            locale: currency == 'INR' ? 'en_IN' : null);
+        final amount = CurrencyFormatter.formatLedgerMinorUnits(
+            day.actualSpentMinor, currency);
         return ListTile(
           selected: DateUtils.isSameDay(day.date, _selectedDate),
           leading: Icon(day.isFuture
@@ -590,9 +585,8 @@ class _DailySpendingCalendarState extends ConsumerState<DailySpendingCalendar> {
                             label: day.isFuture
                                 ? 'Recorded eligible spending'
                                 : null,
-                            CurrencyFormatter.formatMinorUnits(
-                                day.actualSpentMinor, currency,
-                                locale: currency == 'INR' ? 'en_IN' : null),
+                            CurrencyFormatter.formatLedgerMinorUnits(
+                                day.actualSpentMinor, currency),
                             color: const Color(0xFFE53935)),
                         if (!day.isFuture) ...[
                           const Divider(height: 14),

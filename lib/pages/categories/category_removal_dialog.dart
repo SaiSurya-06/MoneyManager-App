@@ -44,7 +44,7 @@ Future<bool> confirmCategoryRemoval(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text('${impact.transactions} transactions totaling '
-                      '${CurrencyFormatter.formatMinorUnits(impact.totalMinor, currency, locale: currency == 'INR' ? 'en_IN' : null)}'),
+                      '${CurrencyFormatter.formatLedgerMinorUnits(impact.totalMinor, currency)}'),
                   Text('${impact.budgets} budgets (used by Money Map)'),
                   Text('${impact.templates} transaction templates'),
                   Text('${impact.splits} split items'),
