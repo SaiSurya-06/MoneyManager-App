@@ -292,11 +292,6 @@ class _DailySpendingCalendarState extends ConsumerState<DailySpendingCalendar> {
     Map<int?, String> accountMap,
     Map<int?, String> categoryMap,
   ) {
-    final compactAmount = NumberFormat.compactCurrency(
-      locale: currency == 'INR' ? 'en_IN' : null,
-      symbol: CurrencyFormatter.getSymbol(currency),
-      decimalDigits: 0,
-    );
     final firstDayOfWeek =
         DateTime(_selectedMonthDate.year, _selectedMonthDate.month, 1)
             .weekday; // 1 = Mon, 7 = Sun
@@ -342,8 +337,16 @@ class _DailySpendingCalendarState extends ConsumerState<DailySpendingCalendar> {
             }
             final dayIndex = index - offset;
             final day = summary.days[dayIndex];
-            return _buildDayCell(context, day, currency, isDark, textColor,
-                accountMap, categoryMap, compactAmount.format(day.actualSpent));
+            return _buildDayCell(
+                context,
+                day,
+                currency,
+                isDark,
+                textColor,
+                accountMap,
+                categoryMap,
+                CurrencyFormatter.formatCompactMinorUnits(
+                    day.actualSpentMinor, currency));
           },
         ),
       ],
@@ -382,15 +385,20 @@ class _DailySpendingCalendarState extends ConsumerState<DailySpendingCalendar> {
     final isToday = DateUtils.isSameDay(day.date, DateTime.now());
     final status = _dayStatus(day);
     final isSelected = DateUtils.isSameDay(day.date, _selectedDate);
+    final amount = CurrencyFormatter.formatMinorUnits(
+        day.actualSpentMinor, currency,
+        locale: currency == 'INR' ? 'en_IN' : null);
+    void openDay() =>
+        _showDayDetail(context, day, currency, isDark, accountMap, categoryMap);
     return Semantics(
       selected: isSelected,
       button: true,
-      label:
-          '${DateFormat.yMMMd().format(day.date)}, $status, ${CurrencyFormatter.format(day.actualSpent, currency)} spent',
+      excludeSemantics: true,
+      onTap: openDay,
+      label: '${DateFormat.yMMMd().format(day.date)}, $status, $amount spent',
       child: InkWell(
         borderRadius: BorderRadius.circular(10),
-        onTap: () => _showDayDetail(
-            context, day, currency, isDark, accountMap, categoryMap),
+        onTap: openDay,
         child: Container(
           decoration: BoxDecoration(
             color: cellColor,
@@ -428,18 +436,19 @@ class _DailySpendingCalendarState extends ConsumerState<DailySpendingCalendar> {
                     ),
                 ],
               ),
-              if (!day.isFuture) ...[
-                Text(
-                  compactAmount,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 9,
-                    fontWeight: FontWeight.bold,
-                    color: badgeColor,
+              if (!day.isFuture)
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    compactAmount,
+                    maxLines: 1,
+                    style: TextStyle(
+                      fontSize: 9,
+                      fontWeight: FontWeight.bold,
+                      color: badgeColor,
+                    ),
                   ),
                 ),
-              ],
             ],
           ),
         ),
@@ -468,7 +477,9 @@ class _DailySpendingCalendarState extends ConsumerState<DailySpendingCalendar> {
       itemBuilder: (context, index) {
         final day = summary.days[index];
         final status = _dayStatus(day);
-        final amount = CurrencyFormatter.format(day.actualSpent, currency);
+        final amount = CurrencyFormatter.formatMinorUnits(
+            day.actualSpentMinor, currency,
+            locale: currency == 'INR' ? 'en_IN' : null);
         return ListTile(
           selected: DateUtils.isSameDay(day.date, _selectedDate),
           leading: Icon(day.isFuture
@@ -579,7 +590,9 @@ class _DailySpendingCalendarState extends ConsumerState<DailySpendingCalendar> {
                             label: day.isFuture
                                 ? 'Recorded eligible spending'
                                 : null,
-                            CurrencyFormatter.format(day.actualSpent, currency),
+                            CurrencyFormatter.formatMinorUnits(
+                                day.actualSpentMinor, currency,
+                                locale: currency == 'INR' ? 'en_IN' : null),
                             color: const Color(0xFFE53935)),
                         if (!day.isFuture) ...[
                           const Divider(height: 14),

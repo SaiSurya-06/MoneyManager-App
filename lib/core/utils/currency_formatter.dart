@@ -1,3 +1,5 @@
+import 'package:intl/intl.dart';
+
 import 'money.dart';
 
 class CurrencyFormatter {
@@ -12,9 +14,65 @@ class CurrencyFormatter {
   }
 
   /// Formats exact integer minor units directly.
-  static String formatMinorUnits(int minorUnits, String currencyCode, {String? locale}) {
-    return Money.fromMinorUnits(minorUnits, currencyCode).format(locale: locale);
+  static String formatMinorUnits(int minorUnits, String currencyCode,
+      {String? locale}) {
+    if (currencyCode.toUpperCase() == 'INR' && locale == 'en_IN') {
+      final whole = _indianDecimal.format((minorUnits ~/ 100).abs());
+      final paise = minorUnits.remainder(100).abs().toString().padLeft(2, '0');
+      final sign = minorUnits < 0 ? '-' : '';
+      return '$sign₹$whole.$paise';
+    }
+    return Money.fromMinorUnits(minorUnits, currencyCode)
+        .format(locale: locale);
   }
+
+  /// Formats compact calendar amounts using integer minor units for INR.
+  static String formatCompactMinorUnits(int minorUnits, String currencyCode,
+      {String? locale}) {
+    final code = currencyCode.toUpperCase();
+    if (code != 'INR') {
+      return NumberFormat.compactCurrency(
+        locale: locale,
+        symbol: getSymbol(code),
+        decimalDigits: 0,
+      ).format(Money.fromMinorUnits(minorUnits, code).toMajorUnits());
+    }
+
+    // BigInt also handles the magnitude of the smallest signed SQLite integer.
+    final amount = BigInt.from(minorUnits).abs();
+    BigInt roundBy(int divisor) {
+      final unit = BigInt.from(divisor);
+      return (amount + unit ~/ BigInt.two) ~/ unit;
+    }
+
+    final whole = roundBy(100);
+    final sign = minorUnits < 0 && whole != BigInt.zero ? '-' : '';
+    if (whole < BigInt.from(1000)) return '$sign₹$whole';
+
+    final (suffix, divisor) = amount >= _crorePromotion
+        ? ('Cr', 100000000)
+        : amount >= _lakhPromotion
+            ? ('L', 1000000)
+            : ('K', 10000);
+    var tenths = roundBy(divisor);
+    // Keep the specified crore cutoff even when lakh rounding reaches 100.0.
+    if (suffix == 'L' && tenths == BigInt.from(1000)) {
+      tenths = BigInt.from(999);
+    }
+    final units = tenths ~/ BigInt.from(10);
+    final digit = tenths.remainder(BigInt.from(10));
+    final separator = (locale == null || locale == 'en_IN'
+            ? _indianDecimal
+            : NumberFormat.decimalPattern(locale))
+        .symbols
+        .DECIMAL_SEP;
+    final fraction = digit == BigInt.zero ? '' : '$separator$digit';
+    return '$sign₹$units$fraction$suffix';
+  }
+
+  static final _indianDecimal = NumberFormat.decimalPattern('en_IN');
+  static final _crorePromotion = BigInt.from(999950000);
+  static final _lakhPromotion = BigInt.from(9995000);
 
   /// Returns the currency symbol for the given currency code.
   static String getSymbol(String currencyCode) {
