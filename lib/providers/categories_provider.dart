@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/database/daos/category_dao.dart';
 import '../models/category.dart';
 import 'transactions_provider.dart';
+import 'budgets_provider.dart';
 
 class CategoriesState {
   final List<Category> categories;
@@ -13,6 +14,23 @@ class CategoriesState {
     this.isLoading = false,
     this.errorMessage,
   });
+
+  List<Category> get availableCategories =>
+      categories.where((category) => categoryIsAvailable(category)).toList();
+
+  bool categoryIsAvailable(Category category) {
+    final ancestors = <int?>{category.id};
+    var current = category;
+    while (true) {
+      if (current.isArchived) return false;
+      final parentId = current.parentId;
+      if (parentId == null) return true;
+      if (!ancestors.add(parentId)) return false;
+      final parent = categories.where((item) => item.id == parentId).firstOrNull;
+      if (parent == null) return false;
+      current = parent;
+    }
+  }
 
   CategoriesState copyWith({
     List<Category>? categories,
@@ -67,13 +85,34 @@ class CategoriesNotifier extends StateNotifier<CategoriesState> {
     }
   }
 
-  Future<bool> deleteCategory(int id) async {
+  Future<CategoryDeletionImpact> deletionImpact(int id) => _categoryDao.deletionImpact(id);
+
+  Future<bool> restoreCategory(int id) async {
     try {
-      final rowsDeleted = await _categoryDao.deleteCategory(id);
+      if (await _categoryDao.restoreCategory(id) == 0) return false;
+      await loadCategories();
+      return true;
+    } catch (e) {
+      state = state.copyWith(errorMessage: 'Could not restore category: $e');
+      return false;
+    }
+  }
+
+  Future<bool> deleteCategory(int id, {
+    required CategoryRemoval action,
+    required CategoryDeletionImpact confirmedImpact,
+    int? destinationId,
+  }) async {
+    try {
+      final rowsDeleted = await _categoryDao.deleteCategory(id,
+          action: action, destinationId: destinationId, confirmedImpact: confirmedImpact);
       if (rowsDeleted > 0) {
         await loadCategories();
         // Refresh transaction list since category mapping has changed
-        _ref.read(transactionsProvider.notifier).loadTransactions();
+        await Future.wait([
+          _ref.read(transactionsProvider.notifier).loadTransactions(),
+          _ref.read(budgetsProvider.notifier).loadBudgetsForCurrentMonth(),
+        ]);
         return true;
       }
       state = state.copyWith(errorMessage: 'Failed to delete category.');

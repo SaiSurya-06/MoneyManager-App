@@ -175,7 +175,7 @@ class TransactionDao {
     if (count != 1) throw StateError('The transaction could not be updated.');
     await _adjustBalances(txn, saved, -1);
     await _adjustBalances(txn, newTx, 1);
-    await _markMonthlyReportsOutdated(txn, [saved.date, newTx.date]);
+    await markMonthlyReportsOutdated(txn, [saved.date, newTx.date]);
     return count;
   }
 
@@ -195,11 +195,11 @@ class TransactionDao {
     final count = await db.delete('transaction_log', where: 'id = ?', whereArgs: [id]);
     if (count != 1) throw StateError('The transaction could not be deleted.');
     await _adjustBalances(db, saved, -1);
-    await _markMonthlyReportsOutdated(db, [saved.date]);
+    await markMonthlyReportsOutdated(db, [saved.date]);
     return count;
   }
 
-  Future<void> _markMonthlyReportsOutdated(
+  static Future<void> markMonthlyReportsOutdated(
     DatabaseExecutor db, List<DateTime> dates,
   ) async {
     final tables = await db.rawQuery(

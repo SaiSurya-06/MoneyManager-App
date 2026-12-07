@@ -13,7 +13,7 @@
 | Package resolution | `flutter pub get --enforce-lockfile` returned `Got dependencies!` and kept the lockfile unchanged. |
 | Static analysis | `flutter analyze --no-pub --fatal-infos` returned `No issues found! (ran in 51.4s)` after moving analyzer state into the writable workspace. |
 | Verification environment | `flutter doctor -v` initially reported no Android SDK or Android Studio. Java 21.0.13 is available locally. CI pins Java 17. |
-| Baseline suite | The first host run detected the known premium error golden mismatch and absent `libsqlite3.so`. The unmodified baseline is being retested against the existing system SQLite library in an independent checkout. See the Gate 1 report for final counts. |
+| Baseline suite | The first host run detected the known premium error golden mismatch and absent `libsqlite3.so`. After exposing the system SQLite library under the required SONAME, the independent unmodified checkout completed with 168 passing, 3 failing, and 0 skipped tests. Failures were the host golden, the salted PIN sign-in test (30-second timeout), and the Partner host invitation test (120-second timeout). |
 
 ## Schema migrations
 

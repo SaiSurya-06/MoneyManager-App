@@ -26,6 +26,10 @@ mixin _$Category {
   String get color => throw _privateConstructorUsedError;
   @JsonKey(name: 'is_default')
   bool get isDefault => throw _privateConstructorUsedError;
+  @JsonKey(name: 'is_archived')
+  bool get isArchived => throw _privateConstructorUsedError;
+  @JsonKey(name: 'is_uncategorized')
+  bool get isUncategorized => throw _privateConstructorUsedError;
   String get type => throw _privateConstructorUsedError;
   @JsonKey(name: 'parent_id')
   int? get parentId => throw _privateConstructorUsedError;
@@ -55,6 +59,8 @@ abstract class $CategoryCopyWith<$Res> {
       String icon,
       String color,
       @JsonKey(name: 'is_default') bool isDefault,
+      @JsonKey(name: 'is_archived') bool isArchived,
+      @JsonKey(name: 'is_uncategorized') bool isUncategorized,
       String type,
       @JsonKey(name: 'parent_id') int? parentId,
       @JsonKey(name: 'spending_limit') double? spendingLimit,
@@ -81,6 +87,8 @@ class _$CategoryCopyWithImpl<$Res, $Val extends Category>
     Object? icon = null,
     Object? color = null,
     Object? isDefault = null,
+    Object? isArchived = null,
+    Object? isUncategorized = null,
     Object? type = null,
     Object? parentId = freezed,
     Object? spendingLimit = freezed,
@@ -106,6 +114,14 @@ class _$CategoryCopyWithImpl<$Res, $Val extends Category>
       isDefault: null == isDefault
           ? _value.isDefault
           : isDefault // ignore: cast_nullable_to_non_nullable
+              as bool,
+      isArchived: null == isArchived
+          ? _value.isArchived
+          : isArchived // ignore: cast_nullable_to_non_nullable
+              as bool,
+      isUncategorized: null == isUncategorized
+          ? _value.isUncategorized
+          : isUncategorized // ignore: cast_nullable_to_non_nullable
               as bool,
       type: null == type
           ? _value.type
@@ -141,6 +157,8 @@ abstract class _$$CategoryImplCopyWith<$Res>
       String icon,
       String color,
       @JsonKey(name: 'is_default') bool isDefault,
+      @JsonKey(name: 'is_archived') bool isArchived,
+      @JsonKey(name: 'is_uncategorized') bool isUncategorized,
       String type,
       @JsonKey(name: 'parent_id') int? parentId,
       @JsonKey(name: 'spending_limit') double? spendingLimit,
@@ -165,6 +183,8 @@ class __$$CategoryImplCopyWithImpl<$Res>
     Object? icon = null,
     Object? color = null,
     Object? isDefault = null,
+    Object? isArchived = null,
+    Object? isUncategorized = null,
     Object? type = null,
     Object? parentId = freezed,
     Object? spendingLimit = freezed,
@@ -190,6 +210,14 @@ class __$$CategoryImplCopyWithImpl<$Res>
       isDefault: null == isDefault
           ? _value.isDefault
           : isDefault // ignore: cast_nullable_to_non_nullable
+              as bool,
+      isArchived: null == isArchived
+          ? _value.isArchived
+          : isArchived // ignore: cast_nullable_to_non_nullable
+              as bool,
+      isUncategorized: null == isUncategorized
+          ? _value.isUncategorized
+          : isUncategorized // ignore: cast_nullable_to_non_nullable
               as bool,
       type: null == type
           ? _value.type
@@ -220,6 +248,8 @@ class _$CategoryImpl extends _Category {
       required this.icon,
       required this.color,
       @JsonKey(name: 'is_default') required this.isDefault,
+      @JsonKey(name: 'is_archived') this.isArchived = false,
+      @JsonKey(name: 'is_uncategorized') this.isUncategorized = false,
       this.type = 'both',
       @JsonKey(name: 'parent_id') this.parentId,
       @JsonKey(name: 'spending_limit') this.spendingLimit,
@@ -241,6 +271,12 @@ class _$CategoryImpl extends _Category {
   @JsonKey(name: 'is_default')
   final bool isDefault;
   @override
+  @JsonKey(name: 'is_archived')
+  final bool isArchived;
+  @override
+  @JsonKey(name: 'is_uncategorized')
+  final bool isUncategorized;
+  @override
   @JsonKey()
   final String type;
   @override
@@ -255,7 +291,7 @@ class _$CategoryImpl extends _Category {
 
   @override
   String toString() {
-    return 'Category(id: $id, name: $name, icon: $icon, color: $color, isDefault: $isDefault, type: $type, parentId: $parentId, spendingLimit: $spendingLimit, darkColor: $darkColor)';
+    return 'Category(id: $id, name: $name, icon: $icon, color: $color, isDefault: $isDefault, isArchived: $isArchived, isUncategorized: $isUncategorized, type: $type, parentId: $parentId, spendingLimit: $spendingLimit, darkColor: $darkColor)';
   }
 
   @override
@@ -269,6 +305,10 @@ class _$CategoryImpl extends _Category {
             (identical(other.color, color) || other.color == color) &&
             (identical(other.isDefault, isDefault) ||
                 other.isDefault == isDefault) &&
+            (identical(other.isArchived, isArchived) ||
+                other.isArchived == isArchived) &&
+            (identical(other.isUncategorized, isUncategorized) ||
+                other.isUncategorized == isUncategorized) &&
             (identical(other.type, type) || other.type == type) &&
             (identical(other.parentId, parentId) ||
                 other.parentId == parentId) &&
@@ -281,7 +321,7 @@ class _$CategoryImpl extends _Category {
   @JsonKey(includeFromJson: false, includeToJson: false)
   @override
   int get hashCode => Object.hash(runtimeType, id, name, icon, color, isDefault,
-      type, parentId, spendingLimit, darkColor);
+      isArchived, isUncategorized, type, parentId, spendingLimit, darkColor);
 
   /// Create a copy of Category
   /// with the given fields replaced by the non-null parameter values.
@@ -306,6 +346,8 @@ abstract class _Category extends Category {
       required final String icon,
       required final String color,
       @JsonKey(name: 'is_default') required final bool isDefault,
+      @JsonKey(name: 'is_archived') final bool isArchived,
+      @JsonKey(name: 'is_uncategorized') final bool isUncategorized,
       final String type,
       @JsonKey(name: 'parent_id') final int? parentId,
       @JsonKey(name: 'spending_limit') final double? spendingLimit,
@@ -326,6 +368,12 @@ abstract class _Category extends Category {
   @override
   @JsonKey(name: 'is_default')
   bool get isDefault;
+  @override
+  @JsonKey(name: 'is_archived')
+  bool get isArchived;
+  @override
+  @JsonKey(name: 'is_uncategorized')
+  bool get isUncategorized;
   @override
   String get type;
   @override

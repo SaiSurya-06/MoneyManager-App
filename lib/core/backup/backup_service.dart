@@ -254,6 +254,21 @@ class BackupService {
     for (final table in tables) {
       if (!existing.contains(table)) continue;
       final rows = await db.query(table);
+      if (table == 'category') {
+        final flags = <Map<String, Object?>>[];
+        data[table] = rows.map((row) {
+          final category = Map<String, Object?>.of(row);
+          final archived = category.remove('is_archived') == 1;
+          final uncategorized = category.remove('is_uncategorized') == 1;
+          if (archived || uncategorized) {
+            flags.add({'id': category['id'], 'archived': archived,
+                'uncategorized': uncategorized});
+          }
+          return category;
+        }).toList();
+        if (flags.isNotEmpty) data['category_flags'] = flags;
+        continue;
+      }
       if (table != 'account') {
         data[table] = rows;
         continue;
@@ -364,6 +379,31 @@ class BackupService {
             throw const FormatException('Invalid credit card billing configuration.');
           }
           account['billing_configuration'] = configuration;
+        }
+      }
+      final flags = data['category_flags'];
+      if (flags != null) {
+        final categories = imported['category'];
+        if (flags is! List || categories == null) {
+          throw const FormatException('Category flags require backed-up categories.');
+        }
+        final byId = {for (final row in categories) row['id']: row};
+        final seen = <int>{};
+        for (final item in flags) {
+          if (item is! Map<String, dynamic>) {
+            throw const FormatException('Invalid category flags.');
+          }
+          final id = item['id'];
+          final category = byId[id];
+          final archived = item['archived'];
+          final uncategorized = item['uncategorized'];
+          if (id is! int || category == null || !seen.add(id) ||
+              archived is! bool || uncategorized is! bool ||
+              (archived && uncategorized)) {
+            throw const FormatException('Invalid category flags.');
+          }
+          category['is_archived'] = archived ? 1 : 0;
+          category['is_uncategorized'] = uncategorized ? 1 : 0;
         }
       }
       final sourceProfiles = imported.remove('user_profile') ?? const [];

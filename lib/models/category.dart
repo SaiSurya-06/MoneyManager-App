@@ -13,23 +13,36 @@ class Category with _$Category {
     required String icon,
     required String color,
     @JsonKey(name: 'is_default') required bool isDefault,
+    @JsonKey(name: 'is_archived') @Default(false) bool isArchived,
+    @JsonKey(name: 'is_uncategorized') @Default(false) bool isUncategorized,
     @Default('both') String type,
     @JsonKey(name: 'parent_id') int? parentId,
     @JsonKey(name: 'spending_limit') double? spendingLimit,
     @JsonKey(name: 'dark_color') String? darkColor,
   }) = _Category;
 
-  factory Category.fromJson(Map<String, dynamic> json) => _$CategoryFromJson(json);
+  factory Category.fromJson(Map<String, dynamic> json) =>
+      _$CategoryFromJson(json);
+
+  bool get isManaged =>
+      isUncategorized ||
+      (isDefault &&
+          const {'Other', 'Credit Card Payment', 'Total Budget'}
+              .contains(name));
 
   Map<String, dynamic> toMap() {
     final map = toJson();
     map['is_default'] = isDefault ? 1 : 0;
+    map['is_archived'] = isArchived ? 1 : 0;
+    map['is_uncategorized'] = isUncategorized ? 1 : 0;
     return map;
   }
 
   factory Category.fromMap(Map<String, dynamic> map) {
     final adjustedMap = Map<String, dynamic>.from(map);
     adjustedMap['is_default'] = (map['is_default'] as int) == 1;
+    adjustedMap['is_archived'] = map['is_archived'] == 1;
+    adjustedMap['is_uncategorized'] = map['is_uncategorized'] == 1;
     return Category.fromJson(adjustedMap);
   }
 }

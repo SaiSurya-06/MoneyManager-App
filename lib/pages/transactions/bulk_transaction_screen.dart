@@ -75,7 +75,7 @@ class _BulkTransactionScreenState extends ConsumerState<BulkTransactionScreen> {
 
   void _setupInitialRows() {
     final accounts = ref.read(accountsProvider).activeAccounts;
-    final categories = ref.read(categoriesProvider).categories;
+    final categories = ref.read(categoriesProvider).availableCategories;
 
     if (categories.isEmpty || (widget.mode == BulkMode.add && accounts.isEmpty)) return;
 
@@ -228,7 +228,8 @@ class _BulkTransactionScreenState extends ConsumerState<BulkTransactionScreen> {
     final accountState = ref.watch(accountsProvider);
     final accounts = accountState.accounts;
     final activeAccounts = accountState.activeAccounts;
-    final categories = ref.watch(categoriesProvider).categories;
+    final categoriesState = ref.watch(categoriesProvider);
+    final categories = categoriesState.availableCategories;
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     final bg = isDark ? const Color(0xFF0F0F11) : const Color(0xFFF3F4F6);
@@ -272,7 +273,11 @@ class _BulkTransactionScreenState extends ConsumerState<BulkTransactionScreen> {
                       itemCount: _rows.length,
                       itemBuilder: (context, index) {
                         final row = _rows[index];
-                        return _buildRowCard(index, row, accounts, categories, cardBg, textColor, isDark);
+                        final archived = categoriesState.categories.where(
+                            (category) => category.id == row.categoryId &&
+                                !categoriesState.categoryIsAvailable(category));
+                        return _buildRowCard(index, row, accounts,
+                            [...categories, ...archived], cardBg, textColor, isDark);
                       },
                     ),
             ),

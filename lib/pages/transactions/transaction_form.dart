@@ -134,6 +134,7 @@ class _TransactionFormState extends ConsumerState<TransactionForm> {
         _isSplitMode = true;
         _splits = splits.map((s) => {
           'categoryId': s.categoryId,
+          'originalCategoryId': s.categoryId,
           'amount': s.amount,
           'note': s.note ?? '',
           'tags': s.tags,
@@ -223,7 +224,7 @@ class _TransactionFormState extends ConsumerState<TransactionForm> {
     final title = text.trim();
     if (title.isEmpty) return;
 
-    final categories = ref.read(categoriesProvider).categories;
+    final categories = ref.read(categoriesProvider).availableCategories;
     final transactions = ref.read(transactionsProvider).transactions;
     final filteredCategories = categories.where((cat) {
       if (_selectedType == 'income') {
@@ -329,6 +330,23 @@ class _TransactionFormState extends ConsumerState<TransactionForm> {
       (c) => c.id == _selectedCategoryId,
       orElse: () => const Category(id: -1, name: '', icon: '', color: '', isDefault: false, type: 'both'),
     );
+    final categoryState = ref.read(categoriesProvider);
+    final original = widget.transaction;
+    bool canUseCategory(int? id, int? previousId) =>
+        categories.any((category) => category.id == id &&
+            (categoryState.categoryIsAvailable(category) ||
+                (original != null && previousId == id && original.type == _selectedType)));
+    if (_selectedType != 'transfer') {
+      final validCategory = canUseCategory(_selectedCategoryId, original?.categoryId);
+      final validSubcategory = _selectedSubcategoryId == null ||
+          canUseCategory(_selectedSubcategoryId, original?.subcategoryId);
+      final validSplits = !_isSplitMode || _splits.every((split) =>
+          canUseCategory(split['categoryId'] as int?, split['originalCategoryId'] as int?));
+      if (!validCategory || !validSubcategory || !validSplits) {
+        ToastNotification.show(context, 'Choose an available category.', isError: true);
+        return;
+      }
+    }
     final isCreditCardPayment = _selectedType != 'transfer' && selectedCategory.name.toLowerCase() == 'credit card payment';
 
     if (_selectedType == 'transfer') {
@@ -533,7 +551,11 @@ class _TransactionFormState extends ConsumerState<TransactionForm> {
     final categoriesState = ref.watch(categoriesProvider);
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
-    final allCategories = categoriesState.categories;
+    final existing = widget.transaction;
+    final allCategories = categoriesState.categories.where((category) =>
+        categoriesState.categoryIsAvailable(category) ||
+        (category.id == existing?.categoryId && category.id == _selectedCategoryId) ||
+        (category.id == existing?.subcategoryId && category.id == _selectedSubcategoryId)).toList();
     final isLoadingCategories = categoriesState.isLoading;
 
     final filteredCategories = allCategories.where((cat) {
@@ -1222,6 +1244,12 @@ class _TransactionFormState extends ConsumerState<TransactionForm> {
                 const SizedBox(height: 8),
                 ...List.generate(_splits.length, (idx) {
                   final split = _splits[idx];
+                  final splitCategoryId = split['categoryId'] as int?;
+                  final splitChoices = categoriesState.categories.where((category) =>
+                      (filteredCategories.contains(category) &&
+                          categoriesState.categoryIsAvailable(category)) ||
+                      (category.id == splitCategoryId &&
+                          category.id == split['originalCategoryId'])).toList();
                   return Container(
                     margin: const EdgeInsets.only(bottom: 12),
                     padding: const EdgeInsets.all(12),
@@ -1238,10 +1266,11 @@ class _TransactionFormState extends ConsumerState<TransactionForm> {
                             Expanded(
                               flex: 3,
                               child: DropdownButtonFormField<int>(
-                                value: split['categoryId'] as int?,
+                                value: splitChoices.any((category) => category.id == splitCategoryId)
+                                    ? splitCategoryId : null,
                                 decoration: const InputDecoration(labelText: 'Split Category', contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 8)),
                                 dropdownColor: isDark ? const Color(0xFF1E1E2E) : Colors.white,
-                                items: filteredCategories.map((cat) {
+                                items: splitChoices.map((cat) {
                                   return DropdownMenuItem(value: cat.id, child: Text(cat.name));
                                 }).toList(),
                                 onChanged: (val) {
@@ -1536,7 +1565,7 @@ class _TransactionFormState extends ConsumerState<TransactionForm> {
             // Re-evaluate defaults on type change
             final categoriesState = ref.read(categoriesProvider);
             if (!categoriesState.isLoading) {
-              final filtered = categoriesState.categories.where((cat) {
+              final filtered = categoriesState.availableCategories.where((cat) {
                 if (cat.parentId != null) return false;
                 if (_selectedType == 'income') {
                   return cat.type == 'income' || cat.type == 'both' || cat.type == 'person';
@@ -1767,7 +1796,7 @@ class _TransactionFormState extends ConsumerState<TransactionForm> {
   void _showQuickAddSubcategoryDialog(BuildContext context) {
     if (_selectedCategoryId == null) return;
 
-    final allCats = ref.read(categoriesProvider).categories;
+    final allCats = ref.read(categoriesProvider).availableCategories;
     final parentCat = allCats.firstWhere(
       (c) => c.id == _selectedCategoryId,
       orElse: () => const Category(name: '', icon: 'category', color: '757575', isDefault: false),

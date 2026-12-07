@@ -6,7 +6,7 @@ import 'package:path/path.dart';
 import 'package:path_provider/path_provider.dart';
 
 class AppDatabase {
-  static const schemaVersion = 19;
+  static const schemaVersion = 20;
   static final AppDatabase instance = AppDatabase._init();
   static Database? _database;
   Completer<void>? _replacement;
@@ -330,7 +330,18 @@ class AppDatabase {
       }
       await _createMonthlyReportCatalog(db);
     }
+    if (oldVersion < 20 && newVersion >= 20) {
+      final columns = await db.rawQuery('PRAGMA table_info(category)');
+      if (columns.isNotEmpty) {
+        await db.execute('ALTER TABLE category ADD COLUMN is_archived INTEGER NOT NULL DEFAULT 0');
+        await db.execute('ALTER TABLE category ADD COLUMN is_uncategorized INTEGER NOT NULL DEFAULT 0');
+        await _createUncategorizedIndex(db);
+      }
+    }
   }
+
+  Future<void> _createUncategorizedIndex(DatabaseExecutor db) => db.execute(
+      'CREATE UNIQUE INDEX category_uncategorized_type ON category(type) WHERE is_uncategorized = 1');
 
   Future<void> _createMonthlyReportCatalog(Database db) async {
     await db.execute("""
@@ -789,9 +800,13 @@ class AppDatabase {
         parent_id INTEGER,
         spending_limit REAL,
         spending_limit_minor INTEGER,
-        dark_color TEXT
+        dark_color TEXT,
+        is_archived INTEGER NOT NULL DEFAULT 0,
+        is_uncategorized INTEGER NOT NULL DEFAULT 0
       )
     ''');
+
+    await _createUncategorizedIndex(db);
 
     // 4. Transaction Table
     await db.execute('''

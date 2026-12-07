@@ -100,16 +100,16 @@ void main() {
     await db.close();
   });
 
-  test('category deletion reassigns references without deleting ledger rows', () async {
+  test('explicit category reassignment preserves ledger rows and rolls back on deletion failure', () async {
     await db.execute('PRAGMA foreign_keys = ON');
     await db.execute('ALTER TABLE category ADD COLUMN parent_id INTEGER');
     await db.execute('''
       CREATE TABLE budget (
-        id INTEGER PRIMARY KEY, category_id INTEGER NOT NULL
+        id INTEGER PRIMARY KEY, month TEXT, category_id INTEGER NOT NULL
         REFERENCES category(id) ON DELETE CASCADE
       )
     ''');
-    await db.execute('CREATE TABLE transaction_template (id INTEGER PRIMARY KEY, category_id INTEGER)');
+    await db.execute("CREATE TABLE transaction_template (id INTEGER PRIMARY KEY, category_id INTEGER, type TEXT NOT NULL DEFAULT 'expense')");
     for (final (id, name, parent) in [(1, 'Other', null), (2, 'Dining', null), (3, 'Cafe', 2)]) {
       await db.insert('category', {
         'id': id, 'name': name, 'icon': 'wallet', 'color': '000000', 'parent_id': parent,
@@ -132,17 +132,17 @@ void main() {
         SELECT RAISE(ABORT, 'simulated deletion failure');
       END
     ''');
-    await expectLater(CategoryDao().deleteCategory(2), throwsA(isA<DatabaseException>()));
+    await expectLater(CategoryDao().deleteCategory(2, action: CategoryRemoval.reassign, destinationId: 1), throwsA(isA<DatabaseException>()));
     expect((await transactionDao.getTransaction(id))!.categoryId, 2);
     expect((await db.query('budget')).single['category_id'], 2);
     expect((await db.query('transaction_template')).single['category_id'], 2);
     await db.execute('DROP TRIGGER reject_category_delete');
-    expect(await CategoryDao().deleteCategory(2), 1);
+    expect(await CategoryDao().deleteCategory(2, action: CategoryRemoval.reassign, destinationId: 1), 1);
     expect((await transactionDao.getTransaction(id))!.categoryId, 1);
     expect((await accountDao.getAccount(account))!.balance, 75);
     expect((await db.query('budget')).single['category_id'], 1);
     expect((await db.query('transaction_template')).single['category_id'], 1);
-    expect((await CategoryDao().getCategory(3))!.parentId, isNull);
+    expect((await CategoryDao().getCategory(3))!.parentId, 1);
   });
 
   test('account edits preserve opening balance and count ledger entries once', () async {
