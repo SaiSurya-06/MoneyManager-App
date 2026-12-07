@@ -347,8 +347,16 @@ class AppDatabase {
     }
   }
 
-  Future<void> _createTransactionDateIndex(DatabaseExecutor db) => db.execute(
-      'CREATE INDEX IF NOT EXISTS transaction_log_date ON transaction_log(date)');
+  Future<void> _createTransactionDateIndex(DatabaseExecutor db) async {
+    final tables = await db.rawQuery(
+      "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'transaction_log'",
+    );
+    if (tables.isNotEmpty) {
+      await db.execute(
+        'CREATE INDEX IF NOT EXISTS transaction_log_date ON transaction_log(date)',
+      );
+    }
+  }
 
   Future<void> _createUncategorizedIndex(DatabaseExecutor db) => db.execute(
       'CREATE UNIQUE INDEX IF NOT EXISTS category_uncategorized_type ON category(type) WHERE is_uncategorized = 1');
