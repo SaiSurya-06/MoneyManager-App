@@ -58,3 +58,9 @@ The existing SQLite DAO posted each fee-free settlement against a fresh syntheti
 | E | ₹95,000.00 | ₹0.00 | ₹0.00 | ₹0.00 | ₹102,000.00 | ₹55,000.00 | ₹4,655.99 |
 
 Enabling and disabling billing left account rows and transaction history identical after excluding the intended configuration column. These are host results. [Android acceptance matrix](CC_UI_001_REGRESSION_REPORT.md)
+
+## Gate 1 category and Money Map reconciliation
+
+The seeded SQLite test `explicit move preserves split linkage, counts, balances, net worth and card liabilities` compares the complete transaction row set apart from the explicitly reclassified columns, as well as account balances and liabilities. All three transaction rows and split linkage survived. Bank balance was 387,655 paise before and after, credit card balance was −12,345 paise, net worth was 375,310 paise, and the card liability was 12,345 paise. The category reference moved only to the confirmed destination.
+
+The schema 17 rollback test checks a production-shaped fixture and verifies unchanged account and transaction projections after an injected upgrade failure and successful retry. The currency and recovery features read existing minor-unit values and make no database writes.

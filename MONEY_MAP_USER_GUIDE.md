@@ -13,3 +13,7 @@ The images below are Flutter widget-rendered captures with the app theme and ill
 
 - [Budget guide](docs/money-map/budget-guide.png)
 - [Financial metric explanation](docs/money-map/financial-info.png)
+
+## Recovering from a daily deficit
+
+When today's spending allowance is negative, the dashboard shows the first remaining day this month when the allowance becomes positive and how much would be available then. The estimate assumes no additional eligible spending. Tap the information icon beside Budget recovery for the calculation. A deficit that cannot recover before month-end has no projected date. The next month starts with its own allowance.
