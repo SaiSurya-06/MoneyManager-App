@@ -8,6 +8,9 @@ on:
 permissions:
   contents: read
 
+env:
+  ANDROID_BUILD_TOOLS: '34.0.0'
+
 jobs:
   profile-apk:
     runs-on: ubuntu-latest
