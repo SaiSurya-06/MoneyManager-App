@@ -6,6 +6,16 @@ import '../models/budget.dart';
 import '../models/transaction.dart';
 import '../core/analytics/daily_budget_calculator.dart';
 
+/// SQLite stores transaction dates as ISO-8601 text. A half-open month range
+/// includes both date-only values and timestamps without invoking strftime on
+/// every row, so the date index can be used.
+(String, String) _monthBounds(String month) {
+  final start = DateTime.parse('$month-01');
+  final next = DateTime(start.year, start.month + 1);
+  return (start.toIso8601String().substring(0, 10),
+      next.toIso8601String().substring(0, 10));
+}
+
 class BudgetsState {
   final List<Budget> budgets;
   final Map<int, double> categorySpendings; // categoryId -> spendAmount
@@ -154,12 +164,14 @@ class BudgetsNotifier extends StateNotifier<BudgetsState> {
   /// Calculates total expense spending per category for a given month
   Future<Map<int, double>> _calculateSpendings(String month) async {
     final db = await AppDatabase.instance.database;
+    final (monthStart, nextMonthStart) = _monthBounds(month);
     final List<Map<String, dynamic>> results = await db.rawQuery('''
       SELECT category_id, SUM(amount) as total
       FROM transaction_log
-      WHERE type = 'expense' AND COALESCE(is_budget_included, 1) = 1 AND strftime('%Y-%m', date) = ?
+      WHERE type = 'expense' AND COALESCE(is_budget_included, 1) = 1
+        AND date >= ? AND date < ?
       GROUP BY category_id
-    ''', [month]);
+    ''', [monthStart, nextMonthStart]);
 
     final Map<int, double> spendings = {};
     for (var row in results) {
@@ -196,11 +208,13 @@ class BudgetsNotifier extends StateNotifier<BudgetsState> {
     }
     
     // Default/fallback for monthly or historical weekly/bi-weekly (use whole month)
+    final (monthStart, nextMonthStart) = _monthBounds(selectedMonth);
     final result = await db.rawQuery('''
       SELECT SUM(amount) as total
       FROM transaction_log
-      WHERE type = 'expense' AND COALESCE(is_budget_included, 1) = 1 AND category_id = ? AND strftime('%Y-%m', date) = ?
-    ''', [budget.categoryId, selectedMonth]);
+      WHERE type = 'expense' AND COALESCE(is_budget_included, 1) = 1
+        AND category_id = ? AND date >= ? AND date < ?
+    ''', [budget.categoryId, monthStart, nextMonthStart]);
     
     double totalMonthSpent = (result.first['total'] as num?)?.toDouble() ?? 0.0;
     if (budget.recurrence == 'weekly') {
@@ -214,11 +228,12 @@ class BudgetsNotifier extends StateNotifier<BudgetsState> {
   Future<Map<int, double>> _calculateRollovers(List<Budget> budgets, String month) async {
     if (budgets.isEmpty) return {};
     final date = DateTime.parse('$month-01');
+    final (monthStart, nextMonthStart) = _monthBounds(month);
     final db = await AppDatabase.instance.database;
     final rows = await db.query(
       'transaction_log',
-      where: "type = 'expense' AND COALESCE(is_budget_included, 1) = 1 AND strftime('%Y-%m', date) = ?",
-      whereArgs: [month],
+      where: "type = 'expense' AND COALESCE(is_budget_included, 1) = 1 AND date >= ? AND date < ?",
+      whereArgs: [monthStart, nextMonthStart],
     );
 
     final byCategory = <int, List<Transaction>>{
@@ -256,11 +271,13 @@ class BudgetsNotifier extends StateNotifier<BudgetsState> {
 
   Future<double> _calculateOverallSpent(String month, int totalBudgetCatId) async {
     final db = await AppDatabase.instance.database;
+    final (monthStart, nextMonthStart) = _monthBounds(month);
     final result = await db.rawQuery('''
       SELECT SUM(amount) as total
       FROM transaction_log
-      WHERE type = 'expense' AND COALESCE(is_budget_included, 1) = 1 AND category_id != ? AND strftime('%Y-%m', date) = ?
-    ''', [totalBudgetCatId, month]);
+      WHERE type = 'expense' AND COALESCE(is_budget_included, 1) = 1
+        AND category_id != ? AND date >= ? AND date < ?
+    ''', [totalBudgetCatId, monthStart, nextMonthStart]);
     return (result.first['total'] as num?)?.toDouble() ?? 0.0;
   }
 
@@ -273,9 +290,9 @@ class BudgetsNotifier extends StateNotifier<BudgetsState> {
     final List<Map<String, dynamic>> results = await db.rawQuery('''
       SELECT category_id, SUM(amount) as total_sum, COUNT(DISTINCT strftime('%Y-%m', date)) as months_count
       FROM transaction_log
-      WHERE type = 'expense' AND strftime('%Y-%m', date) < ?
+      WHERE type = 'expense' AND date < ?
       GROUP BY category_id
-    ''', [currentMonth]);
+    ''', ['$currentMonth-01']);
 
     final Map<int, double> suggestions = {};
     for (var row in results) {
@@ -300,6 +317,7 @@ class BudgetsNotifier extends StateNotifier<BudgetsState> {
     if (txType != 'expense') return; // Only expenses impact budget
 
     final month = txDate.toIso8601String().substring(0, 7);
+    final (monthStart, nextMonthStart) = _monthBounds(month);
     final budget = await _budgetDao.getBudgetForCategoryAndMonth(categoryId, month);
     if (budget == null) return;
 
@@ -309,8 +327,9 @@ class BudgetsNotifier extends StateNotifier<BudgetsState> {
     final List<Map<String, dynamic>> result = await db.rawQuery('''
       SELECT SUM(amount) as total
       FROM transaction_log
-      WHERE type = 'expense' AND COALESCE(is_budget_included, 1) = 1 AND category_id = ? AND strftime('%Y-%m', date) = ?
-    ''', [categoryId, month]);
+      WHERE type = 'expense' AND COALESCE(is_budget_included, 1) = 1
+        AND category_id = ? AND date >= ? AND date < ?
+    ''', [categoryId, monthStart, nextMonthStart]);
 
     final double currentSpend = (result.first['total'] as num?)?.toDouble() ?? 0.0;
     

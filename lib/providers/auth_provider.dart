@@ -131,14 +131,13 @@ class AuthNotifier extends StateNotifier<AuthState> {
       final profileLoad = _profileDao.getAllProfiles();
       final biometricsCheck = _checkBiometricsAvailability();
       final profiles = await profileLoad;
-      final isBioAvailable = await biometricsCheck;
       if (!mounted) return;
       
       if (profiles.isEmpty) {
         state = AuthState(
           status: AuthStatus.pinSetupRequired,
           profiles: [],
-          isBiometricAvailable: isBioAvailable,
+          isBiometricAvailable: false,
         );
       } else {
         final selectedId = state.profile?.id;
@@ -160,12 +159,20 @@ class AuthNotifier extends StateNotifier<AuthState> {
           wrongAttempts: throttle.attempts,
           lockedUntil: throttle.until,
           profiles: profiles,
-          isBiometricAvailable: isBioAvailable,
+          isBiometricAvailable: false,
         );
         if (activeProfile != null) {
           unawaited(_scheduleReminderIfEnabled(activeProfile));
         }
       }
+      // A device's biometric capability only controls an optional login
+      // affordance. Plugin startup can be slow, so do not hold the PIN screen
+      // behind that platform request. Private data still waits for PIN auth.
+      unawaited(biometricsCheck.then((available) {
+        if (mounted) {
+          state = state.copyWith(isBiometricAvailable: available);
+        }
+      }));
     } catch (e, stack) {
       AppLogger.e('Database error checking profile', error: e, stackTrace: stack, tag: 'AuthProvider');
       if (mounted) state = state.copyWith(errorMessage: 'Could not load your profile.');

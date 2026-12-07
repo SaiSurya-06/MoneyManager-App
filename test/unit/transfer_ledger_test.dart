@@ -85,6 +85,11 @@ void main() {
       // Should contain all 4 transactions, each transfer appears exactly once
       expect(filtered.length, equals(4));
       expect(filtered.where((t) => t.type == 'transfer').length, equals(2));
+      expect(identical(notifier.getFilteredTransactions(), filtered), isTrue);
+      notifier.setFilterType('income');
+      final incomeOnly = notifier.getFilteredTransactions();
+      expect(incomeOnly.map((t) => t.id), [txIncome.id]);
+      expect(identical(incomeOnly, filtered), isFalse);
     });
 
     test('Filtering by source account includes the transfer as source', () {

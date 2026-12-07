@@ -121,6 +121,9 @@ class DateTimeRange {
 class TransactionsNotifier extends StateNotifier<TransactionsState> {
   final TransactionDao _transactionDao = TransactionDao();
   final Ref _ref;
+  TransactionsState? _filteredForState;
+  List<Transaction>? _filteredSaved;
+  List<Transaction>? _filteredProjected;
 
   TransactionsNotifier(this._ref)
       : super(TransactionsState(
@@ -795,7 +798,21 @@ class TransactionsNotifier extends StateNotifier<TransactionsState> {
   }
 
   List<Transaction> getFilteredTransactions({bool includeProjected = false}) {
+    // The ledger asks for this list during every widget rebuild. Filtering and
+    // sorting the full history again is unnecessary until transaction/filter
+    // state actually changes. Keep only the two most recent variants.
+    if (identical(_filteredForState, state)) {
+      final cached = includeProjected ? _filteredProjected : _filteredSaved;
+      if (cached != null) return cached;
+    } else {
+      _filteredForState = state;
+      _filteredSaved = null;
+      _filteredProjected = null;
+    }
     final list = includeProjected ? state.projectedTransactions : state.transactions;
+    final filterAccountIds = state.filterAccountIds.toSet();
+    final query = state.searchQuery.toLowerCase();
+    final selectedTags = state.selectedTags.map((tag) => tag.toLowerCase()).toSet();
     
     final filtered = list.where((tx) {
       if (tx.parentId != null) {
@@ -804,16 +821,16 @@ class TransactionsNotifier extends StateNotifier<TransactionsState> {
       if (state.filterType != null && tx.type != state.filterType) {
         return false;
       }
-      if (state.filterAccountIds.isNotEmpty) {
+      if (filterAccountIds.isNotEmpty) {
         if (tx.type == 'transfer') {
           final destId = tx.effectiveDestinationAccountId;
-          final isSource = state.filterAccountIds.contains(tx.accountId);
-          final isDest = destId != null && state.filterAccountIds.contains(destId);
+          final isSource = filterAccountIds.contains(tx.accountId);
+          final isDest = destId != null && filterAccountIds.contains(destId);
           if (!isSource && !isDest) {
             return false;
           }
         } else {
-          if (!state.filterAccountIds.contains(tx.accountId)) {
+          if (!filterAccountIds.contains(tx.accountId)) {
             return false;
           }
         }
@@ -830,8 +847,7 @@ class TransactionsNotifier extends StateNotifier<TransactionsState> {
           return false;
         }
       }
-      if (state.searchQuery.isNotEmpty) {
-        final query = state.searchQuery.toLowerCase();
+      if (query.isNotEmpty) {
         final matchesTitle = tx.title.toLowerCase().contains(query);
         final matchesNote = tx.note?.toLowerCase().contains(query) ?? false;
         final matchesAmount = tx.amount.toString().contains(query) || tx.amount.toStringAsFixed(2).contains(query);
@@ -845,9 +861,9 @@ class TransactionsNotifier extends StateNotifier<TransactionsState> {
       if (state.maxAmount != null && tx.amount > state.maxAmount!) {
         return false;
       }
-      if (state.selectedTags.isNotEmpty) {
+      if (selectedTags.isNotEmpty) {
         final txTags = _extractTags(tx);
-        final matchesAny = state.selectedTags.any((t) => txTags.contains(t.toLowerCase()));
+        final matchesAny = selectedTags.any(txTags.contains);
         if (!matchesAny) return false;
       }
       return true;
@@ -865,6 +881,11 @@ class TransactionsNotifier extends StateNotifier<TransactionsState> {
           : idB.compareTo(idA);
     });
 
+    if (includeProjected) {
+      _filteredProjected = filtered;
+    } else {
+      _filteredSaved = filtered;
+    }
     return filtered;
   }
 

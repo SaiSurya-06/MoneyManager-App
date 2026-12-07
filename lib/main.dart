@@ -4,11 +4,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'app.dart';
 import 'core/notifications/notification_service.dart';
+import 'core/performance/frame_probe.dart';
 import 'widgets/common/premium_error_widget.dart';
 
 void main() async {
   runZonedGuarded(() async {
     WidgetsFlutterBinding.ensureInitialized();
+    FrameProbe.install();
 
     // Catch Flutter framework errors
     FlutterError.onError = (FlutterErrorDetails details) {

@@ -6,7 +6,7 @@ import 'package:path/path.dart';
 import 'package:path_provider/path_provider.dart';
 
 class AppDatabase {
-  static const schemaVersion = 20;
+  static const schemaVersion = 21;
   static final AppDatabase instance = AppDatabase._init();
   static Database? _database;
   Completer<void>? _replacement;
@@ -342,7 +342,13 @@ class AppDatabase {
         await _createUncategorizedIndex(db);
       }
     }
+    if (oldVersion < 21 && newVersion >= 21) {
+      await _createTransactionDateIndex(db);
+    }
   }
+
+  Future<void> _createTransactionDateIndex(DatabaseExecutor db) => db.execute(
+      'CREATE INDEX IF NOT EXISTS transaction_log_date ON transaction_log(date)');
 
   Future<void> _createUncategorizedIndex(DatabaseExecutor db) => db.execute(
       'CREATE UNIQUE INDEX IF NOT EXISTS category_uncategorized_type ON category(type) WHERE is_uncategorized = 1');
@@ -843,6 +849,7 @@ class AppDatabase {
     ''');
 
     await _createRecurrenceIndex(db);
+    await _createTransactionDateIndex(db);
 
     // 5. Budget Table
     await db.execute('''

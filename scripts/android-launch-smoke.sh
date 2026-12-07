@@ -8,10 +8,20 @@ package=com.example.money_manager.profile
 adb install -r "$apk"
 adb logcat -c
 adb shell am start -W -n "$package/com.example.money_manager.MainActivity" | tee "$evidence/start.txt"
+if grep -Eq '^Status: timeout|^LaunchState: UNKNOWN' "$evidence/start.txt"; then
+  echo 'Android did not complete the app launch' >&2
+  exit 1
+fi
 sleep 20
 adb logcat -d -v time > "$evidence/logcat.txt"
 adb shell screencap -p /sdcard/money-manager-launch.png
 adb pull /sdcard/money-manager-launch.png "$evidence/screen.png"
+adb shell uiautomator dump /sdcard/money-manager-ui.xml >/dev/null
+adb pull /sdcard/money-manager-ui.xml "$evidence/ui.xml"
+if grep -Eiq 'isn.t responding|close app' "$evidence/ui.xml"; then
+  echo 'Android system dialog obscured the app' >&2
+  exit 1
+fi
 
 if grep -En 'FATAL EXCEPTION|E/flutter.*(Unhandled Exception|Error)|Fatal signal' "$evidence/logcat.txt"; then
   echo 'Android or Flutter reported a fatal startup error' >&2
