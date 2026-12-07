@@ -1,0 +1,49 @@
+name: ARM64 profile candidate
+
+on:
+  push:
+    branches: ['feature/perf-002-stabilization']
+    paths: ['.github/workflows/profile_candidate_arm64.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  candidate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      ANDROID_BUILD_TOOLS: '34.0.0'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        with:
+          flutter-version: '3.27.4'
+          channel: stable
+          cache: true
+      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3
+        with:
+          packages: platform-tools platforms;android-34 build-tools;34.0.0 ndk;27.0.12077973
+      - run: flutter pub get --enforce-lockfile
+      - name: Build and verify Build 119 ARM64 profile APK
+        run: |
+          flutter build apk --profile --target-platform android-arm64 --no-pub \
+            --build-name=1.1.3 --build-number=119
+          apk=build/app/outputs/flutter-apk/app-profile.apk
+          bash scripts/verify-android-apk.sh "$apk" \
+            com.example.money_manager.profile 1.1.3 119
+          unzip -Z1 "$apk" | grep -Fx 'lib/arm64-v8a/libflutter.so'
+          if unzip -Z1 "$apk" | grep -Eq '^lib/(armeabi-v7a|x86_64)/libflutter.so$'; then
+            echo 'Unexpected non-ARM64 Flutter ABI' >&2
+            exit 1
+          fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: MoneyManager-build119-arm64-profile
+          path: build/app/outputs/flutter-apk/app-profile.apk*
+          if-no-files-found: error
+          retention-days: 14

@@ -2,6 +2,8 @@
 
 Source baselines: production Build 117 at `be70fbf`, Gate 1 Build 118 at `493a2b1`. Gate 1 UAT: 45/46 passed; the one reported failure is application-wide scrolling/navigation lag. Build 118 was a debug APK. The same device, data, refresh rate, and conditions were not available for profile-mode comparison.
 
+Both exact-source ARM64 profile APKs built and passed package/signature metadata checks in GitHub Actions run `47825824600` (`MoneyManager-build117-arm64-profile`, `MoneyManager-build118-arm64-profile`). They have separate CI debug signers; use an isolated `.profile` installation and restore the same test dataset for comparison. No physical-device timings were collected.
+
 | Metric | Build 117 profile | Build 118 profile | Build 119 candidate | Device / method |
 | --- | --- | --- | --- | --- |
 | Cold startup to PIN | BLOCKED | BLOCKED | BLOCKED | Same physical Android device, Flutter DevTools/Perfetto |
