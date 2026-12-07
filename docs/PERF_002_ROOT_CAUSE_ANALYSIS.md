@@ -9,6 +9,6 @@ Confirmed from source:
 3. Monthly budget SQL used `strftime('%Y-%m', date)` on ledger rows. SQLite could not use a normal date index for that predicate. A synthetic host probe showed a scan; the half-open ISO date range uses the new `transaction_log_date` index.
 4. Startup/background paths include recurrence posting, notification scheduling, and monthly report catch-up. They are candidates for device tracing, but no causal performance claim is made yet.
 
-The prior GitHub emulator launch job reported success while Android displayed a **Process system isn't responding** dialog. Its pixel heuristic counted the system dialog. The smoke test now rejects incomplete `am start` and system ANR dialogs; the launch check is assigned to an accelerated macOS runner. That emulator result is not physical-device UAT.
+The prior GitHub emulator launch job reported success while Android displayed a **Process system isn't responding** dialog. Its pixel heuristic counted the system dialog. The smoke test now rejects incomplete `am start` and system ANR dialogs. An accelerated macOS runner did not complete emulator startup before its job was cancelled (Actions run `47827264295`); it produced no app startup screenshot. Emulator launch remains **BLOCKED by CI runner**, and neither run is physical-device UAT.
 
 Build 117 versus 118 profile-mode device comparison remains **BLOCKED**. See `PERFORMANCE_BASELINE_REPORT.md` and `ANDROID_MANUAL_UAT_CHECKLIST.md`.

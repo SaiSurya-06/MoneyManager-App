@@ -9,7 +9,7 @@ Use one physical ARM64 Android device, record model/Android version/refresh rate
 3. Capture Flutter DevTools Performance and Memory timelines in profile mode. For aggregate build/raster P50/P95/P99, build with `--dart-define=PERF_TRACE=true` and collect `MoneyManager.FrameProbe` log lines. Use Perfetto for touch-to-visible frame and system CPU/memory. Record first meaningful PIN screen, authenticated dashboard readiness, navigation, transaction save, frame misses and retained heap. Do not record financial names or balances in shared logs.
 4. Compare Build 117/118/119 on the same device and dataset. Mark unavailable measurements BLOCKED. Confirm existing PIN and Partner Sharing behavior, all 31 accepted Gate 1 scenarios, zero-paise reconciliation differences, restart, export/restore, animations, light/dark themes and 30-minute memory stability.
 
-The earlier GitHub software emulator screenshot showed a **system ANR**, so it was not valid app-launch evidence. Emulator results never substitute for this physical-device performance comparison.
+The earlier GitHub software emulator screenshot showed a **system ANR**, so it was not valid app-launch evidence. The later macOS emulator job did not complete boot. Emulator results never substitute for this physical-device performance comparison.
 
 The verified ARM64 debug candidate is `build/app/outputs/flutter-apk/app-debug.apk`. Its SHA-256 is `732c7aae5db608f7113d4084d04f230e097647afe931d7d1ad5e8d38c9e36b08`.
 
