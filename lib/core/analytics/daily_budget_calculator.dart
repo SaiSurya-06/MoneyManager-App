@@ -63,12 +63,72 @@ class DailyBudgetMonthSummary {
   DailyBudgetDay? get today => currentDay == 0 ? null : days[currentDay - 1];
   String get status => remainingMinor == 0
       ? 'Exactly on budget'
-      : remainingMinor > 0 ? 'Under Budget' : 'Over Budget';
+      : remainingMinor > 0
+          ? 'Under Budget'
+          : 'Over Budget';
+}
+
+enum BudgetRecoveryReason {
+  recovered,
+  noDeficit,
+  noBudget,
+  outsideMonth,
+  monthEnd
+}
+
+class BudgetRecoveryProjection {
+  const BudgetRecoveryProjection(this.reason,
+      {this.days, this.date, this.balanceMinor});
+
+  final BudgetRecoveryReason reason;
+  final int? days;
+  final DateTime? date;
+  final int? balanceMinor;
+
+  bool get recoverableThisMonth => reason == BudgetRecoveryReason.recovered;
 }
 
 /// Computes daily allowances, daily spending, and chronological rollovers
 /// using exact integer minor units (paise/cents).
 class DailySpendingCalculator {
+  /// Projects the current deficit using the engine's remaining daily
+  /// allowances and assuming zero additional eligible spending.
+  static BudgetRecoveryProjection projectRecovery(
+    DailyBudgetMonthSummary summary, {
+    required DateTime referenceDate,
+  }) {
+    final today = summary.today;
+    if (today == null ||
+        today.date.year != referenceDate.year ||
+        today.date.month != referenceDate.month ||
+        today.date.day != referenceDate.day) {
+      return const BudgetRecoveryProjection(BudgetRecoveryReason.outsideMonth);
+    }
+    if (summary.totalBudgetMinor <= 0) {
+      return const BudgetRecoveryProjection(BudgetRecoveryReason.noBudget);
+    }
+    var balance = today.remainingMinor;
+    if (balance >= 0) {
+      return const BudgetRecoveryProjection(BudgetRecoveryReason.noDeficit);
+    }
+
+    for (final day in summary.days.skip(summary.currentDay)) {
+      balance = _remaining(day.baseAllowanceMinor, balance, 0);
+      if (balance > 0) {
+        return BudgetRecoveryProjection(
+          BudgetRecoveryReason.recovered,
+          days: day.dayNumber - today.dayNumber,
+          date: day.date,
+          balanceMinor: balance,
+        );
+      }
+    }
+    return const BudgetRecoveryProjection(BudgetRecoveryReason.monthEnd);
+  }
+
+  static int _remaining(int allowance, int rollover, int spent) =>
+      allowance + rollover - spent;
+
   static DailyBudgetMonthSummary calculate({
     required int year,
     required int month,
@@ -123,7 +183,7 @@ class DailySpendingCalculator {
       if (day <= effectiveToday) {
         final available = baseAllowance + carriedIn;
         final spent = spendByDay[day] ?? 0;
-        remainingThroughToday = available - spent;
+        remainingThroughToday = _remaining(baseAllowance, carriedIn, spent);
         final carriedOut = day < totalDays ? remainingThroughToday : 0;
 
         final String dayStatus;
@@ -166,7 +226,8 @@ class DailySpendingCalculator {
 
     return DailyBudgetMonthSummary(
       totalBudgetMinor: monthlyBudgetMinor,
-      totalSpentMinor: spendByDay.values.fold(0, (total, spent) => total + spent),
+      totalSpentMinor:
+          spendByDay.values.fold(0, (total, spent) => total + spent),
       netRolloverBalanceMinor: remainingThroughToday,
       totalDays: totalDays,
       currentDay: effectiveToday,

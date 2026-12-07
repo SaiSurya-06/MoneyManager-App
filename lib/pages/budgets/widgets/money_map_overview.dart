@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 
 import '../../../core/analytics/daily_budget_calculator.dart';
 import '../../../core/utils/currency_formatter.dart';
@@ -13,6 +14,7 @@ class MoneyMapOverview extends StatelessWidget {
     required this.allocatedMinor,
     required this.currentMonth,
     required this.futureMonth,
+    this.referenceDate,
   });
 
   final DailyBudgetMonthSummary summary;
@@ -21,9 +23,10 @@ class MoneyMapOverview extends StatelessWidget {
   final int allocatedMinor;
   final bool currentMonth;
   final bool futureMonth;
+  final DateTime? referenceDate;
 
-  String _format(int amount) => CurrencyFormatter.format(
-        amount / 100,
+  String _format(int amount) => CurrencyFormatter.formatMinorUnits(
+        amount,
         currency,
         locale: currency == 'INR' ? 'en_IN' : null,
       );
@@ -40,6 +43,10 @@ class MoneyMapOverview extends StatelessWidget {
     final today = currentMonth && hasBudget ? summary.today : null;
     final headline = today?.remainingMinor ?? summary.remainingMinor;
     final overspent = headline < 0;
+    final recovery = today != null && overspent
+        ? DailySpendingCalculator.projectRecovery(summary,
+            referenceDate: referenceDate ?? DateTime.now())
+        : null;
     final heroLabel = currentMonth
         ? 'Safe to Spend Today'
         : futureMonth
@@ -96,6 +103,22 @@ class MoneyMapOverview extends StatelessWidget {
                         : 'Left after today’s spending',
                     style: theme.textTheme.bodyMedium,
                   ),
+                  if (recovery?.recoverableThisMonth ?? false) ...[
+                    FinancialLabel(
+                      FinancialMetric.recovery,
+                      label: 'Budget recovery in ${recovery!.days} '
+                          '${recovery.days == 1 ? 'day' : 'days'}',
+                    ),
+                    Text(
+                        'Available on ${DateFormat.yMMMd().format(recovery.date!)} '
+                        '– ${_format(recovery.balanceMinor!)}'),
+                    const Text('Assumes no additional spending.'),
+                  ] else if (recovery?.reason == BudgetRecoveryReason.monthEnd)
+                    const FinancialLabel(
+                      FinancialMetric.recovery,
+                      label:
+                          'Budget will not recover within this month at the current allocation.',
+                    ),
                   const Divider(height: 22),
                   _metrics([
                     FinancialValue(FinancialMetric.base,

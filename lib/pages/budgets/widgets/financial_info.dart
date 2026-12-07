@@ -15,6 +15,8 @@ enum FinancialMetric {
       'Monthly spending budget minus eligible expenses recorded for this month.'),
   today('Available to spend today',
       'Today’s base allowance plus same-month rollover, minus today’s eligible spending. A negative amount is a deficit.'),
+  recovery('Budget recovery',
+      'Each remaining day’s allowance reduces the deficit until there is a positive amount to spend. The estimate assumes no additional spending and ends at the end of this month.'),
   base('Base daily allowance',
       'The share of the monthly spending budget assigned to this date before any rollover.'),
   rollover('Previous-day rollover',

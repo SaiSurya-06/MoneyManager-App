@@ -554,6 +554,7 @@ class _BudgetsPageState extends ConsumerState<BudgetsPage> {
             allocatedMinor: allocatedMinor,
             currentMonth: selected == current,
             futureMonth: selected.isAfter(current),
+            referenceDate: now,
           ),
           const SizedBox(height: 26),
           Text('Daily activity', style: Theme.of(context).textTheme.titleLarge),
