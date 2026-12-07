@@ -1,5 +1,16 @@
 # Gate 1 Android UAT
 
+## PERF-002 profile comparison (Build 119 candidate)
+
+Use one physical ARM64 Android device, record model/Android version/refresh rate, and use the same synthetic ledger backup for each build. Keep the production package installed. Profile APKs use `com.example.money_manager.profile` and a debug signing key; they cannot replace the production-signed `com.example.money_manager` package. GitHub runner artifacts can have different debug keys, so for direct in-place profile comparison build all three sources on one local machine with the same debug keystore, or reinstall **only the `.profile` test package** and restore the identical synthetic dataset before each run.
+
+1. Check out `be70fbf` (Build 117 baseline), `493a2b1` (Build 118 baseline), and the performance branch candidate separately. Use Flutter 3.27.4, the same Android SDK and `flutter pub get --enforce-lockfile`. Build each with `flutter build apk --profile --target-platform android-arm64 --no-pub --build-name=1.1.3 --build-number=117` (then 118 and 119 respectively). Verify package, ABI, version code and signer with `aapt`/`apksigner` before installing.
+2. Import the same synthetic 100, 1,000, 5,000, 10,000, 50,000 and 100,000-row datasets as device capacity allows. Confirm record counts and paise totals. Run three cold and five warm launches at each practical size, then repeat dashboard, ledger search/scroll, account/card, Money Map, report, transaction save and 20 navigation cycles. Reset background apps, power mode and thermal conditions between builds.
+3. Capture Flutter DevTools Performance and Memory timelines in profile mode. For aggregate build/raster P50/P95/P99, build with `--dart-define=PERF_TRACE=true` and collect `MoneyManager.FrameProbe` log lines. Use Perfetto for touch-to-visible frame and system CPU/memory. Record first meaningful PIN screen, authenticated dashboard readiness, navigation, transaction save, frame misses and retained heap. Do not record financial names or balances in shared logs.
+4. Compare Build 117/118/119 on the same device and dataset. Mark unavailable measurements BLOCKED. Confirm existing PIN and Partner Sharing behavior, all 31 accepted Gate 1 scenarios, zero-paise reconciliation differences, restart, export/restore, animations, light/dark themes and 30-minute memory stability.
+
+The earlier GitHub software emulator screenshot showed a **system ANR**, so it was not valid app-launch evidence. Emulator results never substitute for this physical-device performance comparison.
+
 The verified ARM64 debug candidate is `build/app/outputs/flutter-apk/app-debug.apk`. Its SHA-256 is `732c7aae5db608f7113d4084d04f230e097647afe931d7d1ad5e8d38c9e36b08`.
 
 ## Prepare the test
