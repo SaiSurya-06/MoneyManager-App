@@ -16,9 +16,13 @@ import 'profile_scope.dart';
 /// Test-only surface. The production router does not construct this widget.
 /// Backup, Partner Sharing, PDF, widget and notification actions are absent.
 class ProfileInternalTestShell extends StatefulWidget {
-  const ProfileInternalTestShell({super.key, required this.registry,
-    required this.session, required this.manager, required this.uuidPins,
-    this.financialBody});
+  const ProfileInternalTestShell(
+      {super.key,
+      required this.registry,
+      required this.session,
+      required this.manager,
+      required this.uuidPins,
+      this.financialBody});
 
   final ProfileRegistry registry;
   final ProfileSession session;
@@ -27,7 +31,8 @@ class ProfileInternalTestShell extends StatefulWidget {
   final Widget? financialBody;
 
   @override
-  State<ProfileInternalTestShell> createState() => _ProfileInternalTestShellState();
+  State<ProfileInternalTestShell> createState() =>
+      _ProfileInternalTestShellState();
 }
 
 class _ProfileInternalTestShellState extends State<ProfileInternalTestShell>
@@ -47,7 +52,8 @@ class _ProfileInternalTestShellState extends State<ProfileInternalTestShell>
     WidgetsBinding.instance.addObserver(this);
     unawaited(_maskWidget());
     unawaited(_loadProfiles());
-    _idleTimer = Timer.periodic(const Duration(seconds: 1), (_) => _checkExpiry());
+    _idleTimer =
+        Timer.periodic(const Duration(seconds: 1), (_) => _checkExpiry());
   }
 
   Future<void> _maskWidget() async {
@@ -74,7 +80,8 @@ class _ProfileInternalTestShellState extends State<ProfileInternalTestShell>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.inactive || state == AppLifecycleState.paused ||
+    if (state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.paused ||
         state == AppLifecycleState.detached) {
       _hideAndLock(background: true);
     }
@@ -94,7 +101,7 @@ class _ProfileInternalTestShellState extends State<ProfileInternalTestShell>
   Future<void> _create() async {
     final request = ++_requestGeneration;
     try {
-      final profile = await widget.registry.createEmpty(_name.text, 'USD');
+      final profile = await widget.registry.createEmpty(_name.text, 'INR');
       await widget.uuidPins.enroll(profile.uuid, _pin.text);
       if (!mounted || request != _requestGeneration) return;
       _name.clear();
@@ -111,11 +118,16 @@ class _ProfileInternalTestShellState extends State<ProfileInternalTestShell>
   Future<void> _unlock(RegistryProfile profile) async {
     _hideAndLock();
     final request = _requestGeneration;
-    setState(() { _selected = profile; _error = null; });
+    setState(() {
+      _selected = profile;
+      _error = null;
+    });
     try {
-      final context = await widget.session.unlockWithPin(profile.uuid, _pin.text);
+      final context =
+          await widget.session.unlockWithPin(profile.uuid, _pin.text);
       _pin.clear();
-      if (!mounted || request != _requestGeneration ||
+      if (!mounted ||
+          request != _requestGeneration ||
           !widget.session.isCurrent(context)) return;
       setState(() => _context = context);
     } catch (error) {
@@ -131,7 +143,8 @@ class _ProfileInternalTestShellState extends State<ProfileInternalTestShell>
     final request = _requestGeneration;
     try {
       final context = await widget.session.reunlockWithBiometric(selected.uuid);
-      if (!mounted || request != _requestGeneration ||
+      if (!mounted ||
+          request != _requestGeneration ||
           !widget.session.isCurrent(context)) return;
       setState(() => _context = context);
     } catch (error) {
@@ -161,41 +174,59 @@ class _ProfileInternalTestShellState extends State<ProfileInternalTestShell>
         authorizedContext: authorized,
         manager: widget.manager,
         session: widget.session,
-        child: MaterialApp(home: Scaffold(
+        child: MaterialApp(
+            home: Scaffold(
           appBar: AppBar(title: Text(selected?.name ?? 'Profile'), actions: [
             TextButton(onPressed: _hideAndLock, child: const Text('Lock')),
           ]),
-          body: widget.financialBody ?? _ProfileSummary(onActivity: () {
-            if (widget.session.isCurrent(authorized)) {
-              widget.session.recordActivity(authorized);
-            }
-          }),
+          body: widget.financialBody ??
+              _ProfileSummary(onActivity: () {
+                if (widget.session.isCurrent(authorized)) {
+                  widget.session.recordActivity(authorized);
+                }
+              }),
         )),
       );
     }
     if (selected?.ledgerState == ProfileLedgerState.migrationPending &&
         _error?.contains('migration pending') == true) {
-      return MaterialApp(home: MigrationPendingView(
+      return MaterialApp(
+          home: MigrationPendingView(
         profileName: selected!.name,
         onRecovery: () => setState(() => _error = null),
       ));
     }
-    return MaterialApp(home: Scaffold(
+    return MaterialApp(
+        home: Scaffold(
       appBar: AppBar(title: const Text('Independent profiles — internal test')),
       body: ListView(children: [
         for (final profile in _profiles)
-          ListTile(title: Text(profile.name), subtitle: Text(profile.ledgerState.name),
-            onTap: () => setState(() { _selected = profile; _context = null; })),
-        TextField(controller: _name, decoration: const InputDecoration(labelText: 'New profile name')),
-        TextField(controller: _pin, obscureText: true,
-          keyboardType: TextInputType.number,
-          decoration: const InputDecoration(labelText: 'Destination PIN')),
+          ListTile(
+              title: Text(profile.name),
+              subtitle: Text(profile.ledgerState.name),
+              onTap: () {
+                _hideAndLock();
+                setState(() => _selected = profile);
+              }),
+        TextField(
+            controller: _name,
+            decoration: const InputDecoration(labelText: 'New profile name')),
+        TextField(
+            controller: _pin,
+            obscureText: true,
+            keyboardType: TextInputType.number,
+            decoration: const InputDecoration(labelText: 'Destination PIN')),
         if (_error != null) Text(_error!, key: const Key('profile-error')),
-        TextButton(onPressed: _create, child: const Text('Create empty profile')),
-        if (selected != null) TextButton(onPressed: () => _unlock(selected),
-            child: Text('Unlock ${selected.name}')),
-        if (selected != null) TextButton(onPressed: _biometric,
-            child: const Text('Re-unlock with biometrics')),
+        TextButton(
+            onPressed: _create, child: const Text('Create empty profile')),
+        if (selected != null)
+          TextButton(
+              onPressed: () => _unlock(selected),
+              child: Text('Unlock ${selected.name}')),
+        if (selected != null)
+          TextButton(
+              onPressed: _biometric,
+              child: const Text('Re-unlock with biometrics')),
       ]),
     ));
   }
@@ -211,9 +242,9 @@ class _ProfileSummary extends ConsumerWidget {
     final transactions = ref.watch(transactionsProvider);
     final categories = ref.watch(categoriesProvider);
     final budgets = ref.watch(budgetsProvider);
-    return GestureDetector(
+    return Listener(
       behavior: HitTestBehavior.opaque,
-      onTap: onActivity,
+      onPointerDown: (_) => onActivity(),
       child: ListView(children: [
         const Text('Internal isolated financial summary'),
         Text('Accounts: ${accounts.accounts.length}'),

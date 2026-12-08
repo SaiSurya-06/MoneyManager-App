@@ -6,6 +6,10 @@ import 'app.dart';
 import 'core/notifications/notification_service.dart';
 import 'core/performance/frame_probe.dart';
 import 'widgets/common/premium_error_widget.dart';
+import 'core/profiles/internal_profile_app.dart';
+
+const internalIndependentProfiles = kProfileMode &&
+    bool.fromEnvironment('INTERNAL_INDEPENDENT_PROFILES', defaultValue: false);
 
 void main() async {
   runZonedGuarded(() async {
@@ -16,7 +20,8 @@ void main() async {
     // Catch Flutter framework errors
     FlutterError.onError = (FlutterErrorDetails details) {
       FlutterError.presentError(details);
-      debugPrint('[FlutterError] Caught framework error: ${details.exceptionAsString()}');
+      debugPrint(
+          '[FlutterError] Caught framework error: ${details.exceptionAsString()}');
     };
 
     // Override the default ErrorWidget builder to present our premium diagnostic error widget
@@ -26,15 +31,16 @@ void main() async {
 
     // Catch platform level asynchronous errors
     PlatformDispatcher.instance.onError = (Object error, StackTrace stack) {
-      debugPrint('[PlatformDispatcherError] Caught async error: $error\n$stack');
+      debugPrint(
+          '[PlatformDispatcherError] Caught async error: $error\n$stack');
       return true; // Mark as handled
     };
 
-    runApp(
-      const ProviderScope(
-        child: MoneyManagerApp(),
-      ),
-    );
+    runApp(const ProviderScope(
+      child: internalIndependentProfiles
+          ? InternalProfileApp()
+          : MoneyManagerApp(),
+    ));
     debugPrint('[MoneyManagerStartup] run_app_returned');
     var firstFrameObserved = false;
     WidgetsBinding.instance.addTimingsCallback((timings) {
@@ -45,6 +51,7 @@ void main() async {
     });
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       debugPrint('[MoneyManagerStartup] first_framework_frame');
+      if (internalIndependentProfiles) return;
       final notifications = NotificationService.instance;
       await notifications.initialize();
       await Future.wait([
@@ -56,4 +63,3 @@ void main() async {
     debugPrint('[ZoneError] Unhandled asynchronous error: $error\n$stackTrace');
   });
 }
-

@@ -23,3 +23,11 @@ Emulator smoke run `48110735827` captured a rasterized Flutter first frame and a
 **Internal activation testing: NO-GO until a clean emulator/physical launch is observed and the restricted test route is intentionally made reachable without exposing unfinished services.**
 
 **Historical migration: NO-GO.** No legacy data was migrated. Physical Android authentication and performance UAT, full-route navigation, backup UI, two-room Partner Sharing and report file lifecycle tests remain before production activation.
+
+## Controlled internal activation preparation
+
+The product owner accepted the earlier ARM64 Profile APK's physical launch on iQOO Z6/Android 14 (10/10 scenarios). See the separate physical UAT report. The original technical black-screen cause remains unconfirmed.
+
+The new internal candidate uses `--dart-define=INTERNAL_INDEPENDENT_PROFILES=true` together with Flutter profile mode. The ordinary production and unflagged profile builds retain the legacy app; `independentFinancialProfilesEnabled` remains false. The `.profile` Android application ID, internal launcher label and app sandbox separate it from production. The internal shell constructs only UUID registry/PIN/session/database services and a scoped account/transaction/category/budget summary. Legacy routing, notifications and full financial navigation are not reachable from it. Profile cloud backup is disabled in its Android manifest.
+
+No historical data is migrated or assigned. Full independent-profile UAT is **NO-GO** until financial screens, backup UI, sharing, reports and physical authentication flows are made reachable and validated under a scoped session. This restricted build is suitable only for authentication, empty-ledger and summary isolation checks.

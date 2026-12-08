@@ -9,3 +9,5 @@ A second synthetic DAO test posts recurring transactions once, archives their ca
 A scoped credit-card test records a 2,001-paise purchase and 1,000-paise payment, leaving a 1,001-paise liability. Another profile reuses the same account IDs but has no liability or transactions.
 
 Historical ledgers were not migrated or copied. Physical-device account totals, credit-card liabilities, split transactions, recurring jobs, and net worth have not been reconciled across a complete activated profile experience. Those remain validation requirements.
+
+For the next synthetic two-profile fixture, the requested integer-paise targets are A: opening 5,000,000 + income 1,000,000 - expense 250,000 = **5,750,000 paise** (₹57,500); B: opening 10,000,000 + income 2,500,000 - expense 800,000 = **11,700,000 paise** (₹1,17,000). Difference to each target is zero paise by arithmetic. These exact fixtures have not yet been executed through the restricted UI, so they are preparation targets, not a UAT pass.

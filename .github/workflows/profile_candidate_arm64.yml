@@ -39,9 +39,10 @@ jobs:
         run: |
           build_number=119
           if [[ "$GITHUB_REF_NAME" == 'feature/independent-financial-profiles' ]]; then
-            build_number="$GITHUB_RUN_NUMBER"
+            build_number="$((200000 + GITHUB_RUN_NUMBER))"
           fi
           flutter build apk --profile --target-platform android-arm64 --no-pub \
+            --dart-define=INTERNAL_INDEPENDENT_PROFILES=true \
             --build-name=1.1.3 --build-number="$build_number"
           apk=build/app/outputs/flutter-apk/app-profile.apk
           bash scripts/verify-android-apk.sh "$apk" \
