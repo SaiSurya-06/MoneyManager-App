@@ -73,12 +73,7 @@ jobs:
           arch: x86_64
           profile: pixel_6
           emulator-boot-timeout: 600
-          script: |
-            if [[ "$GITHUB_REF_NAME" == 'feature/independent-financial-profiles' ]]; then
-              bash scripts/android-profile-launch-check.sh
-            else
-              bash scripts/android-launch-smoke.sh
-            fi
+          script: bash scripts/android-profile-launch-check.sh
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
