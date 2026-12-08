@@ -1,0 +1,3 @@
+# Flutter static-analysis validation
+
+The prior local `flutter analyze` attempts failed before source analysis because the Dart CLI tried to create `/home/agent/.dart-tool` on a read-only mount. An additional filesystem permission request did not alter that mount. This hardening run uses Flutter 3.27.4 and `flutter pub get --enforce-lockfile` completed locally. Source compilation is covered by the new Flutter tests. The existing `flutter_ci.yml` workflow runs `flutter analyze --no-pub --fatal-infos` on a writable GitHub Actions runner. Record the branch run ID and outcome here after it completes; no local analyzer PASS is claimed.
