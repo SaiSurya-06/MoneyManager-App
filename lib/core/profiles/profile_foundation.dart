@@ -159,8 +159,9 @@ class ProfileRegistry {
 class ProfileCredentialTransition {
   final FlutterSecureStorage storage;
   final ProfileRegistry registry;
+  final ProfilePinAuthenticator authenticator;
 
-  ProfileCredentialTransition(this.storage, this.registry);
+  ProfileCredentialTransition(this.storage, this.registry, this.authenticator);
 
   String keyFor(String uuid) {
     _validateUuid(uuid);
@@ -169,11 +170,12 @@ class ProfileCredentialTransition {
 
   Future<void> stageAfterLegacyPin(
     String uuid,
-    Future<bool> Function() verifyLegacyPin,
+    String legacyPin,
     String credentialEnvelope,
   ) async {
     final profile = await registry.find(uuid);
-    if (profile?.legacyId == null || !await verifyLegacyPin()) {
+    if (profile?.legacyId == null ||
+        !await authenticator.verifyDestinationPin(profile!, legacyPin)) {
       throw StateError('Legacy PIN verification required');
     }
     if (credentialEnvelope.isEmpty) throw ArgumentError('Empty credential envelope');

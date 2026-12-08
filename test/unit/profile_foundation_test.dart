@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:money_manager/core/profiles/profile_foundation.dart';
 import 'package:money_manager/core/profiles/profile_scope.dart';
 import 'package:money_manager/core/profiles/migration_pending_view.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -313,6 +314,15 @@ void main() {
     expect(profile?.legacyId, 42);
     await registry.setLedgerState(uuid, ProfileLedgerState.revoked);
     expect((await registry.find(uuid))?.ledgerState, ProfileLedgerState.revoked);
+  });
+
+  test('credential staging requires real legacy PIN verifier result', () async {
+    final profile = await registry.registerLegacy(9, 'Legacy', 'USD');
+    final transition = ProfileCredentialTransition(
+      const FlutterSecureStorage(), registry, pins);
+    await expectLater(transition.stageAfterLegacyPin(profile.uuid, 'wrong', 'envelope'),
+        throwsStateError);
+    expect(pins.attempts, 1);
   });
 }
 
