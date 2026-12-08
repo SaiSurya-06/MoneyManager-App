@@ -2,7 +2,7 @@
 
 Branch: `feature/independent-financial-profiles`  
 Starting commit: `1095814`  
-Final commit: recorded in Git after this report is committed.  
+Validated source commit: `bf55ef9` (report closure commit follows).
 Technical decision: **NO-GO for full independent-profile activation or historical migration.**
 
 ## Implemented
@@ -20,9 +20,9 @@ See `FINANCIAL_ACCESS_CONVERSION_INVENTORY.md` for remaining global callers and 
 
 - `flutter pub get --enforce-lockfile`: passed locally.
 - `node --test sync-server/snapshot_v3.test.cjs`: 3 passed locally.
-- `flutter test --no-pub`: final result to be recorded after run.
-- `flutter analyze --no-pub --fatal-infos`: local Dart analysis-server environment failed before analysis; CI result required.
-- CI debug APK build: result required. An APK build is not Android UAT.
+- `flutter test --no-pub`: 217 passed locally; passed in CI.
+- `flutter analyze --no-pub --fatal-infos`: passed in CI. The local Dart analysis-server environment failed before analysis.
+- CI run `48052210401`: passed dependency resolution, analysis, Flutter tests, Node snapshot tests, and Android debug APK build/metadata verification. Debug artifact uploaded. An APK build is not Android UAT.
 - Synthetic transfer reconciliation: zero paise difference in the scoped transfer test.
 - No historical data migration, duplication or physical-device UAT was performed.
 
