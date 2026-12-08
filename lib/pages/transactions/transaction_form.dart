@@ -1,3 +1,4 @@
+import '../../core/profiles/profile_scope.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -478,7 +479,7 @@ class _TransactionFormState extends ConsumerState<TransactionForm> {
       );
       
       // If updating a split transaction, remove its old child rows first
-      final db = await AppDatabase.instance.database;
+      final db = await ref.read(financialDatabaseSourceProvider).database;
       await db.delete('transaction_log', where: 'parent_id = ?', whereArgs: [parentId]);
 
       success = await ref.read(transactionsProvider.notifier).updateTransaction(updated, widget.transaction!);

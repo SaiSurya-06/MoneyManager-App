@@ -2,11 +2,12 @@ import '../database/database.dart';
 
 class HealthScoreService {
   static final HealthScoreService instance = HealthScoreService._internal();
-  HealthScoreService._internal();
+  HealthScoreService._internal() : _dbProvider = AppDatabase.instance;
+  HealthScoreService.scoped(this._dbProvider);
 
   static const int maxHistoryDays = 60;
 
-  final AppDatabase _dbProvider = AppDatabase.instance;
+  final FinancialDatabaseSource _dbProvider;
 
   Future<List<Map<String, dynamic>>> getHistory() async {
     try {

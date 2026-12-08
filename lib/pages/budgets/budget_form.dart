@@ -1,3 +1,4 @@
+import '../../core/profiles/profile_scope.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../providers/budgets_provider.dart';
@@ -66,7 +67,7 @@ class _BudgetFormState extends ConsumerState<BudgetForm> {
 
   Future<void> _loadCategories() async {
     try {
-      final db = await AppDatabase.instance.database;
+      final db = await ref.read(financialDatabaseSourceProvider).database;
       final list = await db.query('category');
       setState(() {
         _categories = list.where((cat) => cat['name'] != 'Total Budget' && cat['type'] != 'income' && cat['type'] != 'person').toList();
@@ -216,7 +217,7 @@ class _BudgetFormState extends ConsumerState<BudgetForm> {
               if (widget.categoryId != null)
                 FutureBuilder<String>(
                   future: () async {
-                    final db = await AppDatabase.instance.database;
+                    final db = await ref.read(financialDatabaseSourceProvider).database;
                     final res = await db.query('category', where: 'id = ?', whereArgs: [widget.categoryId]);
                     if (res.isNotEmpty) {
                       return res.first['name'] as String;

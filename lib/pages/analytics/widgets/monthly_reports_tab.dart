@@ -10,6 +10,7 @@ import '../../../providers/accounts_provider.dart';
 import '../../../providers/transactions_provider.dart' hide DateTimeRange;
 import '../../../providers/categories_provider.dart';
 import '../../../providers/auth_provider.dart';
+import '../../../core/profiles/profile_scope.dart';
 
 class MonthlyReportsTab extends ConsumerStatefulWidget {
   const MonthlyReportsTab({super.key});
@@ -33,7 +34,8 @@ class _MonthlyReportsTabState extends ConsumerState<MonthlyReportsTab> {
 
   Future<void> _loadReportMonths() async {
     try {
-      final months = await MonthlyReportGenerator.getAvailableReportMonths();
+      final months = await MonthlyReportGenerator.getAvailableReportMonths(
+          databaseSource: ref.read(financialDatabaseSourceProvider));
       if (mounted) {
         setState(() {
           _reportMonths = months;
@@ -69,6 +71,7 @@ class _MonthlyReportsTabState extends ConsumerState<MonthlyReportsTab> {
         monthStr,
         transactions,
         currency,
+        databaseSource: ref.read(financialDatabaseSourceProvider),
       );
       if (mounted) {
         setState(() {

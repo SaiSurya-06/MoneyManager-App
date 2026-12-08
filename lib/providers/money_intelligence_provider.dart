@@ -1,3 +1,4 @@
+import '../core/profiles/profile_scope.dart';
 import 'dart:convert';
 import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -46,7 +47,8 @@ class MoneyIntelligenceState {
 
 class MoneyIntelligenceNotifier extends StateNotifier<MoneyIntelligenceState> {
   final Ref _ref;
-  final FinancialSnapshotBuilder _builder = FinancialSnapshotBuilder();
+  late final FinancialSnapshotBuilder _builder = FinancialSnapshotBuilder(
+      databaseSource: _ref.read(financialDatabaseSourceProvider));
   Future<void>? _recalculation;
   int _revision = 0;
 
@@ -119,7 +121,7 @@ class MoneyIntelligenceNotifier extends StateNotifier<MoneyIntelligenceState> {
 
   Future<void> _archiveReportToTimeMachine(String month, MoneyIntelligenceReport report) async {
     try {
-      final db = await AppDatabase.instance.database;
+      final db = await _ref.read(financialDatabaseSourceProvider).database;
       final reportJson = jsonEncode(report.toJson());
       final updatedAt = DateTime.now().toIso8601String();
 
@@ -140,7 +142,7 @@ class MoneyIntelligenceNotifier extends StateNotifier<MoneyIntelligenceState> {
   // Load archived report for the Time Machine capability
   Future<MoneyIntelligenceReport?> getArchivedReport(String month) async {
     try {
-      final db = await AppDatabase.instance.database;
+      final db = await _ref.read(financialDatabaseSourceProvider).database;
       final results = await db.query(
         'intelligence_report_history',
         where: 'month = ?',

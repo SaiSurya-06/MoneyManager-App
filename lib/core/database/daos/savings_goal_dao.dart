@@ -2,7 +2,10 @@ import '../database.dart';
 import '../../../../models/savings_goal.dart';
 
 class SavingsGoalDao {
-  final AppDatabase _dbProvider = AppDatabase.instance;
+  final FinancialDatabaseSource _dbProvider;
+
+  SavingsGoalDao({FinancialDatabaseSource? databaseSource})
+      : _dbProvider = databaseSource ?? AppDatabase.instance;
 
   Future<int> insertSavingsGoal(SavingsGoal sg) async {
     try {

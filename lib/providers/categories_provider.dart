@@ -1,3 +1,4 @@
+import '../core/profiles/profile_scope.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/database/daos/category_dao.dart';
 import '../models/category.dart';
@@ -46,7 +47,8 @@ class CategoriesState {
 }
 
 class CategoriesNotifier extends StateNotifier<CategoriesState> {
-  final CategoryDao _categoryDao = CategoryDao();
+  late final CategoryDao _categoryDao = CategoryDao(
+      databaseSource: _ref.read(financialDatabaseSourceProvider));
   final Ref _ref;
 
   CategoriesNotifier(this._ref) : super(CategoriesState(categories: [], isLoading: true)) {

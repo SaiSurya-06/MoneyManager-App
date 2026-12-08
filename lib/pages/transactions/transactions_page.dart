@@ -1,3 +1,4 @@
+import '../../core/profiles/profile_scope.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -438,7 +439,7 @@ class _TransactionsPageState extends ConsumerState<TransactionsPage> {
 
   Future<void> _loadCategories() async {
     try {
-      final db = await AppDatabase.instance.database;
+      final db = await ref.read(financialDatabaseSourceProvider).database;
       final list = await db.query('category');
       final Map<int, Map<String, dynamic>> map = {};
       for (var cat in list) {

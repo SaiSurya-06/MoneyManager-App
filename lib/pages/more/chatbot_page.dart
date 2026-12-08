@@ -1,3 +1,4 @@
+import '../../core/profiles/profile_scope.dart';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -79,7 +80,7 @@ class _ChatbotPageState extends ConsumerState<ChatbotPage> {
 
   Future<void> _saveMessageToDb(String text, bool isMe, String? chartType, {Map<String, dynamic>? structuredData}) async {
     try {
-      final db = await AppDatabase.instance.database;
+      final db = await ref.read(financialDatabaseSourceProvider).database;
       final savedText = structuredData != null ? jsonEncode(structuredData) : text;
       await db.insert('chatbot_message', {
         'text': savedText,
@@ -93,7 +94,7 @@ class _ChatbotPageState extends ConsumerState<ChatbotPage> {
   }
 
   Future<void> _loadWelcomeDashboard() async {
-    final db = await AppDatabase.instance.database;
+    final db = await ref.read(financialDatabaseSourceProvider).database;
     
     await db.execute('''
       CREATE TABLE IF NOT EXISTS chatbot_message (
@@ -151,7 +152,7 @@ class _ChatbotPageState extends ConsumerState<ChatbotPage> {
             final userQuery = rows[i - 1]['text'] as String;
             final planner = RulePlanner();
             final plan = await planner.plan(userQuery, _conversationMemory);
-            final fetched = await DatabaseRetriever.retrieve(plan);
+            final fetched = await DatabaseRetriever.retrieve(plan, databaseSource: ref.read(financialDatabaseSourceProvider));
             if (chartType == 'pie' || chartType == 'PIE') {
               final shares = <String, double>{};
               for (var tx in fetched.transactions) {
@@ -187,7 +188,7 @@ class _ChatbotPageState extends ConsumerState<ChatbotPage> {
                   needsCoaching: plan.needsCoaching,
                   confidence: plan.confidence,
                 );
-                final compRows = await DatabaseRetriever.retrieve(compContext);
+                final compRows = await DatabaseRetriever.retrieve(compContext, databaseSource: ref.read(financialDatabaseSourceProvider));
                 for (var tx in compRows.transactions) {
                   comparisonTotal += (tx['amount'] as num).toDouble();
                 }
@@ -237,7 +238,7 @@ class _ChatbotPageState extends ConsumerState<ChatbotPage> {
     );
 
     try {
-      final fetched = await DatabaseRetriever.retrieve(currentMonthPlan);
+      final fetched = await DatabaseRetriever.retrieve(currentMonthPlan, databaseSource: ref.read(financialDatabaseSourceProvider));
       
       final orchestrator = AgentOrchestrator(
         engines: [
@@ -341,7 +342,7 @@ class _ChatbotPageState extends ConsumerState<ChatbotPage> {
     final mergedPlan = _conversationMemory.mergeNewPlan(parsedPlan);
 
     // 2. safe SQL tool registry data fetch
-    final fetched = await DatabaseRetriever.retrieve(mergedPlan);
+    final fetched = await DatabaseRetriever.retrieve(mergedPlan, databaseSource: ref.read(financialDatabaseSourceProvider));
 
     // 3. Orchestrated Engine Pipeline (with Scenario Engine added)
     final orchestrator = AgentOrchestrator(
@@ -349,7 +350,7 @@ class _ChatbotPageState extends ConsumerState<ChatbotPage> {
         MetricsEngine(),
         InsightEngine(),
         ScoreEngine(),
-        InvestigationEngine(),
+        InvestigationEngine(databaseSource: ref.read(financialDatabaseSourceProvider)),
         PredictionEngine(),
         DecisionEngine(),
         ScenarioEngine(),
@@ -509,7 +510,7 @@ class _ChatbotPageState extends ConsumerState<ChatbotPage> {
             icon: const Icon(Icons.delete_sweep, color: Colors.grey),
             tooltip: "Clear Conversation History",
             onPressed: () async {
-              final db = await AppDatabase.instance.database;
+              final db = await ref.read(financialDatabaseSourceProvider).database;
               await db.delete('chatbot_message');
               _conversationMemory.clear();
               await _loadWelcomeDashboard();

@@ -8,6 +8,7 @@ import '../core/services/diagnostic_pdf_service.dart';
 import '../models/diagnostic_profile.dart';
 import '../models/diagnostic_report.dart';
 import 'auth_provider.dart';
+import '../core/profiles/profile_scope.dart';
 
 class DiagnosticState {
   final DiagnosticProfile profile;
@@ -48,7 +49,8 @@ class DiagnosticState {
 
 class DiagnosticNotifier extends StateNotifier<DiagnosticState> {
   final Ref ref;
-  final DiagnosticProfileDao _dao = DiagnosticProfileDao();
+  late final DiagnosticProfileDao _dao = DiagnosticProfileDao(
+      null, ref.read(financialDatabaseSourceProvider));
   Timer? _saveTimer;
   int? _currentUserId;
 

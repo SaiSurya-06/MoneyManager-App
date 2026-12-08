@@ -2,7 +2,10 @@ import '../database.dart';
 import '../../../models/budget.dart';
 
 class BudgetDao {
-  final AppDatabase _dbProvider = AppDatabase.instance;
+  final FinancialDatabaseSource _dbProvider;
+
+  BudgetDao({FinancialDatabaseSource? databaseSource})
+      : _dbProvider = databaseSource ?? AppDatabase.instance;
 
   Future<int> insertBudget(Budget budget) async {
     try {

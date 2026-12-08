@@ -1,3 +1,4 @@
+import '../core/profiles/profile_scope.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/database/database.dart';
 import '../core/utils/money.dart';
@@ -31,7 +32,8 @@ class SavingsGoalsState {
 }
 
 class SavingsGoalsNotifier extends StateNotifier<SavingsGoalsState> {
-  final SavingsGoalDao _savingsGoalDao = SavingsGoalDao();
+  late final SavingsGoalDao _savingsGoalDao = SavingsGoalDao(
+      databaseSource: _ref.read(financialDatabaseSourceProvider));
   final Ref _ref;
 
   SavingsGoalsNotifier(this._ref) : super(SavingsGoalsState(goals: [], isLoading: true)) {
@@ -101,7 +103,7 @@ class SavingsGoalsNotifier extends StateNotifier<SavingsGoalsState> {
     required double amount,
   }) async {
     try {
-      final db = await AppDatabase.instance.database;
+      final db = await _ref.read(financialDatabaseSourceProvider).database;
       final goal = state.goals.firstWhere((g) => g.id == goalId);
 
       final amountMinor = Money.fromMajorUnits(amount).minorUnits;
@@ -150,7 +152,7 @@ class SavingsGoalsNotifier extends StateNotifier<SavingsGoalsState> {
     required double amount,
   }) async {
     try {
-      final db = await AppDatabase.instance.database;
+      final db = await _ref.read(financialDatabaseSourceProvider).database;
       final goal = state.goals.firstWhere((g) => g.id == goalId);
 
       final amountMinor = Money.fromMajorUnits(amount).minorUnits;

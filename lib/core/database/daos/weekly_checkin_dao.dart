@@ -42,7 +42,10 @@ class WeeklyCheckin {
 }
 
 class WeeklyCheckinDao {
-  final AppDatabase _dbProvider = AppDatabase.instance;
+  final FinancialDatabaseSource _dbProvider;
+
+  WeeklyCheckinDao({FinancialDatabaseSource? databaseSource})
+      : _dbProvider = databaseSource ?? AppDatabase.instance;
 
   Future<int> insertCheckin(WeeklyCheckin checkin) async {
     try {

@@ -1,6 +1,7 @@
 import 'financial_brain.dart';
 import 'execution_plan.dart';
 import 'retriever.dart';
+import '../database/database.dart';
 
 class InvestigationResult {
   final double absoluteIncrease;
@@ -29,6 +30,9 @@ class InvestigationResult {
 }
 
 class InvestigationEngine implements FinancialEngine {
+  final FinancialDatabaseSource? databaseSource;
+  InvestigationEngine({this.databaseSource});
+
   @override
   Future<FinancialContext> execute(FinancialContext context) async {
     final plan = context.plan;
@@ -56,7 +60,8 @@ class InvestigationEngine implements FinancialEngine {
       confidence: plan.confidence,
     );
 
-    final compData = await DatabaseRetriever.retrieve(compPlan);
+    final compData = await DatabaseRetriever.retrieve(compPlan,
+        databaseSource: databaseSource);
 
     double currentTotal = 0.0;
     final currentCatGroup = <String, double>{};

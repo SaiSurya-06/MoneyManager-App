@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/database/daos/account_dao.dart';
 import '../models/account.dart';
 import '../core/database/database.dart';
+import '../core/profiles/profile_scope.dart';
 
 class AccountsState {
   final List<Account> accounts;
@@ -52,9 +53,12 @@ class AccountsState {
 }
 
 class AccountsNotifier extends StateNotifier<AccountsState> {
-  final AccountDao _accountDao = AccountDao();
+  final FinancialDatabaseSource _databaseSource;
+  late final AccountDao _accountDao = AccountDao(databaseSource: _databaseSource);
 
-  AccountsNotifier() : super(AccountsState(accounts: [], isLoading: true)) {
+  AccountsNotifier({FinancialDatabaseSource? databaseSource})
+      : _databaseSource = databaseSource ?? AppDatabase.instance,
+        super(AccountsState(accounts: [], isLoading: true)) {
     loadAccounts();
   }
 
@@ -114,7 +118,7 @@ class AccountsNotifier extends StateNotifier<AccountsState> {
       );
       final id = await _accountDao.insertAccount(newAccount);
       await loadAccounts();
-      await AppDatabase.queueSyncAction(
+      await queueScopedSyncAction(_databaseSource,
           'insert', 'account', id, newAccount.copyWith(id: id).toMap());
       return id;
     } catch (e) {
@@ -135,7 +139,7 @@ class AccountsNotifier extends StateNotifier<AccountsState> {
       await loadAccounts();
       final saved = await _accountDao.getAccount(account.id!);
       if (saved != null) {
-        await AppDatabase.queueSyncAction(
+        await queueScopedSyncAction(_databaseSource,
             'update', 'account', account.id!, saved.toMap());
       }
       return true;
@@ -154,7 +158,7 @@ class AccountsNotifier extends StateNotifier<AccountsState> {
     try {
       await _accountDao.archiveAccount(id);
       await loadAccounts();
-      await AppDatabase.queueSyncAction(
+      await queueScopedSyncAction(_databaseSource,
           'update', 'account', id, {'id': id, 'is_archived': 1});
       return true;
     } catch (e) {
@@ -168,7 +172,7 @@ class AccountsNotifier extends StateNotifier<AccountsState> {
     try {
       await _accountDao.restoreAccount(id);
       await loadAccounts();
-      await AppDatabase.queueSyncAction(
+      await queueScopedSyncAction(_databaseSource,
           'update', 'account', id, {'id': id, 'is_archived': 0});
       return true;
     } catch (e) {
@@ -190,7 +194,7 @@ class AccountsNotifier extends StateNotifier<AccountsState> {
       }
       await _accountDao.deleteAccount(id);
       await loadAccounts();
-      await AppDatabase.queueSyncAction('delete', 'account', id, {'id': id});
+      await queueScopedSyncAction(_databaseSource, 'delete', 'account', id, {'id': id});
       return true;
     } catch (e) {
       state = state.copyWith(errorMessage: 'Failed to delete account: $e');
@@ -201,7 +205,7 @@ class AccountsNotifier extends StateNotifier<AccountsState> {
 
 final accountsProvider =
     StateNotifierProvider<AccountsNotifier, AccountsState>((ref) {
-  return AccountsNotifier();
+  return AccountsNotifier(databaseSource: ref.read(financialDatabaseSourceProvider));
 });
 
 /// Current net worth in minor units. Historical chart scope is independent.

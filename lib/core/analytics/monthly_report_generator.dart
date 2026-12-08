@@ -1,5 +1,6 @@
 import 'package:intl/intl.dart';
 import '../database/database.dart';
+import '../profiles/profile_bound_database.dart';
 import '../../models/transaction.dart';
 import '../../providers/analytics_provider.dart';
 import 'ai_analyst.dart';
@@ -48,9 +49,9 @@ class MonthlyReport {
 
 class MonthlyReportGenerator {
   /// Fetch all historical months that contain transaction data
-  static Future<List<String>> getAvailableReportMonths() async {
+  static Future<List<String>> getAvailableReportMonths({FinancialDatabaseSource? databaseSource}) async {
     try {
-      final db = await AppDatabase.instance.database;
+      final db = await (databaseSource ?? AppDatabase.instance).database;
       final List<Map<String, dynamic>> result = await db.rawQuery('''
         SELECT DISTINCT strftime('%Y-%m', date) as month
         FROM transaction_log
@@ -67,8 +68,9 @@ class MonthlyReportGenerator {
     String monthStr,
     List<Transaction> allTransactions,
     String currency,
+    {FinancialDatabaseSource? databaseSource}
   ) async {
-    final db = await AppDatabase.instance.database;
+    final db = await (databaseSource ?? AppDatabase.instance).database;
 
     // Parse the target month
     final parts = monthStr.split('-');
@@ -136,7 +138,11 @@ class MonthlyReportGenerator {
     // 3. Find Outliers/Anomalies for this month (using historical baseline from before this month)
     // Filter transactions to those in this month and before it
     final monthEnd = DateTime(year, month + 1, 0, 23, 59, 59);
-    final priorTransactions = allTransactions.where((tx) => tx.date.isBefore(monthEnd)).toList();
+    // Caller state may still belong to the previous profile during a switch.
+    final reportTransactions = databaseSource is ProfileBoundDatabaseSource
+        ? (await db.query('transaction_log')).map(Transaction.fromMap).toList()
+        : allTransactions;
+    final priorTransactions = reportTransactions.where((tx) => tx.date.isBefore(monthEnd)).toList();
 
     final List<Map<String, dynamic>> allCategories = await db.query('category');
     final Map<int, String> categoryNamesMap = {};

@@ -1,3 +1,4 @@
+import '../../core/profiles/profile_scope.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fl_chart/fl_chart.dart';
@@ -23,7 +24,7 @@ class _AnalyticsAdvancedPageState extends ConsumerState<AnalyticsAdvancedPage> {
   int _selectedYoYMonth = DateTime.now().month;
 
   Future<List<Map<String, dynamic>>> _fetchCategoryTimeline() async {
-    final db = await AppDatabase.instance.database;
+    final db = await ref.read(financialDatabaseSourceProvider).database;
     final now = DateTime.now();
     final sixMonthsAgo = DateTime(now.year, now.month - 5, 1);
     final startStr = sixMonthsAgo.toIso8601String().substring(0, 7);
@@ -42,7 +43,7 @@ class _AnalyticsAdvancedPageState extends ConsumerState<AnalyticsAdvancedPage> {
   }
 
   Future<Map<String, List<Map<String, dynamic>>>> _fetchPeriodComparison(String month1, String month2) async {
-    final db = await AppDatabase.instance.database;
+    final db = await ref.read(financialDatabaseSourceProvider).database;
 
     Future<List<Map<String, dynamic>>> fetchMonth(String month) async {
       return await db.rawQuery('''
@@ -62,7 +63,7 @@ class _AnalyticsAdvancedPageState extends ConsumerState<AnalyticsAdvancedPage> {
   }
 
   Future<List<Map<String, dynamic>>> _fetchYoYComparison() async {
-    final db = await AppDatabase.instance.database;
+    final db = await ref.read(financialDatabaseSourceProvider).database;
     final now = DateTime.now();
 
     final List<Map<String, dynamic>> yoyData = [];

@@ -1,3 +1,4 @@
+import '../core/profiles/profile_scope.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/database/database.dart';
 import '../core/database/daos/budget_dao.dart';
@@ -53,10 +54,12 @@ class BudgetsState {
 }
 
 class BudgetsNotifier extends StateNotifier<BudgetsState> {
-  final BudgetDao _budgetDao = BudgetDao();
+  final FinancialDatabaseSource _databaseSource;
+  late final BudgetDao _budgetDao = BudgetDao(databaseSource: _databaseSource);
   int _loadGeneration = 0;
   BudgetsNotifier(Ref ref)
-      : super(BudgetsState(
+      : _databaseSource = ref.read(financialDatabaseSourceProvider),
+        super(BudgetsState(
           budgets: [],
           categorySpendings: {},
           selectedMonth: DateTime.now().toIso8601String().substring(0, 7),
@@ -163,7 +166,7 @@ class BudgetsNotifier extends StateNotifier<BudgetsState> {
 
   /// Calculates total expense spending per category for a given month
   Future<Map<int, double>> _calculateSpendings(String month) async {
-    final db = await AppDatabase.instance.database;
+    final db = await _databaseSource.database;
     final (monthStart, nextMonthStart) = _monthBounds(month);
     final List<Map<String, dynamic>> results = await db.rawQuery('''
       SELECT category_id, SUM(amount) as total
@@ -181,7 +184,7 @@ class BudgetsNotifier extends StateNotifier<BudgetsState> {
   }
 
   Future<double> _calculateSpentForBudget(Budget budget, String selectedMonth) async {
-    final db = await AppDatabase.instance.database;
+    final db = await _databaseSource.database;
     final now = DateTime.now();
     final currentMonthStr = now.toIso8601String().substring(0, 7);
     
@@ -229,7 +232,7 @@ class BudgetsNotifier extends StateNotifier<BudgetsState> {
     if (budgets.isEmpty) return {};
     final date = DateTime.parse('$month-01');
     final (monthStart, nextMonthStart) = _monthBounds(month);
-    final db = await AppDatabase.instance.database;
+    final db = await _databaseSource.database;
     final rows = await db.query(
       'transaction_log',
       where: "type = 'expense' AND COALESCE(is_budget_included, 1) = 1 AND date >= ? AND date < ?",
@@ -255,7 +258,7 @@ class BudgetsNotifier extends StateNotifier<BudgetsState> {
   }
 
   Future<int> _getOrCreateTotalBudgetCategoryId() async {
-    final db = await AppDatabase.instance.database;
+    final db = await _databaseSource.database;
     final result = await db.query('category', where: 'name = ?', whereArgs: ['Total Budget']);
     if (result.isNotEmpty) {
       return result.first['id'] as int;
@@ -270,7 +273,7 @@ class BudgetsNotifier extends StateNotifier<BudgetsState> {
   }
 
   Future<double> _calculateOverallSpent(String month, int totalBudgetCatId) async {
-    final db = await AppDatabase.instance.database;
+    final db = await _databaseSource.database;
     final (monthStart, nextMonthStart) = _monthBounds(month);
     final result = await db.rawQuery('''
       SELECT SUM(amount) as total
@@ -282,7 +285,7 @@ class BudgetsNotifier extends StateNotifier<BudgetsState> {
   }
 
   Future<Map<int, double>> getAutoSuggestedLimits() async {
-    final db = await AppDatabase.instance.database;
+    final db = await _databaseSource.database;
     final now = DateTime.now();
     final currentMonth = now.toIso8601String().substring(0, 7);
 
@@ -321,7 +324,7 @@ class BudgetsNotifier extends StateNotifier<BudgetsState> {
     final budget = await _budgetDao.getBudgetForCategoryAndMonth(categoryId, month);
     if (budget == null) return;
 
-    final db = await AppDatabase.instance.database;
+    final db = await _databaseSource.database;
     
     // Calculate total spend in this category *before* adding this transaction
     final List<Map<String, dynamic>> result = await db.rawQuery('''
@@ -369,7 +372,7 @@ class BudgetsNotifier extends StateNotifier<BudgetsState> {
     try {
       final month = state.selectedMonth;
       for (var s in suggestions) {
-        final db = await AppDatabase.instance.database;
+        final db = await _databaseSource.database;
         final catResult = await db.query(
           'category',
           columns: ['id'],

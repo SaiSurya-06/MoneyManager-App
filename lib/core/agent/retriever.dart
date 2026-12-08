@@ -34,8 +34,9 @@ class RetrievedData {
 }
 
 class DatabaseRetriever {
-  static Future<RetrievedData> retrieve(ExecutionPlan plan) async {
-    final db = await AppDatabase.instance.database;
+  static Future<RetrievedData> retrieve(ExecutionPlan plan,
+      {FinancialDatabaseSource? databaseSource}) async {
+    final db = await (databaseSource ?? AppDatabase.instance).database;
 
     List<Map<String, dynamic>> txs = [];
     List<Map<String, dynamic>> budgets = [];

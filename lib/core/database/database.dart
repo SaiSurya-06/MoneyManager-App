@@ -5,7 +5,21 @@ import 'package:sqflite/sqflite.dart';
 import 'package:path/path.dart';
 import 'package:path_provider/path_provider.dart';
 
-class AppDatabase {
+abstract class FinancialDatabaseSource {
+  Future<Database> get database;
+  Future<void> recalculateAllBalances(DatabaseExecutor db);
+}
+
+/// Partner sync is disabled for the gated independent-profile path until the
+/// room protocol and payloads are scoped in Gate 1C-E.
+Future<void> queueScopedSyncAction(FinancialDatabaseSource source,
+    String action, String table, int id, Map<String, dynamic> data) async {
+  if (identical(source, AppDatabase.instance)) {
+    await AppDatabase.queueSyncAction(action, table, id, data);
+  }
+}
+
+class AppDatabase implements FinancialDatabaseSource {
   static const schemaVersion = 21;
   static final AppDatabase instance = AppDatabase._init();
   static Database? _database;

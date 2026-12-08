@@ -2,7 +2,10 @@ import '../database.dart';
 import '../../../../models/debt_loan.dart';
 
 class DebtLoanDao {
-  final AppDatabase _dbProvider = AppDatabase.instance;
+  final FinancialDatabaseSource _dbProvider;
+
+  DebtLoanDao({FinancialDatabaseSource? databaseSource})
+      : _dbProvider = databaseSource ?? AppDatabase.instance;
 
   Future<int> insertDebtLoan(DebtLoan dl) async {
     try {

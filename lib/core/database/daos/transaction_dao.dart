@@ -6,7 +6,10 @@ import '../../analytics/recurrence_engine.dart';
 import '../../../models/transaction.dart';
 
 class TransactionDao {
-  final AppDatabase _dbProvider = AppDatabase.instance;
+  final FinancialDatabaseSource _dbProvider;
+
+  TransactionDao({FinancialDatabaseSource? databaseSource})
+      : _dbProvider = databaseSource ?? AppDatabase.instance;
 
   Future<int> insertTransaction(Transaction tx, {bool restoring = false}) async {
     final db = await _dbProvider.database;

@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/database/database.dart';
+import '../core/profiles/profile_scope.dart';
 import '../models/transaction_template.dart';
 
 class TransactionTemplatesState {
@@ -27,14 +28,17 @@ class TransactionTemplatesState {
 }
 
 class TransactionTemplatesNotifier extends StateNotifier<TransactionTemplatesState> {
-  TransactionTemplatesNotifier() : super(TransactionTemplatesState(templates: [], isLoading: true)) {
+  final FinancialDatabaseSource _databaseSource;
+  TransactionTemplatesNotifier({FinancialDatabaseSource? databaseSource})
+      : _databaseSource = databaseSource ?? AppDatabase.instance,
+        super(TransactionTemplatesState(templates: [], isLoading: true)) {
     loadTemplates();
   }
 
   Future<void> loadTemplates() async {
     try {
       state = state.copyWith(isLoading: true);
-      final db = await AppDatabase.instance.database;
+      final db = await _databaseSource.database;
       final List<Map<String, dynamic>> maps = await db.query('transaction_template');
       final templates = maps.map((m) => TransactionTemplate.fromMap(m)).toList();
       state = TransactionTemplatesState(templates: templates, isLoading: false);
@@ -51,7 +55,7 @@ class TransactionTemplatesNotifier extends StateNotifier<TransactionTemplatesSta
     required int accountId,
   }) async {
     try {
-      final db = await AppDatabase.instance.database;
+      final db = await _databaseSource.database;
       final template = TransactionTemplate(
         title: title,
         amount: amount,
@@ -75,7 +79,7 @@ class TransactionTemplatesNotifier extends StateNotifier<TransactionTemplatesSta
 
   Future<bool> deleteTemplate(int id) async {
     try {
-      final db = await AppDatabase.instance.database;
+      final db = await _databaseSource.database;
       await db.delete(
         'transaction_template',
         where: 'id = ?',
@@ -91,5 +95,6 @@ class TransactionTemplatesNotifier extends StateNotifier<TransactionTemplatesSta
 }
 
 final transactionTemplatesProvider = StateNotifierProvider<TransactionTemplatesNotifier, TransactionTemplatesState>((ref) {
-  return TransactionTemplatesNotifier();
+  return TransactionTemplatesNotifier(
+      databaseSource: ref.read(financialDatabaseSourceProvider));
 });

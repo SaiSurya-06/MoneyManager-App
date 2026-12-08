@@ -1,3 +1,4 @@
+import '../core/profiles/profile_scope.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/database/database.dart';
 import '../core/utils/money.dart';
@@ -31,7 +32,8 @@ class DebtsState {
 }
 
 class DebtsNotifier extends StateNotifier<DebtsState> {
-  final DebtLoanDao _debtLoanDao = DebtLoanDao();
+  late final DebtLoanDao _debtLoanDao = DebtLoanDao(
+      databaseSource: _ref.read(financialDatabaseSourceProvider));
   final Ref _ref;
 
   DebtsNotifier(this._ref) : super(DebtsState(debts: [], isLoading: true)) {
@@ -101,7 +103,7 @@ class DebtsNotifier extends StateNotifier<DebtsState> {
 
   Future<bool> recordPayment(int id, double amount, int accountId) async {
     try {
-      final db = await AppDatabase.instance.database;
+      final db = await _ref.read(financialDatabaseSourceProvider).database;
       final debt = state.debts.firstWhere((d) => d.id == id);
       
       final amountMinor = Money.fromMajorUnits(amount).minorUnits;

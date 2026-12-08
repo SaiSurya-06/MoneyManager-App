@@ -76,10 +76,11 @@ class DiagnosticProfileRecord {
 }
 
 class DiagnosticProfileDao {
-  final AppDatabase _dbProvider = AppDatabase.instance;
+  final FinancialDatabaseSource _dbProvider;
   final Database? _mockDb;
 
-  DiagnosticProfileDao([this._mockDb]);
+  DiagnosticProfileDao([this._mockDb, FinancialDatabaseSource? databaseSource])
+      : _dbProvider = databaseSource ?? AppDatabase.instance;
 
   Future<Database> get _db async => _mockDb ?? await _dbProvider.database;
 

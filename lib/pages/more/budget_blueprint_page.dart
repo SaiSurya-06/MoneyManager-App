@@ -1,3 +1,4 @@
+import '../../core/profiles/profile_scope.dart';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -152,7 +153,7 @@ class _BudgetBlueprintPageState extends ConsumerState<BudgetBlueprintPage> {
     _calculateAllocation();
 
     // 2. Fetch Category data and historical spending from Database
-    final db = await AppDatabase.instance.database;
+    final db = await ref.read(financialDatabaseSourceProvider).database;
 
     // Load categories
     final List<Map<String, dynamic>> cats = await db.query('category');

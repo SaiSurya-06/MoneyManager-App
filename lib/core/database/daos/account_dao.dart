@@ -5,7 +5,10 @@ import '../../../models/account.dart';
 import 'package:sqflite/sqflite.dart';
 
 class AccountDao {
-  final AppDatabase _dbProvider = AppDatabase.instance;
+  final FinancialDatabaseSource _dbProvider;
+
+  AccountDao({FinancialDatabaseSource? databaseSource})
+      : _dbProvider = databaseSource ?? AppDatabase.instance;
 
   Future<Map<String, dynamic>> _filterToExistingColumns(
     DatabaseExecutor db,

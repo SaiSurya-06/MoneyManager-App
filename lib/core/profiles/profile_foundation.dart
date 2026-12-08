@@ -494,10 +494,21 @@ class ProfileReadLease {
   ProfileReadLease._(this._db, this._session, this._context);
 
   Future<List<Map<String, Object?>>> query(String table,
-      {String? where, List<Object?>? whereArgs, String? orderBy, int? limit}) async {
+      {bool? distinct, List<String>? columns, String? where,
+      List<Object?>? whereArgs, String? groupBy, String? having,
+      String? orderBy, int? limit, int? offset}) async {
     if (!_session.isCurrent(_context)) throw StateError('Read lease revoked');
-    final result = await _db.query(table, where: where, whereArgs: whereArgs,
-        orderBy: orderBy, limit: limit);
+    final result = await _db.query(table, distinct: distinct, columns: columns,
+        where: where, whereArgs: whereArgs, groupBy: groupBy, having: having,
+        orderBy: orderBy, limit: limit, offset: offset);
+    if (!_session.isCurrent(_context)) throw StateError('Stale profile result');
+    return result;
+  }
+
+  Future<List<Map<String, Object?>>> rawQuery(String sql,
+      [List<Object?>? arguments]) async {
+    if (!_session.isCurrent(_context)) throw StateError('Read lease revoked');
+    final result = await _db.rawQuery(sql, arguments);
     if (!_session.isCurrent(_context)) throw StateError('Stale profile result');
     return result;
   }

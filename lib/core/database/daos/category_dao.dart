@@ -21,7 +21,10 @@ extension CategoryDeletionDependencies on CategoryDeletionImpact {
 
 class CategoryDao {
   static const int otherCategoryId = 8;
-  final AppDatabase _dbProvider = AppDatabase.instance;
+  final FinancialDatabaseSource _dbProvider;
+
+  CategoryDao({FinancialDatabaseSource? databaseSource})
+      : _dbProvider = databaseSource ?? AppDatabase.instance;
 
   Future<int> insertCategory(Category category) async {
     try {

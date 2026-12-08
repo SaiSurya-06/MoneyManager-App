@@ -1,3 +1,4 @@
+import '../core/profiles/profile_scope.dart';
 import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -166,7 +167,7 @@ class AnalyticsNotifier extends StateNotifier<AnalyticsState> {
         isLoading: true,
       );
 
-      final db = await AppDatabase.instance.database;
+      final db = await _ref.read(financialDatabaseSourceProvider).database;
       final now = DateTime.now();
       final currentMonth = now.toIso8601String().substring(0, 7);
       final todayStr = now.toIso8601String().substring(0, 10);

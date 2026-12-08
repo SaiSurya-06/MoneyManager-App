@@ -1,3 +1,4 @@
+import '../core/profiles/profile_scope.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sqflite/sqflite.dart' show ConflictAlgorithm;
 import '../core/database/database.dart';
@@ -93,7 +94,8 @@ class PlanningState {
 
 class PlanningStateNotifier extends StateNotifier<PlanningState> {
   final Ref _ref;
-  final WeeklyCheckinDao _checkinDao = WeeklyCheckinDao();
+  late final WeeklyCheckinDao _checkinDao = WeeklyCheckinDao(
+      databaseSource: _ref.read(financialDatabaseSourceProvider));
 
   PlanningStateNotifier(this._ref)
       : super(PlanningState(
@@ -117,14 +119,14 @@ class PlanningStateNotifier extends StateNotifier<PlanningState> {
     final month = state.selectedMonth;
     try {
       state = state.copyWith(isLoading: true);
-      final db = await AppDatabase.instance.database;
+      final db = await _ref.read(financialDatabaseSourceProvider).database;
       final results = await db.query(
         'planning_meta',
         where: 'month = ?',
         whereArgs: [month],
       );
 
-      final budgets = await BudgetDao().getBudgetsForMonth(month);
+      final budgets = await BudgetDao(databaseSource: _ref.read(financialDatabaseSourceProvider)).getBudgetsForMonth(month);
       if (!mounted || generation != _planLoadGeneration) return;
       if (results.isNotEmpty) {
         final row = results.first;
@@ -259,7 +261,7 @@ class PlanningStateNotifier extends StateNotifier<PlanningState> {
   Future<void> commitPlanToDatabase() async {
     try {
       state = state.copyWith(isLoading: true);
-      final db = await AppDatabase.instance.database;
+      final db = await _ref.read(financialDatabaseSourceProvider).database;
       
       // 1. Commit planning meta
       await db.insert(

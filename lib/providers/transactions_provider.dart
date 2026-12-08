@@ -1,3 +1,4 @@
+import '../core/profiles/profile_scope.dart';
 import 'dart:io';
 import 'dart:convert';
 import 'package:flutter/foundation.dart' show compute, debugPrint, listEquals;
@@ -24,7 +25,7 @@ class TransactionsState {
   final bool isLoading;
   final String? errorMessage;
   final bool sortAscending;
-  
+
   // Filter settings
   final String? filterType; // 'income', 'expense', 'transfer'
   final List<int> filterAccountIds;
@@ -119,7 +120,8 @@ class DateTimeRange {
 }
 
 class TransactionsNotifier extends StateNotifier<TransactionsState> {
-  final TransactionDao _transactionDao = TransactionDao();
+  late final TransactionDao _transactionDao = TransactionDao(
+      databaseSource: _ref.read(financialDatabaseSourceProvider));
   final Ref _ref;
   TransactionsState? _filteredForState;
   List<Transaction>? _filteredSaved;
@@ -235,12 +237,12 @@ class TransactionsNotifier extends StateNotifier<TransactionsState> {
 
       final id = await _transactionDao.insertTransaction(tx);
       await loadTransactions();
-      await AppDatabase.queueSyncAction('insert', 'transaction_log', id, tx.copyWith(id: id).toMap());
+      await queueScopedSyncAction(_ref.read(financialDatabaseSourceProvider), 'insert', 'transaction_log', id, tx.copyWith(id: id).toMap());
 
       // Check category spending limit alert
       if (type == 'expense') {
         try {
-          final db = await AppDatabase.instance.database;
+          final db = await _ref.read(financialDatabaseSourceProvider).database;
           final List<Map<String, dynamic>> catResult = await db.query(
             'category',
             columns: ['name', 'spending_limit'],
@@ -341,11 +343,11 @@ class TransactionsNotifier extends StateNotifier<TransactionsState> {
 
       final id = await _transactionDao.insertTransaction(tx);
       await loadTransactions();
-      await AppDatabase.queueSyncAction('insert', 'transaction_log', id, tx.copyWith(id: id).toMap());
+      await queueScopedSyncAction(_ref.read(financialDatabaseSourceProvider), 'insert', 'transaction_log', id, tx.copyWith(id: id).toMap());
 
       if (type == 'expense') {
         try {
-          final db = await AppDatabase.instance.database;
+          final db = await _ref.read(financialDatabaseSourceProvider).database;
           final List<Map<String, dynamic>> catResult = await db.query(
             'category',
             columns: ['name', 'spending_limit'],
@@ -392,7 +394,7 @@ class TransactionsNotifier extends StateNotifier<TransactionsState> {
 
   Future<List<Transaction>> getSplitsForParent(int parentId) async {
     try {
-      final db = await AppDatabase.instance.database;
+      final db = await _ref.read(financialDatabaseSourceProvider).database;
       final result = await db.query(
         'transaction_log',
         where: 'parent_id = ?',
@@ -407,14 +409,14 @@ class TransactionsNotifier extends StateNotifier<TransactionsState> {
 
   Future<bool> checkForDuplicate(int accountId, int categoryId, String title, double amount, String type) async {
     try {
-      final db = await AppDatabase.instance.database;
+      final db = await _ref.read(financialDatabaseSourceProvider).database;
       final tenMinutesAgo = DateTime.now().subtract(const Duration(minutes: NotificationService.duplicateCheckWindowMinutes)).toIso8601String();
-      
+
       final results = await db.rawQuery('''
         SELECT * FROM transaction_log
         WHERE account_id = ? AND category_id = ? AND amount = ? AND type = ? AND created_at >= ?
       ''', [accountId, categoryId, amount, type, tenMinutesAgo]);
-      
+
       for (var row in results) {
         final existingTitle = row['title'] as String;
         if (existingTitle.toLowerCase().trim() == title.toLowerCase().trim()) {
@@ -441,12 +443,12 @@ class TransactionsNotifier extends StateNotifier<TransactionsState> {
       await loadTransactions();
       for (var tx in txs) {
         if (tx.id != null) {
-          await AppDatabase.queueSyncAction('delete', 'transaction_log', tx.id!, {'id': tx.id});
+          await queueScopedSyncAction(_ref.read(financialDatabaseSourceProvider), 'delete', 'transaction_log', tx.id!, {'id': tx.id});
         }
       }
       for (var child in allChildren) {
         if (child.id != null) {
-          await AppDatabase.queueSyncAction('delete', 'transaction_log', child.id!, {'id': child.id});
+          await queueScopedSyncAction(_ref.read(financialDatabaseSourceProvider), 'delete', 'transaction_log', child.id!, {'id': child.id});
         }
       }
       _ref.read(accountsProvider.notifier).loadAccounts();
@@ -459,7 +461,7 @@ class TransactionsNotifier extends StateNotifier<TransactionsState> {
 
   Future<bool> bulkEditCategory(List<Transaction> txs, int categoryId) async {
     try {
-      final db = await AppDatabase.instance.database;
+      final db = await _ref.read(financialDatabaseSourceProvider).database;
       await db.transaction((txn) async {
         for (var tx in txs) {
           if (tx.id != null) {
@@ -474,7 +476,7 @@ class TransactionsNotifier extends StateNotifier<TransactionsState> {
       });
       for (var tx in txs) {
         if (tx.id != null) {
-          await AppDatabase.queueSyncAction('update', 'transaction_log', tx.id!, tx.copyWith(categoryId: categoryId).toMap());
+          await queueScopedSyncAction(_ref.read(financialDatabaseSourceProvider), 'update', 'transaction_log', tx.id!, tx.copyWith(categoryId: categoryId).toMap());
         }
       }
       await loadTransactions();
@@ -490,18 +492,18 @@ class TransactionsNotifier extends StateNotifier<TransactionsState> {
     required List<Map<String, dynamic>> splits, // each map has categoryId, amount, note/tags
   }) async {
     try {
-      final db = await AppDatabase.instance.database;
-      
+      final db = await _ref.read(financialDatabaseSourceProvider).database;
+
       final parentResult = await db.query(
         'transaction_log',
         where: 'id = ?',
         whereArgs: [parentTransactionId],
       );
       if (parentResult.isEmpty) return false;
-      
+
       final parentTx = Transaction.fromMap(parentResult.first);
       final List<MapEntry<int, Transaction>> queuedSplits = [];
-      
+
       await db.transaction((txn) async {
         for (var s in splits) {
           final child = Transaction(
@@ -522,11 +524,11 @@ class TransactionsNotifier extends StateNotifier<TransactionsState> {
           queuedSplits.add(MapEntry(childId, child));
         }
       });
-      
+
       for (var entry in queuedSplits) {
-        await AppDatabase.queueSyncAction('insert', 'transaction_log', entry.key, entry.value.copyWith(id: entry.key).toMap());
+        await queueScopedSyncAction(_ref.read(financialDatabaseSourceProvider), 'insert', 'transaction_log', entry.key, entry.value.copyWith(id: entry.key).toMap());
       }
-      
+
       await loadTransactions();
       _ref.read(accountsProvider.notifier).loadAccounts();
       return true;
@@ -559,7 +561,7 @@ class TransactionsNotifier extends StateNotifier<TransactionsState> {
         return false;
       }
       await loadTransactions();
-      await AppDatabase.queueSyncAction('update', 'transaction_log', newTx.id!, newTx.toMap());
+      await queueScopedSyncAction(_ref.read(financialDatabaseSourceProvider), 'update', 'transaction_log', newTx.id!, newTx.toMap());
 
       // Refresh accounts provider
       _ref.read(accountsProvider.notifier).loadAccounts();
@@ -579,12 +581,12 @@ class TransactionsNotifier extends StateNotifier<TransactionsState> {
 
       final deleted = await _transactionDao.deleteTransaction(tx);
       await loadTransactions();
-      
+
       if (deleted > 0 && tx.id != null) {
-        await AppDatabase.queueSyncAction('delete', 'transaction_log', tx.id!, {'id': tx.id});
+        await queueScopedSyncAction(_ref.read(financialDatabaseSourceProvider), 'delete', 'transaction_log', tx.id!, {'id': tx.id});
         for (var child in children) {
           if (child.id != null) {
-            await AppDatabase.queueSyncAction('delete', 'transaction_log', child.id!, {'id': child.id});
+            await queueScopedSyncAction(_ref.read(financialDatabaseSourceProvider), 'delete', 'transaction_log', child.id!, {'id': child.id});
           }
         }
       }
@@ -602,7 +604,7 @@ class TransactionsNotifier extends StateNotifier<TransactionsState> {
     try {
       final id = await _transactionDao.insertTransaction(tx, restoring: true);
       await loadTransactions();
-      await AppDatabase.queueSyncAction('insert', 'transaction_log', id, tx.copyWith(id: id).toMap());
+      await queueScopedSyncAction(_ref.read(financialDatabaseSourceProvider), 'insert', 'transaction_log', id, tx.copyWith(id: id).toMap());
       _ref.read(accountsProvider.notifier).loadAccounts();
       return true;
     } catch (e) {
@@ -698,7 +700,7 @@ class TransactionsNotifier extends StateNotifier<TransactionsState> {
 
   Future<void> loadPresets() async {
     try {
-      final db = await AppDatabase.instance.database;
+      final db = await _ref.read(financialDatabaseSourceProvider).database;
       final list = await db.query('filter_preset', orderBy: 'name ASC');
       state = state.copyWith(presets: list);
     } catch (e) {
@@ -708,7 +710,7 @@ class TransactionsNotifier extends StateNotifier<TransactionsState> {
 
   Future<void> savePreset(String name) async {
     try {
-      final db = await AppDatabase.instance.database;
+      final db = await _ref.read(financialDatabaseSourceProvider).database;
       final filtersMap = {
         'filterType': state.filterType,
         'filterAccountId': state.filterAccountId,
@@ -732,7 +734,7 @@ class TransactionsNotifier extends StateNotifier<TransactionsState> {
 
   Future<void> deletePreset(int id) async {
     try {
-      final db = await AppDatabase.instance.database;
+      final db = await _ref.read(financialDatabaseSourceProvider).database;
       await db.delete('filter_preset', where: 'id = ?', whereArgs: [id]);
       await loadPresets();
     } catch (e) {
@@ -813,7 +815,7 @@ class TransactionsNotifier extends StateNotifier<TransactionsState> {
     final filterAccountIds = state.filterAccountIds.toSet();
     final query = state.searchQuery.toLowerCase();
     final selectedTags = state.selectedTags.map((tag) => tag.toLowerCase()).toSet();
-    
+
     final filtered = list.where((tx) {
       if (tx.parentId != null) {
         return false;
@@ -870,14 +872,14 @@ class TransactionsNotifier extends StateNotifier<TransactionsState> {
     }).toList();
 
     filtered.sort((a, b) {
-      final cmp = state.sortAscending 
-          ? a.date.compareTo(b.date) 
+      final cmp = state.sortAscending
+          ? a.date.compareTo(b.date)
           : b.date.compareTo(a.date);
       if (cmp != 0) return cmp;
       final idA = a.id ?? 0;
       final idB = b.id ?? 0;
-      return state.sortAscending 
-          ? idA.compareTo(idB) 
+      return state.sortAscending
+          ? idA.compareTo(idB)
           : idB.compareTo(idA);
     });
 
@@ -898,8 +900,8 @@ class TransactionsNotifier extends StateNotifier<TransactionsState> {
       state = state.copyWith(isLoading: true);
       final filterAccountId = state.filterAccountId;
 
-      final db = await AppDatabase.instance.database;
-      
+      final db = await _ref.read(financialDatabaseSourceProvider).database;
+
       // Load accounts list
       final accountsList = await db.query('account');
       final Map<int, String> accountMap = {
@@ -925,7 +927,7 @@ class TransactionsNotifier extends StateNotifier<TransactionsState> {
 
       // Get all transactions
       final allTxs = await _transactionDao.getAllTransactions();
-      
+
       // Filter transactions to export by account
       List<Transaction> exportTxs = allTxs;
       if (filterAccountId != null) {
@@ -994,14 +996,14 @@ class TransactionsNotifier extends StateNotifier<TransactionsState> {
       final clBalStr = closingBalance.toStringAsFixed(2);
 
       final List<List<dynamic>> csvData = [];
-      
+
       // Metadata headers
       csvData.add(['Report:', 'Transactions Export']);
       csvData.add(['Date Range:', dateRangeStr ?? 'All-Time']);
       csvData.add(['Opening Balance:', opBalStr]);
       csvData.add(['Closing Balance:', clBalStr]);
       csvData.add([]); // Blank line
-      
+
       // Column Headers
       csvData.add(['Date', 'Title', 'Amount', 'Type', 'Category', 'Account', 'Note', 'Recurrence', 'Recurrence End Date', 'Is Private']);
 
@@ -1074,7 +1076,7 @@ class TransactionsNotifier extends StateNotifier<TransactionsState> {
   }) async {
     try {
       state = state.copyWith(isLoading: true);
-      final db = await AppDatabase.instance.database;
+      final db = await _ref.read(financialDatabaseSourceProvider).database;
 
       List<Transaction> exportTxs = getFilteredTransactions();
       if (dateRange != null) {
@@ -1145,7 +1147,7 @@ class TransactionsNotifier extends StateNotifier<TransactionsState> {
   }) async {
     try {
       state = state.copyWith(isLoading: true);
-      final db = await AppDatabase.instance.database;
+      final db = await _ref.read(financialDatabaseSourceProvider).database;
 
       final categoryList = await db.query('category');
       final Map<int, String> categoryNames = {
@@ -1204,7 +1206,7 @@ class TransactionsNotifier extends StateNotifier<TransactionsState> {
       _validateBulkRows(txList);
       final ids = await _transactionDao.insertBatch(txList);
       for (var i = 0; i < ids.length; i++) {
-        await AppDatabase.queueSyncAction(
+        await queueScopedSyncAction(_ref.read(financialDatabaseSourceProvider),
           'insert', 'transaction_log', ids[i], txList[i].copyWith(id: ids[i]).toMap(),
         );
       }
@@ -1223,7 +1225,7 @@ class TransactionsNotifier extends StateNotifier<TransactionsState> {
       _validateBulkRows(newList);
       await _transactionDao.updateBatch(newList, oldList);
       for (final tx in newList) {
-        await AppDatabase.queueSyncAction('update', 'transaction_log', tx.id!, tx.toMap());
+        await queueScopedSyncAction(_ref.read(financialDatabaseSourceProvider), 'update', 'transaction_log', tx.id!, tx.toMap());
       }
       await loadTransactions();
       await _ref.read(accountsProvider.notifier).loadAccounts();
@@ -1277,7 +1279,7 @@ class TransactionsNotifier extends StateNotifier<TransactionsState> {
         throw Exception('CSV file contains no transaction data rows');
       }
 
-      final db = await AppDatabase.instance.database;
+      final db = await _ref.read(financialDatabaseSourceProvider).database;
 
       // Fetch existing transactions to prevent duplicates
       final existingTxs = await db.query('transaction_log');
@@ -1296,7 +1298,7 @@ class TransactionsNotifier extends StateNotifier<TransactionsState> {
       final Map<String, int> categoryNameToId = {
         for (var row in categoryList) (row['name'] as String).toLowerCase().trim(): row['id'] as int
       };
-      
+
       int otherCategoryId = categoryNameToId['other'] ?? 8;
 
       // Read account mappings
@@ -1443,7 +1445,7 @@ class TransactionsNotifier extends StateNotifier<TransactionsState> {
       }
 
       final header = fields[headerRowIndex].map((e) => e.toString().toLowerCase().trim()).toList();
-      
+
       // Index mapping
       int dateIdx = header.indexWhere((s) => s.contains('date'));
       int descIdx = header.indexWhere((s) => s.contains('desc') || s.contains('memo') || s.contains('payee') || s.contains('title') || s.contains('description'));
@@ -1457,8 +1459,8 @@ class TransactionsNotifier extends StateNotifier<TransactionsState> {
         amountIdx = 2;
       }
 
-      final db = await AppDatabase.instance.database;
-      
+      final db = await _ref.read(financialDatabaseSourceProvider).database;
+
       // Get all existing transactions for this account to match
       final existingMaps = await db.query(
         'transaction_log',
@@ -1554,8 +1556,8 @@ class TransactionsNotifier extends StateNotifier<TransactionsState> {
     required List<ReconciliationItem> items,
   }) async {
     try {
-      final db = await AppDatabase.instance.database;
-      
+      final db = await _ref.read(financialDatabaseSourceProvider).database;
+
       final categoryList = await db.query('category');
       int otherCategoryId = 8;
       for (var cat in categoryList) {

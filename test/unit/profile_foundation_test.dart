@@ -6,6 +6,19 @@ import 'package:flutter/material.dart';
 import 'package:money_manager/core/profiles/profile_foundation.dart';
 import 'package:money_manager/core/profiles/profile_scope.dart';
 import 'package:money_manager/core/profiles/migration_pending_view.dart';
+import 'package:money_manager/core/profiles/profile_bound_database.dart';
+import 'package:money_manager/core/profiles/profile_pin_authenticator.dart';
+import 'package:money_manager/core/profiles/profile_internal_test_shell.dart';
+import 'package:money_manager/core/database/daos/account_dao.dart';
+import 'package:money_manager/core/database/daos/budget_dao.dart';
+import 'package:money_manager/core/database/daos/category_dao.dart';
+import 'package:money_manager/core/database/daos/transaction_dao.dart';
+import 'package:money_manager/core/analytics/financial_snapshot_builder.dart';
+import 'package:money_manager/models/account.dart';
+import 'package:money_manager/models/budget.dart';
+import 'package:money_manager/models/transaction.dart' as ledger;
+import 'package:money_manager/providers/accounts_provider.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -141,7 +154,8 @@ void main() {
   test('financial scope constructor accepts an authorized context', () async {
     final profile = await registry.createEmpty('A', 'USD');
     final context = await session.unlockWithPin(profile.uuid, '1234');
-    expect(FinancialProfileScope(authorizedContext: context, child: const SizedBox()), isNotNull);
+    expect(FinancialProfileScope(authorizedContext: context, manager: manager,
+        session: session, child: const SizedBox()), isNotNull);
   });
 
   test('repeated activity during a long write keeps its lease and commits', () async {
@@ -328,7 +342,201 @@ void main() {
         throwsStateError);
     expect(pins.attempts, 1);
   });
+
+  test('bound account DAO preserves overlapping IDs without cross-profile data', () async {
+    final a = await registry.createEmpty('A', 'USD');
+    final b = await registry.createEmpty('B', 'USD');
+    final aContext = await session.unlockWithPin(a.uuid, '1234');
+    final aDao = AccountDao(databaseSource: ProfileBoundDatabaseSource(manager, session, aContext));
+    expect(await aDao.insertAccount(_modelAccount('A account')), 1);
+    final bContext = await session.unlockWithPin(b.uuid, '1234');
+    final bDao = AccountDao(databaseSource: ProfileBoundDatabaseSource(manager, session, bContext));
+    expect(await bDao.getAllAccounts(), isEmpty);
+    expect(await bDao.insertAccount(_modelAccount('B account')), 1);
+    expect((await bDao.getAllAccounts()).single.name, 'B account');
+    await expectLater(aDao.getAllAccounts(), throwsA(
+      predicate((error) => error.toString().contains('Profile session revoked')),
+    ));
+  });
+
+  test('bound DAOs isolate transactions, budgets and snapshots', () async {
+    final a = await registry.createEmpty('A', 'USD');
+    final b = await registry.createEmpty('B', 'USD');
+    final aContext = await session.unlockWithPin(a.uuid, '1234');
+    final aSource = ProfileBoundDatabaseSource(manager, session, aContext);
+    final aAccounts = AccountDao(databaseSource: aSource);
+    final aTransactions = TransactionDao(databaseSource: aSource);
+    final aBudgets = BudgetDao(databaseSource: aSource);
+    final aAccountId = await aAccounts.insertAccount(_modelAccount('A account'));
+    final aTxId = await aTransactions.insertTransaction(_modelTransaction(aAccountId, 12.34));
+    expect(aTxId, 1);
+    await aBudgets.insertBudget(const Budget(categoryId: 1, month: '2026-12', limitAmount: 50));
+    final aSnapshot = await FinancialSnapshotBuilder(databaseSource: aSource).build('2026-12');
+    expect(aSnapshot.transactions, hasLength(1));
+    expect(aSnapshot.budgets.single.limitAmountMinorUnits, 5000);
+
+    final bContext = await session.unlockWithPin(b.uuid, '1234');
+    final bSource = ProfileBoundDatabaseSource(manager, session, bContext);
+    final bAccounts = AccountDao(databaseSource: bSource);
+    final bTransactions = TransactionDao(databaseSource: bSource);
+    final bBudgets = BudgetDao(databaseSource: bSource);
+    expect(await bTransactions.getAllTransactions(), isEmpty);
+    expect(await bBudgets.getBudgetsForMonth('2026-12'), isEmpty);
+    expect(await CategoryDao(databaseSource: bSource).getAllCategories(), isNotEmpty);
+    final bAccountId = await bAccounts.insertAccount(_modelAccount('B account'));
+    expect(bAccountId, aAccountId);
+    expect(await bTransactions.insertTransaction(_modelTransaction(bAccountId, 3.21)), aTxId);
+    await bBudgets.insertBudget(const Budget(categoryId: 1, month: '2026-12', limitAmount: 7));
+    final bSnapshot = await FinancialSnapshotBuilder(databaseSource: bSource).build('2026-12');
+    expect(bSnapshot.transactions.single.amountMinorUnits, 321);
+    expect(bSnapshot.budgets.single.limitAmountMinorUnits, 700);
+    await expectLater(aTransactions.getAllTransactions(), throwsA(
+      predicate((error) => error.toString().contains('Profile session revoked')),
+    ));
+  });
+
+  test('scoped transfer balances reconcile in paise and stay in one file', () async {
+    final a = await registry.createEmpty('A', 'USD');
+    final b = await registry.createEmpty('B', 'USD');
+    final context = await session.unlockWithPin(a.uuid, '1234');
+    final source = ProfileBoundDatabaseSource(manager, session, context);
+    final accounts = AccountDao(databaseSource: source);
+    final transactions = TransactionDao(databaseSource: source);
+    final from = await accounts.insertAccount(_modelAccount('from'));
+    final to = await accounts.insertAccount(_modelAccount('to'));
+    await transactions.insertTransaction(ledger.Transaction(
+      accountId: from, transferToAccountId: to, categoryId: 1,
+      title: 'Transfer', amount: 12.34, type: 'transfer',
+      date: DateTime.utc(2026, 12, 8), isPrivate: false,
+      createdAt: DateTime.utc(2026, 12, 8),
+    ));
+    expect((await accounts.getAccount(from))!.balanceMinorUnits, -1234);
+    expect((await accounts.getAccount(to))!.balanceMinorUnits, 1234);
+    expect((await accounts.getAllAccounts()).fold<int>(0,
+        (sum, account) => sum + account.balanceMinorUnits), 0);
+    final other = await session.unlockWithPin(b.uuid, '1234');
+    final otherSource = ProfileBoundDatabaseSource(manager, session, other);
+    expect(await TransactionDao(databaseSource: otherSource).getAllTransactions(), isEmpty);
+  });
+
+  test('scoped account provider never publishes an earlier profile balance', () async {
+    final a = await registry.createEmpty('A', 'USD');
+    final b = await registry.createEmpty('B', 'USD');
+    final aContext = await session.unlockWithPin(a.uuid, '1234');
+    final aSource = ProfileBoundDatabaseSource(manager, session, aContext);
+    await AccountDao(databaseSource: aSource).insertAccount(_modelAccount('A account'));
+    final aContainer = ProviderContainer(overrides: [
+      financialDatabaseSourceProvider.overrideWithValue(aSource),
+      authorizedProfileContextProvider.overrideWithValue(aContext),
+    ]);
+    addTearDown(aContainer.dispose);
+    await aContainer.read(accountsProvider.notifier).loadAccounts();
+    expect(aContainer.read(accountsProvider).accounts.single.name, 'A account');
+    final bContext = await session.unlockWithPin(b.uuid, '1234');
+    final bSource = ProfileBoundDatabaseSource(manager, session, bContext);
+    final bContainer = ProviderContainer(overrides: [
+      financialDatabaseSourceProvider.overrideWithValue(bSource),
+      authorizedProfileContextProvider.overrideWithValue(bContext),
+    ]);
+    addTearDown(bContainer.dispose);
+    await bContainer.read(accountsProvider.notifier).loadAccounts();
+    expect(bContainer.read(accountsProvider).accounts, isEmpty);
+    expect(aContainer.read(accountsProvider).accounts.single.name, 'A account');
+  });
+
+  test('UUID PIN enrollment, lockout and credential change are profile bound', () async {
+    final a = await registry.createEmpty('A', 'USD');
+    final b = await registry.createEmpty('B', 'USD');
+    final store = _MemorySecrets();
+    final auth = UuidProfilePinAuthenticator(registry, store, clock: () => now);
+    await auth.enroll(a.uuid, '1234');
+    await auth.enroll(b.uuid, '5678');
+    expect(await auth.verifyDestinationPin(a, '1234'), isTrue);
+    expect(await auth.verifyDestinationPin(b, '1234'), isFalse);
+    for (var i = 0; i < 5; i++) {
+      expect(await auth.verifyDestinationPin(a, '0000'), isFalse);
+    }
+    expect(await auth.verifyDestinationPin(a, '1234'), isFalse);
+    now = now.add(const Duration(minutes: 30));
+    expect(await auth.verifyDestinationPin(a, '1234'), isTrue);
+    await auth.changePin(a.uuid, '1234', '4321');
+    expect(await auth.verifyDestinationPin(a, '1234'), isFalse);
+    expect(await auth.verifyDestinationPin(a, '4321'), isTrue);
+    expect(await auth.verifyDestinationPin(b, '5678'), isTrue);
+  }, timeout: const Timeout(Duration(minutes: 4)));
+
+  test('failed UUID PIN rekey preserves previous credential', () async {
+    final profile = await registry.createEmpty('A', 'USD');
+    final store = _MemorySecrets();
+    final auth = UuidProfilePinAuthenticator(registry, store, clock: () => now);
+    await auth.enroll(profile.uuid, '1234');
+    store.failKeySuffix = '-b';
+    await expectLater(auth.changePin(profile.uuid, '1234', '5678'), throwsStateError);
+    expect(await auth.verifyDestinationPin(profile, '1234'), isTrue);
+  }, timeout: const Timeout(Duration(minutes: 2)));
+
+  testWidgets('internal profile shell hides financial state on idle expiry', (tester) async {
+    final profile = RegistryProfile(newProfileUuid(), null, 'A', 'USD', ProfileLedgerState.empty);
+    final uiRegistry = _FakeRegistry(root.path, profile);
+    final uiSession = ProfileSession(uiRegistry, pins, biometrics, clock: () => now);
+    final uiManager = ProfileDatabaseManager(root.path, uiRegistry, uiSession);
+    final uuidPins = UuidProfilePinAuthenticator(uiRegistry, _MemorySecrets(), clock: () => now);
+    await tester.pumpWidget(ProviderScope(child: ProfileInternalTestShell(
+      registry: uiRegistry, session: uiSession, manager: uiManager, uuidPins: uuidPins,
+      financialBody: const Text('Internal isolated financial summary'),
+    )));
+    await tester.pump();
+    expect(find.text(profile.name), findsOneWidget);
+    await tester.tap(find.text(profile.name));
+    await tester.enterText(find.byType(TextField).last, '1234');
+    await tester.tap(find.text('Unlock A'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.text('Internal isolated financial summary'), findsOneWidget);
+    expect(find.text('Partner Sharing'), findsNothing);
+    expect(find.text('Backup'), findsNothing);
+    expect(find.text('Monthly Reports'), findsNothing);
+    now = now.add(const Duration(minutes: 6));
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('Internal isolated financial summary'), findsNothing);
+    expect(find.text('Destination PIN'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
 }
+
+class _FakeRegistry extends ProfileRegistry {
+  final RegistryProfile profile;
+  _FakeRegistry(super.root, this.profile);
+  @override
+  Future<List<RegistryProfile>> list() async => [profile];
+  @override
+  Future<RegistryProfile?> find(String uuid) async =>
+      uuid == profile.uuid ? profile : null;
+}
+
+class _MemorySecrets implements ProfileSecretStore {
+  final Map<String, String> values = {};
+  String? failKeySuffix;
+  @override
+  Future<String?> read(String key) async => values[key];
+  @override
+  Future<void> write(String key, String value) async {
+    if (failKeySuffix != null && key.endsWith(failKeySuffix!)) {
+      failKeySuffix = null;
+      throw StateError('Synthetic secure-storage failure');
+    }
+    values[key] = value;
+  }
+}
+
+Account _modelAccount(String name) => Account(
+    name: name, type: 'cash', balance: 0, icon: 'wallet', color: '000000',
+    isShared: false, createdAt: DateTime.utc(2026, 12, 8));
+
+ledger.Transaction _modelTransaction(int accountId, double amount) => ledger.Transaction(
+    accountId: accountId, categoryId: 1, title: 'test', amount: amount,
+    type: 'expense', date: DateTime.utc(2026, 12, 8), isPrivate: false,
+    createdAt: DateTime.utc(2026, 12, 8));
 
 class _FakePinAuthenticator implements ProfilePinAuthenticator {
   Future<bool>? nextVerification;
