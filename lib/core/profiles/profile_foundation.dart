@@ -174,8 +174,8 @@ class ProfileCredentialTransition {
     String credentialEnvelope,
   ) async {
     final profile = await registry.find(uuid);
-    if (profile?.legacyId == null ||
-        !await authenticator.verifyDestinationPin(profile!, legacyPin)) {
+    if (profile == null || profile.legacyId == null ||
+        !await authenticator.verifyDestinationPin(profile, legacyPin)) {
       throw StateError('Legacy PIN verification required');
     }
     if (credentialEnvelope.isEmpty) throw ArgumentError('Empty credential envelope');
