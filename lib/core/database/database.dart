@@ -763,8 +763,15 @@ class AppDatabase {
     }
   }
 
-  Future _createDB(Database db, int version) async {
+  /// Used only by the gated independent-profile foundation. The legacy
+  /// singleton is deliberately not involved in opening the destination file.
+  Future<void> createEmptyProfileSchema(Database db, int version) async {
+    await _createDB(db, version, includeAuthentication: false);
+  }
+
+  Future _createDB(Database db, int version, {bool includeAuthentication = true}) async {
     // 1. User Profile Table
+    if (includeAuthentication) {
     await db.execute('''
       CREATE TABLE user_profile (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -777,6 +784,7 @@ class AppDatabase {
         reminder_time TEXT NOT NULL DEFAULT '20:00'
       )
     ''');
+    }
 
     // 2. Account Table
     await db.execute('''

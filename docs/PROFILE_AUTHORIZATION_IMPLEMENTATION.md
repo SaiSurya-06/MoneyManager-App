@@ -1,0 +1,5 @@
+# Gate 1C-B authorization implementation
+
+`ProfileSession` issues an in-memory opaque context only after a caller-supplied destination PIN verifier succeeds. Selection revokes the previous generation before PIN verification, so a stale callback cannot regain access. Five-minute expiry, activity renewal, lock, process-restart lock (new session), and background invalidation are represented. Biometrics can only resume the same UUID within five minutes of PIN authorization, and a pending biometric callback fails after revocation. The registry's pending legacy identity never receives a financial context. The internal `FinancialProfileScope` creates a new Riverpod scope by UUID and generation.
+
+The production `AuthNotifier` is intentionally unchanged while this feature flag remains off. Gate 1C-C must wire real PIN/lockout, lifecycle hooks, and provider conversions, then prove them with platform and widget tests. `ProfileCredentialTransition` writes and reads back a UUID-scoped secure-storage credential envelope after old PIN verification and marks it ready; it never deletes old credentials. Envelope derivation and activation are future integration work.

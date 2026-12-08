@@ -1,0 +1,3 @@
+# Gate 1C-B registry schema
+
+`profile_registry.db` schema v1 contains `profiles(uuid TEXT PRIMARY KEY, legacy_id INTEGER UNIQUE, name, currency, ledger_state, credential_state, created_at)`. UUID is random RFC 4122 v4 and immutable. `legacy_id` is an identity mapping only; it conveys no ownership of ledger rows. `ledger_state` is `migrationPending`, `empty`, or `active`; Gate B creates only the first two. The registry has no balances, transactions, PIN hash, or report content. Credential envelopes reside under UUID-scoped secure-storage keys. Existing `money_manager.db` and its credentials remain untouched.
