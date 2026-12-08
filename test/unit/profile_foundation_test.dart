@@ -140,7 +140,7 @@ void main() {
   test('financial scope constructor accepts an authorized context', () async {
     final profile = await registry.createEmpty('A', 'USD');
     final context = await session.unlockWithPin(profile.uuid, '1234');
-    expect(FinancialProfileScope(context: context, child: const SizedBox()), isNotNull);
+    expect(FinancialProfileScope(authorizedContext: context, child: const SizedBox()), isNotNull);
   });
 
   test('repeated activity during a long write keeps its lease and commits', () async {

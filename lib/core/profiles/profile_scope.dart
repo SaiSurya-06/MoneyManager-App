@@ -10,15 +10,15 @@ final authorizedProfileContextProvider = Provider<AuthorizedProfileContext>((ref
 /// A fresh Riverpod container invalidates old financial provider state on
 /// every generation change. Gate 1C-C must convert the actual providers.
 class FinancialProfileScope extends StatelessWidget {
-  const FinancialProfileScope({super.key, required this.context, required this.child});
+  const FinancialProfileScope({super.key, required this.authorizedContext, required this.child});
 
-  final AuthorizedProfileContext context;
+  final AuthorizedProfileContext authorizedContext;
   final Widget child;
 
   @override
-  Widget build(BuildContext widgetContext) => ProviderScope(
-        key: ValueKey('${context.uuid}:${context.generation}'),
-        overrides: [authorizedProfileContextProvider.overrideWithValue(context)],
+  Widget build(BuildContext context) => ProviderScope(
+        key: ValueKey('${authorizedContext.uuid}:${authorizedContext.generation}'),
+        overrides: [authorizedProfileContextProvider.overrideWithValue(authorizedContext)],
         child: child,
       );
 }
