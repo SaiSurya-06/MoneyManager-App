@@ -4,6 +4,8 @@ import 'package:intl/intl.dart';
 import 'package:printing/printing.dart';
 
 import '../../core/services/monthly_pdf_report_service.dart';
+import '../../core/profiles/profile_scope.dart';
+import '../../core/profiles/profile_bound_database.dart';
 import '../../providers/auth_provider.dart';
 
 class MonthlyReportsPage extends ConsumerWidget {
@@ -11,6 +13,27 @@ class MonthlyReportsPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final source = ref.watch(financialDatabaseSourceProvider);
+    if (source is ProfileBoundDatabaseSource) {
+      return FutureBuilder(
+        future: source.manager.registry.find(source.context.uuid),
+        builder: (context, snapshot) {
+          if (!source.session.isCurrent(source.context)) {
+            return const Scaffold(body: Center(child: Text('Profile locked.')));
+          }
+          if (!snapshot.hasData) {
+            return const Scaffold(body: Center(child: CircularProgressIndicator()));
+          }
+          return Scaffold(
+            appBar: AppBar(title: const Text('Monthly Financial Reports')),
+            body: _MonthlyReportBrowser(
+              key: ValueKey('${source.context.uuid}:${source.context.generation}'),
+              profileId: 0, currency: snapshot.data!.currency, source: source,
+            ),
+          );
+        },
+      );
+    }
     final auth = ref.watch(authProvider);
     final profileId = auth.profile?.id;
     return Scaffold(
@@ -31,10 +54,12 @@ class _MonthlyReportBrowser extends StatefulWidget {
     super.key,
     required this.profileId,
     required this.currency,
+    this.source,
   });
 
   final int profileId;
   final String currency;
+  final ProfileBoundDatabaseSource? source;
 
   @override
   State<_MonthlyReportBrowser> createState() => _MonthlyReportBrowserState();
@@ -60,7 +85,8 @@ class _MonthlyReportBrowserState extends State<_MonthlyReportBrowser> {
 
   Future<void> _load() async {
     try {
-      final history = await _service.getReportHistory(widget.profileId);
+      final history = await _service.getReportHistory(widget.profileId,
+          source: widget.source);
       if (mounted) setState(() => _history = history);
     } catch (_) {
       if (mounted)
@@ -82,6 +108,7 @@ class _MonthlyReportBrowserState extends State<_MonthlyReportBrowser> {
         _monthKey,
         forceRegenerate: replace,
         currency: widget.currency,
+        source: widget.source,
       );
       if (!mounted) return;
       setState(() {
@@ -108,10 +135,12 @@ class _MonthlyReportBrowserState extends State<_MonthlyReportBrowser> {
     setState(() => _busy = true);
     try {
       if (action == 'Share') {
-        await _service.shareReport(widget.profileId, report);
+        await _service.shareReport(widget.profileId, report,
+            source: widget.source);
         return;
       }
-      final bytes = await _service.readReport(widget.profileId, report);
+      final bytes = await _service.readReport(widget.profileId, report,
+          source: widget.source);
       if (!mounted) return;
       if (action == 'Print') {
         await Printing.layoutPdf(onLayout: (_) async => bytes);

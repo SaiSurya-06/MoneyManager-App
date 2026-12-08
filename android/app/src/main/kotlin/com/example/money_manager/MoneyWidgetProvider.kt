@@ -15,8 +15,9 @@ class MoneyWidgetProvider : HomeWidgetProvider() {
     ) {
         for (appWidgetId in appWidgetIds) {
             val views = RemoteViews(context.packageName, R.layout.money_widget_layout).apply {
-                val netWorth = widgetData.getString("net_worth", "$0.00")
-                val todaySpend = widgetData.getString("today_spend", "$0.00")
+                val locked = widgetData.getBoolean("financial_profile_locked", true)
+                val netWorth = if (locked) "••••••" else widgetData.getString("net_worth", "••••••")
+                val todaySpend = if (locked) "••••••" else widgetData.getString("today_spend", "••••••")
                 
                 // Set text views. If formatting isn't prefixing currency, we add it.
                 // We fallback to standard formatting

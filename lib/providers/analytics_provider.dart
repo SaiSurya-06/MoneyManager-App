@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:home_widget/home_widget.dart';
+import '../core/profiles/profile_bound_database.dart';
 import '../core/utils/currency_formatter.dart';
 import '../models/transaction.dart';
 import '../models/savings_goal.dart';
@@ -411,6 +412,13 @@ class AnalyticsNotifier extends StateNotifier<AnalyticsState> {
 
       // Update Home Screen Widget
       try {
+        final scoped = _ref.read(financialDatabaseSourceProvider)
+            is ProfileBoundDatabaseSource;
+        await HomeWidget.saveWidgetData<bool>('financial_profile_locked', scoped);
+        if (scoped) {
+          await HomeWidget.updateWidget(
+            name: 'MoneyWidgetProvider', androidName: 'MoneyWidgetProvider');
+        } else {
         final profile = _ref.read(authProvider).profile;
         final currency = profile?.preferredCurrency ?? 'USD';
         final todaySpendStr = CurrencyFormatter.format(todayExpenses, currency);
@@ -423,6 +431,7 @@ class AnalyticsNotifier extends StateNotifier<AnalyticsState> {
           name: 'MoneyWidgetProvider',
           androidName: 'MoneyWidgetProvider',
         );
+        }
       } catch (_) {}
 
       // E. Calculate Category Trends

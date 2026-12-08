@@ -438,6 +438,45 @@ class ProfileDatabaseManager {
 
   Future<void> close() => _exclusive(_closeConnection);
 
+  /// Serializes file-level maintenance against lease acquisition. The caller
+  /// must recheck authorization after any asynchronous file operation.
+  Future<T> withClosedProfileFile<T>(AuthorizedProfileContext context,
+      Future<T> Function(File file) action) => _exclusive(() async {
+    if (!await _authorized(context)) throw StateError('Profile session revoked');
+    await _closeConnection();
+    if (!await _authorized(context)) throw StateError('Profile session revoked');
+    final file = File(p.join(root, 'profiles', context.uuid, 'finance.db'));
+    final rollback = File('${file.path}.restore-rollback');
+    if (!await file.exists() && await rollback.exists()) {
+      await rollback.rename(file.path);
+    }
+    if (await file.exists() && await rollback.exists()) {
+      var valid = false;
+      Database? candidate;
+      try {
+        candidate = await openDatabase(file.path, readOnly: true,
+            singleInstance: false);
+        final check = await candidate.rawQuery('PRAGMA integrity_check');
+        valid = check.length == 1 && check.single.values.single == 'ok' &&
+            await candidate.getVersion() == AppDatabase.schemaVersion;
+      } catch (_) {
+        valid = false;
+      } finally {
+        await candidate?.close();
+      }
+      if (valid) {
+        await rollback.delete();
+      } else {
+        await file.delete();
+        await rollback.rename(file.path);
+      }
+    }
+    if (!await file.exists()) throw StateError('Profile database unavailable');
+    final result = await action(file);
+    if (!await _authorized(context)) throw StateError('Profile session revoked');
+    return result;
+  });
+
   Future<bool> _authorized(AuthorizedProfileContext context) async {
     if (!session.isCurrent(context)) return false;
     final profile = await registry.find(context.uuid);

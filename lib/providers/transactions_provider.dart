@@ -1,4 +1,5 @@
 import '../core/profiles/profile_scope.dart';
+import '../core/profiles/profile_bound_database.dart';
 import 'dart:io';
 import 'dart:convert';
 import 'package:flutter/foundation.dart' show compute, debugPrint, listEquals;
@@ -120,6 +121,8 @@ class DateTimeRange {
 }
 
 class TransactionsNotifier extends StateNotifier<TransactionsState> {
+  bool get _notificationsAllowed =>
+      _ref.read(financialDatabaseSourceProvider) is! ProfileBoundDatabaseSource;
   late final TransactionDao _transactionDao = TransactionDao(
       databaseSource: _ref.read(financialDatabaseSourceProvider));
   final Ref _ref;
@@ -215,7 +218,7 @@ class TransactionsNotifier extends StateNotifier<TransactionsState> {
     try {
       final isDuplicate = await checkForDuplicate(accountId, categoryId, title.trim(), amount, type);
       if (isDuplicate) {
-        await NotificationService.instance.showDuplicateAlert(title.trim(), amount);
+        if (_notificationsAllowed) await NotificationService.instance.showDuplicateAlert(title.trim(), amount);
       }
 
       final tx = Transaction(
@@ -261,7 +264,7 @@ class TransactionsNotifier extends StateNotifier<TransactionsState> {
               ''', [categoryId, monthStr]);
               final double currentSpend = (spendResult.first['total'] as num?)?.toDouble() ?? 0.0;
               if (currentSpend >= limit) {
-                await NotificationService.instance.showCategoryLimitAlert(catName, limit);
+                if (_notificationsAllowed) await NotificationService.instance.showCategoryLimitAlert(catName, limit);
               }
             }
           }
@@ -320,7 +323,7 @@ class TransactionsNotifier extends StateNotifier<TransactionsState> {
     try {
       final isDuplicate = await checkForDuplicate(accountId, categoryId, title.trim(), amount, type);
       if (isDuplicate) {
-        await NotificationService.instance.showDuplicateAlert(title.trim(), amount);
+        if (_notificationsAllowed) await NotificationService.instance.showDuplicateAlert(title.trim(), amount);
       }
 
       final tx = Transaction(
@@ -366,7 +369,7 @@ class TransactionsNotifier extends StateNotifier<TransactionsState> {
               ''', [categoryId, monthStr]);
               final double currentSpend = (spendResult.first['total'] as num?)?.toDouble() ?? 0.0;
               if (currentSpend >= limit) {
-                await NotificationService.instance.showCategoryLimitAlert(catName, limit);
+                if (_notificationsAllowed) await NotificationService.instance.showCategoryLimitAlert(catName, limit);
               }
             }
           }
@@ -897,6 +900,7 @@ class TransactionsNotifier extends StateNotifier<TransactionsState> {
     String? dateRangeStr,
   }) async {
     try {
+      final exportSource = _ref.read(financialDatabaseSourceProvider);
       state = state.copyWith(isLoading: true);
       final filterAccountId = state.filterAccountId;
 
@@ -1047,16 +1051,27 @@ class TransactionsNotifier extends StateNotifier<TransactionsState> {
 
       final csvString = const ListToCsvConverter().convert(csvData);
       final tempDir = await getTemporaryDirectory();
-      final file = File('${tempDir.path}/money_manager_transactions.csv');
+      final scoped = exportSource is ProfileBoundDatabaseSource;
+      final suffix = scoped ? '_${exportSource.context.uuid}_${exportSource.context.generation}' : '';
+      final file = File('${tempDir.path}/money_manager_transactions$suffix.csv');
       await file.writeAsString(csvString);
+
+      if (scoped && !exportSource.session.isCurrent(exportSource.context)) {
+        await file.delete();
+        throw StateError('Profile session revoked before export');
+      }
 
       state = state.copyWith(isLoading: false);
 
       if (context.mounted) {
-        await Share.shareXFiles(
-          [XFile(file.path, mimeType: 'text/csv')],
-          subject: 'Transactions Export',
-        );
+        try {
+          await Share.shareXFiles(
+            [XFile(file.path, mimeType: 'text/csv')],
+            subject: 'Transactions Export',
+          );
+        } finally {
+          if (scoped && await file.exists()) await file.delete();
+        }
         if (context.mounted) {
           ToastNotification.show(context, 'Transactions exported successfully.');
         }
@@ -1075,6 +1090,7 @@ class TransactionsNotifier extends StateNotifier<TransactionsState> {
     String? dateRangeStr,
   }) async {
     try {
+      final exportSource = _ref.read(financialDatabaseSourceProvider);
       state = state.copyWith(isLoading: true);
       final db = await _ref.read(financialDatabaseSourceProvider).database;
 
@@ -1118,16 +1134,27 @@ class TransactionsNotifier extends StateNotifier<TransactionsState> {
 
       final jsonString = const JsonEncoder.withIndent('  ').convert(jsonData);
       final tempDir = await getTemporaryDirectory();
-      final file = File('${tempDir.path}/money_manager_transactions.json');
+      final scoped = exportSource is ProfileBoundDatabaseSource;
+      final suffix = scoped ? '_${exportSource.context.uuid}_${exportSource.context.generation}' : '';
+      final file = File('${tempDir.path}/money_manager_transactions$suffix.json');
       await file.writeAsString(jsonString);
+
+      if (scoped && !exportSource.session.isCurrent(exportSource.context)) {
+        await file.delete();
+        throw StateError('Profile session revoked before export');
+      }
 
       state = state.copyWith(isLoading: false);
 
       if (context.mounted) {
-        await Share.shareXFiles(
-          [XFile(file.path, mimeType: 'application/json')],
-          subject: 'Transactions JSON Export',
-        );
+        try {
+          await Share.shareXFiles(
+            [XFile(file.path, mimeType: 'application/json')],
+            subject: 'Transactions JSON Export',
+          );
+        } finally {
+          if (scoped && await file.exists()) await file.delete();
+        }
         if (context.mounted) {
           ToastNotification.show(context, 'Transactions exported to JSON successfully.');
         }
@@ -1146,6 +1173,10 @@ class TransactionsNotifier extends StateNotifier<TransactionsState> {
     String? dateRangeStr,
   }) async {
     try {
+      if (_ref.read(financialDatabaseSourceProvider)
+          is ProfileBoundDatabaseSource) {
+        throw StateError('Excel export needs profile-scoped file storage');
+      }
       state = state.copyWith(isLoading: true);
       final db = await _ref.read(financialDatabaseSourceProvider).database;
 

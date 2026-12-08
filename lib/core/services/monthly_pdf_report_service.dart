@@ -12,6 +12,7 @@ import 'package:share_plus/share_plus.dart';
 
 import '../analytics/daily_budget_calculator.dart';
 import '../database/database.dart';
+import '../profiles/profile_bound_database.dart';
 import '../notifications/notification_service.dart';
 import '../utils/currency_formatter.dart';
 import '../utils/money.dart';
@@ -100,10 +101,13 @@ class MonthlyPdfReportService {
   Future<Uint8List> readReport(
     int profileId,
     MonthlyReportRecord report,
+    {ProfileBoundDatabaseSource? source}
   ) async {
     final relativePath = report.filePath;
+    final scopePrefix = source == null ? 'profile-$profileId' :
+        'profile-${source.context.uuid}';
     final scopedPath = RegExp(
-      '^profile-$profileId/generation-[A-Za-z0-9_-]+/'
+      '^$scopePrefix/generation-[A-Za-z0-9_-]+/'
       r'Money_Manager_(Income_Expense|Budget)_Report_\d{4}-\d{2}\.pdf$',
     );
     if (!scopedPath.hasMatch(relativePath)) {
@@ -117,6 +121,9 @@ class MonthlyPdfReportService {
       throw const FormatException('Report file is unavailable.');
     }
     final bytes = await file.readAsBytes();
+    if (source != null && !source.session.isCurrent(source.context)) {
+      throw StateError('Profile session revoked');
+    }
     final checksum = report.checksum;
     final size = report.fileSizeBytes;
     final valid = await compute(_validatePdfPayload, (bytes, size, checksum));
@@ -140,21 +147,24 @@ class MonthlyPdfReportService {
         calculateChecksum(bytes) == checksum;
   }
 
-  Future<List<MonthlyReportRecord>> getReportHistory(int profileId) async {
-    final db = await AppDatabase.instance.database;
+  Future<List<MonthlyReportRecord>> getReportHistory(int profileId,
+      {ProfileBoundDatabaseSource? source}) async {
+    final db = await (source ?? AppDatabase.instance).database;
+    final catalogId = source == null ? profileId : 0;
     final rows = await db.query('monthly_report_catalog',
-        where: 'profile_id = ?', whereArgs: [profileId],
+        where: 'profile_id = ?', whereArgs: [catalogId],
         orderBy: 'reporting_month DESC');
     final history = <MonthlyReportRecord>[];
     for (final row in rows) {
-      final reports = await _validatedPair(profileId, row);
+      final reports = await _validatedPair(profileId, row, source: source);
       history.addAll(reports);
     }
     return history;
   }
 
   Future<List<MonthlyReportRecord>> _validatedPair(
-      int profileId, Map<String, Object?> row) async {
+      int profileId, Map<String, Object?> row,
+      {ProfileBoundDatabaseSource? source}) async {
     try {
       final reports = (jsonDecode(row['assets_json'] as String) as List)
           .map((record) => MonthlyReportRecord.fromMap(record as Map<String, dynamic>))
@@ -165,7 +175,7 @@ class MonthlyPdfReportService {
         return [];
       }
       for (final report in reports) {
-        await readReport(profileId, report);
+        await readReport(profileId, report, source: source);
       }
       return reports;
     } catch (_) {
@@ -173,13 +183,14 @@ class MonthlyPdfReportService {
     }
   }
 
-  Future<void> checkAndGeneratePreviousMonthReports(int profileId) async {
+  Future<void> checkAndGeneratePreviousMonthReports(int profileId,
+      {ProfileBoundDatabaseSource? source}) async {
     final now = DateTime.now();
     final month = DateFormat('yyyy-MM').format(DateTime(now.year, now.month - 1));
-    await generateReportsForMonth(profileId, month, isAuto: true);
+    await generateReportsForMonth(profileId, month, isAuto: true, source: source);
   }
 
-  final _activeGenerations = <int, Future<List<MonthlyReportRecord>>>{};
+  final _activeGenerations = <String, Future<List<MonthlyReportRecord>>>{};
 
   Future<List<MonthlyReportRecord>> generateReportsForMonth(
     int profileId,
@@ -187,24 +198,28 @@ class MonthlyPdfReportService {
     bool forceRegenerate = false,
     bool isAuto = false,
     String currency = 'INR',
+    ProfileBoundDatabaseSource? source,
   }) async {
     if (!RegExp(r'^\d{4}-(0[1-9]|1[0-2])$').hasMatch(monthStr)) {
       throw const FormatException('Select a valid reporting month.');
     }
-    final pending = _activeGenerations[profileId];
+    final generationKey = source?.context.uuid ?? 'legacy-$profileId';
+    final pending = _activeGenerations[generationKey];
     if (pending != null) {
       final reports = await pending;
       if (reports.first.reportingMonth == monthStr) return reports;
       return generateReportsForMonth(profileId, monthStr,
-          forceRegenerate: forceRegenerate, isAuto: isAuto, currency: currency);
+          forceRegenerate: forceRegenerate, isAuto: isAuto,
+          currency: currency, source: source);
     }
     final generation = _generateReportsForMonth(profileId, monthStr,
-        forceRegenerate: forceRegenerate, isAuto: isAuto, currency: currency);
-    _activeGenerations[profileId] = generation;
+        forceRegenerate: forceRegenerate, isAuto: isAuto,
+          currency: currency, source: source);
+    _activeGenerations[generationKey] = generation;
     try {
       return await generation;
     } finally {
-      _activeGenerations.remove(profileId);
+      _activeGenerations.remove(generationKey);
     }
   }
 
@@ -214,14 +229,16 @@ class MonthlyPdfReportService {
     required bool forceRegenerate,
     required bool isAuto,
     required String currency,
+    ProfileBoundDatabaseSource? source,
   }) async {
-    final db = await AppDatabase.instance.database;
+    final db = await (source ?? AppDatabase.instance).database;
+    final catalogId = source == null ? profileId : 0;
     if (!forceRegenerate) {
       final rows = await db.query('monthly_report_catalog',
           where: 'profile_id = ? AND reporting_month = ?',
-          whereArgs: [profileId, monthStr]);
+          whereArgs: [catalogId, monthStr]);
       if (rows.isNotEmpty) {
-        final valid = await _validatedPair(profileId, rows.single);
+        final valid = await _validatedPair(profileId, rows.single, source: source);
         if (valid.isNotEmpty) return valid;
       }
     }
@@ -254,10 +271,12 @@ class MonthlyPdfReportService {
     final plannedSpending = (income * (spendingPercent * 100).round() + 5000) ~/ 10000;
 
     final reportsDir = await _getReportsDirectory();
-    final profileDir = await Directory('${reportsDir.path}/profile-$profileId')
+    final profileDirectory = source == null ? 'profile-$profileId'
+        : 'profile-${source.context.uuid}';
+    final profileDir = await Directory('${reportsDir.path}/$profileDirectory')
         .create(recursive: true);
     final staging = await profileDir.createTemp('generation-');
-    final relativeDirectory = 'profile-$profileId/${staging.path.split(Platform.pathSeparator).last}';
+    final relativeDirectory = '$profileDirectory/${staging.path.split(Platform.pathSeparator).last}';
     final generatedAt = DateTime.now();
     Future<MonthlyReportRecord> stage(
         String type, String name, Uint8List bytes) async {
@@ -272,7 +291,7 @@ class MonthlyPdfReportService {
         checksum: await compute(calculateChecksum, bytes),
         isAutoGenerated: isAuto,
       );
-      await readReport(profileId, record);
+      await readReport(profileId, record, source: source);
       return record;
     }
 
@@ -294,11 +313,11 @@ class MonthlyPdfReportService {
         final updated = await txn.update(
           'monthly_report_catalog', {'assets_json': assets},
           where: 'profile_id = ? AND reporting_month = ?',
-          whereArgs: [profileId, monthStr],
+          whereArgs: [catalogId, monthStr],
         );
         if (updated == 0) {
           await txn.insert('monthly_report_catalog', {
-            'profile_id': profileId,
+            'profile_id': catalogId,
             'reporting_month': monthStr,
             'assets_json': assets,
           });
@@ -312,7 +331,9 @@ class MonthlyPdfReportService {
       }
       rethrow;
     }
-    if (isAuto) await NotificationService.instance.showMonthlyReportAlert(monthStr);
+    if (isAuto && source == null) {
+      await NotificationService.instance.showMonthlyReportAlert(monthStr);
+    }
     return records;
   }
 
@@ -766,8 +787,12 @@ class MonthlyPdfReportService {
   }
 
   /// Shares a report file via Android share sheet
-  Future<void> shareReport(int profileId, MonthlyReportRecord report) async {
-    await readReport(profileId, report);
+  Future<void> shareReport(int profileId, MonthlyReportRecord report,
+      {ProfileBoundDatabaseSource? source}) async {
+    await readReport(profileId, report, source: source);
+    if (source != null && !source.session.isCurrent(source.context)) {
+      throw StateError('Profile session revoked');
+    }
     final directory = await _getReportsDirectory();
     await Share.shareXFiles([XFile('${directory.path}/${report.filePath}', mimeType: 'application/pdf')],
         text: 'Money Manager Monthly Financial Report');

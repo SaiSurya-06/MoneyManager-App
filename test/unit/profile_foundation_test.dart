@@ -7,6 +7,7 @@ import 'package:money_manager/core/profiles/profile_foundation.dart';
 import 'package:money_manager/core/profiles/profile_scope.dart';
 import 'package:money_manager/core/profiles/migration_pending_view.dart';
 import 'package:money_manager/core/profiles/profile_bound_database.dart';
+import 'package:money_manager/core/profiles/profile_backup_service.dart';
 import 'package:money_manager/core/profiles/profile_pin_authenticator.dart';
 import 'package:money_manager/core/profiles/profile_internal_test_shell.dart';
 import 'package:money_manager/core/database/daos/account_dao.dart';
@@ -418,6 +419,39 @@ void main() {
     final otherSource = ProfileBoundDatabaseSource(manager, session, other);
     expect(await TransactionDao(databaseSource: otherSource).getAllTransactions(), isEmpty);
   });
+
+  test('encrypted backup restores only its confirmed UUID and preserves paise', () async {
+    final a = await registry.createEmpty('A', 'USD');
+    final b = await registry.createEmpty('B', 'USD');
+    final context = await session.unlockWithPin(a.uuid, '1234');
+    final source = ProfileBoundDatabaseSource(manager, session, context);
+    final accountId = await AccountDao(databaseSource: source).insertAccount(_modelAccount('A'));
+    await TransactionDao(databaseSource: source)
+        .insertTransaction(_modelTransaction(accountId, 12.34));
+    final backup = File(p.join(root.path, 'a-profile.mmbackup'));
+    final service = ProfileBackupService(manager, session);
+    await service.createEncryptedBackup(context, backup, 'a-long-test-passphrase');
+    final envelope = await backup.readAsString();
+    expect(envelope, isNot(contains('pin_hash')));
+    expect(envelope, isNot(contains('A account')));
+    await expectLater(service.restoreEncryptedBackup(context, backup,
+        'a-long-test-passphrase', b.uuid), throwsStateError);
+    final saved = (await TransactionDao(databaseSource: source)
+        .getAllTransactions()).single;
+    await TransactionDao(databaseSource: source).deleteTransaction(saved);
+    await service.restoreEncryptedBackup(context, backup,
+        'a-long-test-passphrase', a.uuid);
+    final reopened = await session.unlockWithPin(a.uuid, '1234');
+    final restored = ProfileBoundDatabaseSource(manager, session, reopened);
+    expect((await TransactionDao(databaseSource: restored)
+        .getAllTransactions()).single.amountMinorUnits, 1234);
+    expect((await AccountDao(databaseSource: restored)
+        .getAccount(accountId))!.balanceMinorUnits, -1234);
+    final other = await session.unlockWithPin(b.uuid, '1234');
+    expect(await TransactionDao(databaseSource:
+        ProfileBoundDatabaseSource(manager, session, other))
+        .getAllTransactions(), isEmpty);
+  }, timeout: const Timeout(Duration(minutes: 2)));
 
   test('scoped account provider never publishes an earlier profile balance', () async {
     final a = await registry.createEmpty('A', 'USD');

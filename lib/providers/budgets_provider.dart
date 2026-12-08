@@ -1,4 +1,5 @@
 import '../core/profiles/profile_scope.dart';
+import '../core/profiles/profile_bound_database.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/database/database.dart';
 import '../core/database/daos/budget_dao.dart';
@@ -357,11 +358,15 @@ class BudgetsNotifier extends StateNotifier<BudgetsState> {
 
     // Fire alert if crossing 80% threshold
     if (previousPercent < 80.0 && currentPercent >= 80.0 && currentPercent < 100.0) {
-      await NotificationService.instance.showBudgetAlert(categoryName, 80.0);
+      if (_databaseSource is! ProfileBoundDatabaseSource) {
+        await NotificationService.instance.showBudgetAlert(categoryName, 80.0);
+      }
     }
     // Fire alert if crossing 100% threshold
     else if (previousPercent < 100.0 && currentPercent >= 100.0) {
-      await NotificationService.instance.showBudgetAlert(categoryName, 100.0);
+      if (_databaseSource is! ProfileBoundDatabaseSource) {
+        await NotificationService.instance.showBudgetAlert(categoryName, 100.0);
+      }
     }
 
     // Refresh budgets state to update UI

@@ -10,6 +10,7 @@ import 'widgets/common/premium_error_widget.dart';
 void main() async {
   runZonedGuarded(() async {
     WidgetsFlutterBinding.ensureInitialized();
+    debugPrint('[MoneyManagerStartup] flutter_binding_ready');
     FrameProbe.install();
 
     // Catch Flutter framework errors
@@ -34,7 +35,16 @@ void main() async {
         child: MoneyManagerApp(),
       ),
     );
+    debugPrint('[MoneyManagerStartup] run_app_returned');
+    var firstFrameObserved = false;
+    WidgetsBinding.instance.addTimingsCallback((timings) {
+      if (!firstFrameObserved && timings.isNotEmpty) {
+        firstFrameObserved = true;
+        debugPrint('[MoneyManagerStartup] first_frame_rasterized');
+      }
+    });
     WidgetsBinding.instance.addPostFrameCallback((_) async {
+      debugPrint('[MoneyManagerStartup] first_framework_frame');
       final notifications = NotificationService.instance;
       await notifications.initialize();
       await Future.wait([

@@ -1,0 +1,5 @@
+# Profile PDF reports and exports
+
+The monthly PDF service now accepts an optional bound profile source. Scoped calls read the authorized database, use catalog ID 0 within that separate database, and store files under `reports/monthly/profile-<uuid>/generation-*`. Read, history, share and generation validate the UUID path and session. Scoped automatic generation does not post an unscoped notification. `MonthlyReportsPage` selects this path when a bound source is present; the legacy path remains unchanged.
+
+CSV and JSON exports read scoped DAOs/SQL and use UUID-and-generation-specific temporary filenames. They check revocation before sharing and remove scoped temporary files after the share call. Excel export is blocked in a scoped route until its helper gains equivalent file isolation. Monthly PDF generation tests cover calculations and valid PDF output; full scoped file-storage/open/share/delete integration remains to be tested on Android. Report deletion is not currently offered by the page.

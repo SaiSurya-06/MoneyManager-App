@@ -12,6 +12,11 @@ import '../models/transaction.dart';
 import '../core/utils/share_code_encoder.dart';
 import '../core/utils/encryption_service.dart';
 import '../core/database/database.dart';
+import '../core/profiles/profile_scope.dart';
+import '../core/profiles/profile_bound_database.dart';
+import '../core/database/daos/account_dao.dart';
+import '../core/database/daos/transaction_dao.dart';
+import '../core/database/daos/category_dao.dart';
 import 'accounts_provider.dart';
 import 'transactions_provider.dart';
 import 'categories_provider.dart';
@@ -233,6 +238,7 @@ class PartnerSyncState {
 
 class PartnerSyncNotifier extends StateNotifier<PartnerSyncState> {
   final Ref _ref;
+  late final ProfileBoundDatabaseSource? _profileSource;
   Timer? _syncTimer;
   final _credentials = const FlutterSecureStorage();
   bool get _usesSnapshotV3 => state.roomCode.length == 24;
@@ -256,16 +262,35 @@ class PartnerSyncNotifier extends StateNotifier<PartnerSyncState> {
           partnerAccounts: [],
           partnerTransactions: [],
         )) {
+    final source = _ref.read(financialDatabaseSourceProvider);
+    _profileSource = source is ProfileBoundDatabaseSource ? source : null;
     _loadStateLocally();
   }
 
+  void _ensureProfileCurrent() {
+    final source = _profileSource;
+    if (source != null && !source.session.isCurrent(source.context)) {
+      throw StateError('Partner Sharing profile session revoked');
+    }
+  }
+
+  String _credentialKey(String room) => _profileSource == null
+      ? 'partner-room-$room'
+      : 'profile-${_profileSource!.context.uuid}-partner-room-$room';
+
   Future<File> get _stateFile async {
     final directory = await getApplicationDocumentsDirectory();
-    return File('${directory.path}/partner_sync_state.json');
+    final source = _profileSource;
+    if (source == null) return File('${directory.path}/partner_sync_state.json');
+    _ensureProfileCurrent();
+    final scoped = Directory('${directory.path}/profiles/${source.context.uuid}');
+    await scoped.create(recursive: true);
+    return File('${scoped.path}/partner_sync_state.json');
   }
 
   Future<void> _saveStateLocally() async {
     try {
+      _ensureProfileCurrent();
       final file = await _stateFile;
       final jsonStr = jsonEncode({
         'isConnected': state.isConnected,
@@ -283,10 +308,11 @@ class PartnerSyncNotifier extends StateNotifier<PartnerSyncState> {
         'partnerVersion': state.partnerVersion,
       });
       if (state.syncPassword != null && state.syncPassword!.isNotEmpty) {
-        await _credentials.write(key: 'partner-room-${state.roomCode}',
+        await _credentials.write(key: _credentialKey(state.roomCode),
           value: jsonEncode([state.syncPassword, state.syncSalt]));
       }
       final pending = await File('${file.path}.tmp').writeAsString(jsonStr, flush: true);
+      _ensureProfileCurrent();
       await pending.rename(file.path);
     } catch (e) {
       AppLogger.w('Could not save partner sync state.', tag: 'PartnerSync');
@@ -295,6 +321,7 @@ class PartnerSyncNotifier extends StateNotifier<PartnerSyncState> {
 
   Future<void> _loadStateLocally() async {
     try {
+      _ensureProfileCurrent();
       final file = await _stateFile;
       if (await file.exists()) {
         final jsonStr = await file.readAsString();
@@ -309,9 +336,10 @@ class PartnerSyncNotifier extends StateNotifier<PartnerSyncState> {
             .toList();
 
         final room = data['roomCode'] as String? ?? '';
-        final stored = room.isEmpty ? null : await _credentials.read(key: 'partner-room-$room');
+        final stored = room.isEmpty ? null : await _credentials.read(key: _credentialKey(room));
         final credentials = stored == null ? null : jsonDecode(stored) as List<dynamic>;
         if (!mounted || state.isConnected || state.isSyncing) return;
+        _ensureProfileCurrent();
         state = PartnerSyncState(
           isConnected: data['isConnected'] as bool? ?? false,
           roomCode: data['roomCode'] as String? ?? '',
@@ -561,6 +589,7 @@ class PartnerSyncNotifier extends StateNotifier<PartnerSyncState> {
       _sync(partnerJustJoined: partnerJustJoined);
 
   Future<bool> _sync({bool partnerJustJoined = false, String? partnerSnapshot}) async {
+    _ensureProfileCurrent();
     if (!state.isConnected) return false;
     if (state.isSyncing) {
       debugPrint('[PartnerSync] Already syncing, skipping duplicate syncNow execution.');
@@ -585,8 +614,10 @@ class PartnerSyncNotifier extends StateNotifier<PartnerSyncState> {
       }
       if (partnerSnapshot == null && !joining) {
         final localPayload = await _generateLocalPayload();
+        _ensureProfileCurrent();
         await _uploadData(localPayload);
-        await AppDatabase.clearSyncQueue();
+        _ensureProfileCurrent();
+        if (_profileSource == null) await AppDatabase.clearSyncQueue();
       }
 
       // HOST waiting for partner: upload-only guard.
@@ -605,6 +636,7 @@ class PartnerSyncNotifier extends StateNotifier<PartnerSyncState> {
 
       // 2. Import partner data (supports incremental sync)
       final partnerDataStr = initialHostPayload ?? partnerSnapshot ?? await _downloadData();
+      _ensureProfileCurrent();
       if (partnerDataStr != null) {
         state = state.copyWith(
           syncProgress: 0.75,
@@ -674,8 +706,9 @@ class PartnerSyncNotifier extends StateNotifier<PartnerSyncState> {
 
         if (joining) {
           final localPayload = await _generateLocalPayload();
+          _ensureProfileCurrent();
           await _uploadData(localPayload);
-          await AppDatabase.clearSyncQueue();
+          if (_profileSource == null) await AppDatabase.clearSyncQueue();
         }
 
         // 3. Apply verified data to the isolated partner view
@@ -688,6 +721,8 @@ class PartnerSyncNotifier extends StateNotifier<PartnerSyncState> {
           partnerBudgets: partnerBudgets,
           partnerPlanningMeta: partnerPlanningMeta,
         );
+
+        _ensureProfileCurrent();
 
         state = state.copyWith(
           partnerName: name,
@@ -714,6 +749,11 @@ class PartnerSyncNotifier extends StateNotifier<PartnerSyncState> {
       return true;
     } catch (e) {
       if (!mounted) return false;
+      if (_profileSource != null &&
+          !_profileSource!.session.isCurrent(_profileSource!.context)) {
+        _stopSyncTimer();
+        return false;
+      }
       final errorMsg = e is FormatException ? e.message
           : e is StateError ? e.message : 'Partner transfer failed. Retry Sync.';
       state = state.copyWith(
@@ -734,14 +774,27 @@ class PartnerSyncNotifier extends StateNotifier<PartnerSyncState> {
   }
 
   Future<String> _generateLocalPayload() async {
+    _ensureProfileCurrent();
+    final source = _profileSource;
     final profile = _ref.read(authProvider).profile;
-    final accounts = _ref.read(accountsProvider).accounts;
-    final transactions = _ref.read(transactionsProvider).transactions;
-    final categories = _ref.read(categoriesProvider).categories;
+    final accounts = source == null ? _ref.read(accountsProvider).accounts
+        : await AccountDao(databaseSource: source).getAllAccounts();
+    final transactions = source == null ? _ref.read(transactionsProvider).transactions
+        : await TransactionDao(databaseSource: source).getAllTransactions();
+    final categories = source == null ? _ref.read(categoriesProvider).categories
+        : await CategoryDao(databaseSource: source).getAllCategories();
 
-    final name = profile?.name ?? 'Partner';
-    final currency = profile?.preferredCurrency ?? 'USD';
-    final themePref = profile?.themePreference ?? 'dark';
+    _ensureProfileCurrent();
+    final scopedProfile = source == null ? null
+        : await source.manager.registry.find(source.context.uuid);
+    _ensureProfileCurrent();
+    if (source != null && scopedProfile == null) {
+      throw StateError('Partner Sharing profile unavailable');
+    }
+
+    final name = scopedProfile?.name ?? profile?.name ?? 'Partner';
+    final currency = scopedProfile?.currency ?? profile?.preferredCurrency ?? 'USD';
+    final themePref = source == null ? profile?.themePreference ?? 'dark' : 'dark';
 
     final sharedAccounts = accounts.where((account) => account.isShared && !account.isArchived).toList();
     final sharedAccountIds = sharedAccounts.map((a) => a.id).toSet();
@@ -866,6 +919,7 @@ class PartnerSyncNotifier extends StateNotifier<PartnerSyncState> {
   }
 
   Future<void> _uploadData(String payload) async {
+    _ensureProfileCurrent();
     final key = '${state.roomCode}__${state.mySlot}_data';
     final endpoint = Uri.parse(state.webAppUrl);
     if (_usesSnapshotV3) {
@@ -1069,7 +1123,7 @@ class PartnerSyncNotifier extends StateNotifier<PartnerSyncState> {
       if (await file.exists()) {
         await file.delete();
       }
-      await _credentials.delete(key: 'partner-room-$room');
+      await _credentials.delete(key: _credentialKey(room));
     } catch (_) {}
   }
 

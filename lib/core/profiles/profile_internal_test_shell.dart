@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:home_widget/home_widget.dart';
 
 import '../../providers/accounts_provider.dart';
 import '../../providers/budgets_provider.dart';
@@ -44,8 +45,19 @@ class _ProfileInternalTestShellState extends State<ProfileInternalTestShell>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    unawaited(_maskWidget());
     unawaited(_loadProfiles());
     _idleTimer = Timer.periodic(const Duration(seconds: 1), (_) => _checkExpiry());
+  }
+
+  Future<void> _maskWidget() async {
+    try {
+      await HomeWidget.saveWidgetData<bool>('financial_profile_locked', true);
+      await HomeWidget.updateWidget(
+          name: 'MoneyWidgetProvider', androidName: 'MoneyWidgetProvider');
+    } catch (_) {
+      // The widget plugin is absent in unit tests and some platforms.
+    }
   }
 
   Future<void> _loadProfiles() async {
@@ -69,6 +81,7 @@ class _ProfileInternalTestShellState extends State<ProfileInternalTestShell>
   }
 
   void _hideAndLock({bool background = false}) {
+    unawaited(_maskWidget());
     _requestGeneration++;
     setState(() => _context = null);
     if (background) {
