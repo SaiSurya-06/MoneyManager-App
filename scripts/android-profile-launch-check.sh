@@ -35,6 +35,10 @@ if [[ "$seen" != true ]]; then
   echo 'Flutter did not rasterize its first frame by the launch deadline' >&2
   exit 1
 fi
+if [[ ! -f "$evidence/ui.xml" ]]; then
+  echo 'UI hierarchy unavailable; launch result is inconclusive' >&2
+  exit 1
+fi
 for marker in activity_on_create engine_plugins_registered flutter_binding_ready run_app_returned first_framework_frame first_frame_rasterized; do
   if ! grep -Fq "$marker" "$evidence/logcat.txt"; then
     echo "Missing startup marker: $marker" >&2
