@@ -422,6 +422,48 @@ void main() {
     expect(await TransactionDao(databaseSource: otherSource).getAllTransactions(), isEmpty);
   });
 
+  test('personal and business fixtures reconcile with overlapping IDs',
+      () async {
+    final personal = await registry.createEmpty('Personal', 'INR');
+    final business = await registry.createEmpty('Business', 'INR');
+
+    Future<(int, int, int)> populate(
+        String uuid, int opening, int income, int expense) async {
+      final context = await session.unlockWithPin(uuid, '1234');
+      final source = ProfileBoundDatabaseSource(manager, session, context);
+      final accounts = AccountDao(databaseSource: source);
+      final transactions = TransactionDao(databaseSource: source);
+      final accountId = await accounts
+          .insertAccount(_modelAccount(uuid).copyWith(balance: opening / 100));
+      final incomeId = await transactions.insertTransaction(
+          _modelTransaction(accountId, income / 100).copyWith(type: 'income'));
+      await transactions
+          .insertTransaction(_modelTransaction(accountId, expense / 100));
+      final actual = (await accounts.getAccount(accountId))!.balanceMinorUnits;
+      expect(actual - (opening + income - expense), 0);
+      expect((await transactions.getAllTransactions()).length, 2);
+      return (accountId, incomeId, actual);
+    }
+
+    final a = await populate(personal.uuid, 5000000, 1000000, 250000);
+    final b = await populate(business.uuid, 10000000, 2500000, 800000);
+    expect(a.$1, b.$1);
+    expect(a.$2, b.$2);
+    expect(a.$3, 5750000);
+    expect(b.$3, 11700000);
+
+    final personalAgain = await session.unlockWithPin(personal.uuid, '1234');
+    final source = ProfileBoundDatabaseSource(manager, session, personalAgain);
+    expect(
+        (await AccountDao(databaseSource: source).getAccount(a.$1))!
+            .balanceMinorUnits,
+        5750000);
+    expect(
+        (await TransactionDao(databaseSource: source).getAllTransactions())
+            .length,
+        2);
+  });
+
   test('encrypted backup restores only its confirmed UUID and preserves paise', () async {
     final a = await registry.createEmpty('A', 'USD');
     final b = await registry.createEmpty('B', 'USD');
