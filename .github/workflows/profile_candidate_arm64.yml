@@ -9,6 +9,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: android-profile-candidate-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   candidate:
     runs-on: ubuntu-latest

@@ -8,6 +8,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: android-profile-candidate-${{ github.ref }}
+  cancel-in-progress: false
+
 env:
   ANDROID_BUILD_TOOLS: '34.0.0'
 

@@ -24,6 +24,21 @@ class ProfileBackupService {
   Future<File> createEncryptedBackup(AuthorizedProfileContext context,
       File destination, String passphrase) async {
     if (passphrase.length < 12) throw ArgumentError('Backup passphrase is too short');
+    if (p.extension(destination.path) != '.mmbackup') {
+      throw ArgumentError('Profile backup must use the .mmbackup format');
+    }
+    final profileRoot = p.normalize(p.absolute(
+        p.join(manager.root, 'profiles')));
+    final outputPath = p.normalize(p.absolute(destination.path));
+    if (p.isWithin(profileRoot, outputPath) || outputPath == profileRoot) {
+      throw ArgumentError('Backup destination cannot be a profile ledger path');
+    }
+    await destination.parent.create(recursive: true);
+    final resolvedParent = p.normalize(
+        await destination.parent.resolveSymbolicLinks());
+    if (p.isWithin(profileRoot, resolvedParent) || resolvedParent == profileRoot) {
+      throw ArgumentError('Backup destination cannot resolve into profile ledgers');
+    }
     final payload = await manager.withClosedProfileFile(context, (source) async {
       final staged = File(p.join(source.parent.path,
           '.backup-stage-${DateTime.now().microsecondsSinceEpoch}.db'));

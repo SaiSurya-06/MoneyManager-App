@@ -18,6 +18,7 @@ import 'package:money_manager/core/database/daos/transaction_dao.dart';
 import 'package:money_manager/core/analytics/financial_snapshot_builder.dart';
 import 'package:money_manager/models/account.dart';
 import 'package:money_manager/models/budget.dart';
+import 'package:money_manager/models/category.dart';
 import 'package:money_manager/models/transaction.dart' as ledger;
 import 'package:money_manager/providers/accounts_provider.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -431,6 +432,9 @@ void main() {
         .insertTransaction(_modelTransaction(accountId, 12.34));
     final backup = File(p.join(root.path, 'a-profile.mmbackup'));
     final service = ProfileBackupService(manager, session);
+    await expectLater(service.createEncryptedBackup(context,
+        File(p.join(root.path, 'profiles', b.uuid, 'unsafe.mmbackup')),
+        'a-long-test-passphrase'), throwsArgumentError);
     await service.createEncryptedBackup(context, backup, 'a-long-test-passphrase');
     final envelope = await backup.readAsString();
     expect(envelope, isNot(contains('pin_hash')));
@@ -474,6 +478,83 @@ void main() {
     });
     expect((await AccountDao(databaseSource: source)
         .getAllAccounts()).single.name, 'kept');
+  });
+
+  test('category archive and recurring posting stay in their profile', () async {
+    final a = await registry.createEmpty('A', 'USD');
+    final b = await registry.createEmpty('B', 'USD');
+    final aContext = await session.unlockWithPin(a.uuid, '1234');
+    final aSource = ProfileBoundDatabaseSource(manager, session, aContext);
+    final aAccounts = AccountDao(databaseSource: aSource);
+    final aCategories = CategoryDao(databaseSource: aSource);
+    final aTransactions = TransactionDao(databaseSource: aSource);
+    final accountId = await aAccounts.insertAccount(_modelAccount('A'));
+    final categoryId = await aCategories.insertCategory(const Category(
+      name: 'A custom', icon: 'tag', color: '000000',
+      isDefault: false, type: 'expense',
+    ));
+    await aTransactions.insertTransaction(ledger.Transaction(
+      accountId: accountId, categoryId: categoryId, title: 'Daily',
+      amount: 1.23, type: 'expense', recurrence: 'daily',
+      date: DateTime.utc(2026, 12, 1), isPrivate: false,
+      createdAt: DateTime.utc(2026, 12, 1),
+    ));
+    expect(await aTransactions.postDueRecurrences(DateTime.utc(2026, 12, 3)),
+        isTrue);
+    expect(await aTransactions.postDueRecurrences(DateTime.utc(2026, 12, 3)),
+        isFalse);
+    final count = (await aTransactions.getAllTransactions()).length;
+    expect(count, greaterThan(1));
+    await aCategories.deleteCategory(categoryId, action: CategoryRemoval.archive);
+    expect((await aCategories.getCategory(categoryId))!.isArchived, isTrue);
+    expect((await aTransactions.getAllTransactions()).first.categoryId,
+        categoryId);
+
+    final bContext = await session.unlockWithPin(b.uuid, '1234');
+    final bSource = ProfileBoundDatabaseSource(manager, session, bContext);
+    final bCategories = CategoryDao(databaseSource: bSource);
+    expect(await bCategories.insertCategory(const Category(
+      name: 'B custom', icon: 'tag', color: '000000',
+      isDefault: false, type: 'expense',
+    )), categoryId);
+    expect((await bCategories.getCategory(categoryId))!.isArchived, isFalse);
+    expect(await TransactionDao(databaseSource: bSource).getAllTransactions(),
+        isEmpty);
+  });
+
+  test('credit-card purchase and payment stay with overlapping account IDs', () async {
+    final a = await registry.createEmpty('A', 'USD');
+    final b = await registry.createEmpty('B', 'USD');
+    final aContext = await session.unlockWithPin(a.uuid, '1234');
+    final aSource = ProfileBoundDatabaseSource(manager, session, aContext);
+    final aAccounts = AccountDao(databaseSource: aSource);
+    final aTransactions = TransactionDao(databaseSource: aSource);
+    final bankId = await aAccounts.insertAccount(_modelAccount('A bank'));
+    final cardId = await aAccounts.insertAccount(_modelAccount('A card')
+        .copyWith(type: 'Credit Card', limitAmount: 1000));
+    await aTransactions.insertTransaction(ledger.Transaction(
+      accountId: cardId, categoryId: 1, title: 'Purchase',
+      amount: 20.01, type: 'expense', date: DateTime.utc(2026, 12, 8),
+      isPrivate: false, createdAt: DateTime.utc(2026, 12, 8),
+    ));
+    await aTransactions.insertTransaction(ledger.Transaction(
+      accountId: bankId, transferToAccountId: cardId, categoryId: 1,
+      title: 'Payment', amount: 10, type: 'transfer',
+      date: DateTime.utc(2026, 12, 8), isPrivate: false,
+      createdAt: DateTime.utc(2026, 12, 8),
+    ));
+    expect((await aAccounts.getAccount(cardId))!.pendingPaymentMinorUnits, 1001);
+    expect((await aAccounts.getAccount(bankId))!.balanceMinorUnits, -1000);
+
+    final bContext = await session.unlockWithPin(b.uuid, '1234');
+    final bSource = ProfileBoundDatabaseSource(manager, session, bContext);
+    final bAccounts = AccountDao(databaseSource: bSource);
+    expect(await bAccounts.insertAccount(_modelAccount('B bank')), bankId);
+    expect(await bAccounts.insertAccount(_modelAccount('B card')
+        .copyWith(type: 'Credit Card', limitAmount: 1000)), cardId);
+    expect((await bAccounts.getAccount(cardId))!.pendingPaymentMinorUnits, 0);
+    expect(await TransactionDao(databaseSource: bSource).getAllTransactions(),
+        isEmpty);
   });
 
   test('scoped account provider never publishes an earlier profile balance', () async {
