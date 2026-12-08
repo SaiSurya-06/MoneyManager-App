@@ -3,7 +3,6 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sqflite/sqflite.dart' show ConflictAlgorithm;
-import '../core/database/database.dart';
 import '../core/analytics/financial_snapshot_builder.dart';
 import '../core/analytics/money_intelligence_engine.dart';
 import '../core/analytics/models/money_intelligence_report.dart';

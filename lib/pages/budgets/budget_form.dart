@@ -4,7 +4,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../providers/budgets_provider.dart';
 import '../../../providers/auth_provider.dart';
 import '../../../widgets/common/toast_notification.dart';
-import '../../core/database/database.dart';
 import '../../../models/budget.dart';
 import '../../core/utils/currency_formatter.dart';
 

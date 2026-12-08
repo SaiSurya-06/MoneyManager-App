@@ -10,7 +10,6 @@ import '../../../providers/categories_provider.dart';
 import '../../../providers/transaction_templates_provider.dart';
 import '../../../widgets/common/toast_notification.dart';
 import '../../../core/utils/ai_categorization_helper.dart';
-import '../../core/database/database.dart';
 import '../categories/category_form.dart';
 
 class TransactionForm extends ConsumerStatefulWidget {

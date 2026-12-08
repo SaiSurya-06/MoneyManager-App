@@ -1,7 +1,6 @@
 import '../core/profiles/profile_scope.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sqflite/sqflite.dart' show ConflictAlgorithm;
-import '../core/database/database.dart';
 import '../core/database/daos/weekly_checkin_dao.dart';
 import 'budgets_provider.dart';
 import 'categories_provider.dart';

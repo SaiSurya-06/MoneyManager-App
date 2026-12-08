@@ -3,7 +3,6 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fl_chart/fl_chart.dart';
-import '../../core/database/database.dart';
 import '../../core/agent/financial_brain.dart';
 import '../../core/agent/execution_plan.dart';
 import '../../core/agent/planner.dart';

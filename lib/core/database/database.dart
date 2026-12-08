@@ -39,6 +39,7 @@ class AppDatabase implements FinancialDatabaseSource {
 
   AppDatabase._init();
 
+  @override
   Future<Database> get database async {
     final replacement = _replacement;
     if (replacement != null) await replacement.future;
@@ -721,6 +722,7 @@ class AppDatabase implements FinancialDatabaseSource {
     return null;
   }
 
+  @override
   Future<void> recalculateAllBalances(DatabaseExecutor db) async {
     final accounts = await db.query('account');
     final allTxs = await db.query('transaction_log');

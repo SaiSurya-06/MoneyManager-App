@@ -1,6 +1,5 @@
 import '../core/profiles/profile_scope.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../core/database/database.dart';
 import '../core/utils/money.dart';
 import '../core/database/daos/debt_loan_dao.dart';
 import '../models/debt_loan.dart';
