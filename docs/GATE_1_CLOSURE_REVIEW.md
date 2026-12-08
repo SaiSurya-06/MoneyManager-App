@@ -1,12 +1,16 @@
-# Gate 1 closure review
+# Gate 1 closure review — 8 December 2026
 
-Product-owner UAT: 45 of 46 scenarios passed (97.83%); all 31 Gate 1 functional scenarios passed. The unresolved regression is application-wide scrolling and navigation performance. This performance branch preserves Gate 1 behavior while addressing source-level causes and preparing a profile candidate.
+The product owner reported 31/31 Gate 1 functional UAT scenarios passed and 18/18 Build 119 performance and interaction UAT scenarios passed. PERF-002 is functionally resolved on the candidate. These are owner-reported aggregate results; this repository does not contain the individual device traces or scenario records. Quantitative same-device frame, interaction, and memory comparison against Builds 117/118 remains outstanding, as does a production-signed in-place upgrade test.
 
-| Decision | Status | Required evidence |
+The product owner selected **independent financial profiles**. Gate 1C-A records the architecture, ownership audit, migration plan, recovery design, security controls, and test strategy. It makes no schema, data, or runtime changes. The approved direction does not assign ownership to legacy financial rows and does not authorize migration execution.
+
+| Decision | Status | Required evidence or action |
 | --- | --- | --- |
-| Performance stabilization | NO-GO pending profile-mode physical-device measurements and responsiveness UAT | Same-device Build 117/118/119 traces, representative data, frame/interaction/memory results |
-| Gate 1 closure | NO-GO while PERF-002 remains open | Pass the failed regression on the candidate, financial checks, restart/upgrade UAT |
-| Gate 2 | NO-GO | Resolve historical financial row ownership and obtain explicit approval |
-| Production publication | NO-GO | Explicit approval, production-signed in-place upgrade and release gates |
+| Gate 1 functional UAT | PASS, owner reported 31/31 | Preserve regression coverage in later gates |
+| PERF-002 interaction UAT | PASS, owner reported 18/18 | Physical quantitative measurements remain open |
+| Gate 1C-A architecture | REVIEW | Product owner reviews the ADR and unresolved decisions |
+| Gate 1C-B implementation and legacy migration | **NO-GO** | Explicit approval of Gate 1C-A, legacy ownership policy, authorization/credential/recovery choices, and migration safeguards |
+| Gate 2 intelligence | **NO-GO** | Complete and verify independent ownership, migration, isolation, and acceptance gates |
+| Production publication | **NO-GO** | Production-signed upgrade evidence and explicit release approval |
 
-No merge into `main` or production publication is authorized by this performance brief.
+No change from this architecture branch should be merged into `main` or published as an APK. See [the architecture decision](PROFILE_DATABASE_ARCHITECTURE_ADR.md), [migration plan](LEGACY_DATA_MIGRATION_PLAN.md), and [test strategy](INDEPENDENT_PROFILE_TEST_STRATEGY.md).

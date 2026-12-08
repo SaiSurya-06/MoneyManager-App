@@ -1,0 +1,13 @@
+# Partner Sharing under independent profiles
+
+Current `PartnerSyncNotifier` persists one `partner_sync_state.json` in the app documents directory and stores room credentials under `partner-room-<roomCode>` in secure storage. It builds outgoing payloads from global account/transaction/category providers. It excludes archived/unshared accounts, private transactions and transfers whose destination is not shared. Received accounts and transactions stay in provider state/JSON and are not ordinarily inserted into `transaction_log`; `resolveConflict` is display-only. These privacy filters must remain, but the device-global room and provider scope are incompatible with independent owners.
+
+## Proposed contract
+
+- A sharing connection belongs to one authenticated host UUID and one explicit external guest/room. Put local state in `profiles/<uuid>/partner/`, secure credentials under UUID+room keys, and bind timers/network requests to that context and generation. A room may not be silently reused after profile switch.
+- Generate a random per-connection public share ID for the wire format. Do not expose the internal stable profile UUID in invitations or snapshots unless a reviewed protocol requires it. Verify host/guest role, room, protocol version, signed/encrypted snapshot and selected permissions before rendering.
+- Build outgoing snapshots only from the context-bound owner's database and the existing `is_shared`/`is_private` rules. Include no other profile's cached accounts, financial rows, report, diagnostic, check-in or intelligence state. Selection changes and revocation invalidate the snapshot and prevent future uploads.
+- Keep received snapshots in a separate, read-only partner namespace. They never become locally owned transactions or AI training data by default. A later explicit import is a separate product gate with account/ID/amount reconciliation.
+- On lock/switch, stop polling, cancel or quarantine in-flight uploads, clear visible guest data, discard stale downloads by UUID/generation and do not leak the old room credential. On revoke/disconnect, clear local cache/credential and attempt remote revocation according to server capability; if remote deletion cannot be confirmed, show that limit honestly and stop future local access.
+
+Tests require two local profiles with overlapping IDs and two distinct rooms; outgoing snapshot A excludes B, guest B cannot see A's unshared/private data, stale A download never appears in B, revocation cleans credentials/cache, failed network operations remain bound to their originating profile, and legacy room state is not auto-assigned to the first/active profile. Legacy room ownership needs explicit reconnection or an approved mapping.

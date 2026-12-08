@@ -1,0 +1,7 @@
+# Future intelligence isolation design
+
+No SQLite Vector, embedding model, merchant learning or adaptive AI feature is added in Gate 1C. Existing `MoneyIntelligenceNotifier`, `FinancialSnapshotBuilder`, chatbot/retriever and `intelligence_report_history` currently read the shared database, so they must be context-bound in Gate 1C-C before any personalized learning is allowed.
+
+For a future gate, create `profiles/<uuid>/intelligence.db` as a **derived, rebuildable** store with UUID/session-generation ownership. Include embeddings, merchant/category suggestions, corrections, duplicate candidates, recurring patterns, assistant context and indexing checkpoints only for that profile's authorized finance database. Finance SQLite remains the source of truth for balances and reports. A read-only model binary containing no user-learned state may be shared; mutable model adapters, prompts, feedback, caches, vector indexes and retrieval results may not.
+
+On profile switch/revoke, cancel or drain its low-priority queue, discard stale results, clear memory caches and never retarget jobs. On finance restore or schema migration, compare source fingerprint/revision and invalidate/rebuild derived state. On profile deletion, follow its data-retention policy for derived files. Partner snapshots are excluded from training and retrieval by default even when viewable; a separately approved import/consent flow would be required. Intelligence work must not block authentication, transaction commit, navigation, scrolling, billing or Partner Sharing.
