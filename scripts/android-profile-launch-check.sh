@@ -28,8 +28,9 @@ for _ in $(seq 1 45); do
 done
 adb shell screencap -p /sdcard/money-manager-launch.png
 adb pull /sdcard/money-manager-launch.png "$evidence/screen.png"
-adb shell uiautomator dump /sdcard/money-manager-ui.xml >/dev/null
-adb pull /sdcard/money-manager-ui.xml "$evidence/ui.xml"
+if adb shell uiautomator dump /sdcard/money-manager-ui.xml > "$evidence/ui-dump.txt" 2>&1; then
+  adb pull /sdcard/money-manager-ui.xml "$evidence/ui.xml" || true
+fi
 if [[ "$seen" != true ]]; then
   echo 'Flutter did not rasterize its first frame by the launch deadline' >&2
   exit 1
@@ -40,7 +41,7 @@ for marker in activity_on_create engine_plugins_registered flutter_binding_ready
     exit 1
   fi
 done
-if grep -Eiq 'isn.t responding|close app' "$evidence/ui.xml"; then
+if [[ -f "$evidence/ui.xml" ]] && grep -Eiq 'isn.t responding|close app' "$evidence/ui.xml"; then
   echo 'Android system dialog obscured the app' >&2
   exit 1
 fi

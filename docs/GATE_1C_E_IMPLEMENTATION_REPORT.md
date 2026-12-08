@@ -2,7 +2,7 @@
 
 Branch: `feature/independent-financial-profiles`  
 Starting commit: `b15265a`  
-Validated implementation commit and CI run: pending final validation.
+Validated application commit: `99a931c`. CI run: `48059282752` (passed).
 
 ## Changes
 
@@ -16,8 +16,10 @@ See the companion reports for exact boundaries. The independent-profile producti
 
 ## Validation and decisions
 
-Final Flutter, Node, CI, emulator, ARM64 artifact and Android UAT results: pending.
+The full local Flutter suite passed (221 tests), as did the Node snapshot suite (3 tests). CI run `48059282752` passed analyzer, Flutter and Node tests, and debug APK build. The separate ARM64 `.profile` candidate build passed in run `48059282756`; artifact: [MoneyManager ARM64 profile candidate](https://github.com/SaiSurya-06/MoneyManager-App/actions/runs/48059282756/artifacts/16168606696).
 
-**Internal activation testing: NO-GO until CI and emulator evidence is reviewed, and the restricted test route is intentionally made reachable without exposing unfinished services.**
+Emulator smoke run `48110735827` captured a rasterized Flutter first frame and a visible profile setup screen. Android displayed a “System UI isn't responding” dialog over it. The run failed when UI hierarchy capture returned no root; the smoke result is therefore **inconclusive**, not a pass. Its [evidence artifact](https://github.com/SaiSurya-06/MoneyManager-App/actions/runs/48110735827/artifacts/16191039814) contains `start.txt`, logcat and screenshot. Physical Android UAT remains blocked because no device is connected.
+
+**Internal activation testing: NO-GO until a clean emulator/physical launch is observed and the restricted test route is intentionally made reachable without exposing unfinished services.**
 
 **Historical migration: NO-GO.** No legacy data was migrated. Physical Android authentication and performance UAT, full-route navigation, backup UI, two-room Partner Sharing and report file lifecycle tests remain before production activation.
