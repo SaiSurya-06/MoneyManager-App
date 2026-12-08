@@ -253,7 +253,7 @@ void main() {
     await Future.wait(List.generate(5, (i) => manager.withWrite(context,
         (db) => db.insert('account', _account('account $i')))));
     expect(await manager.withRead(context, (db) => db.query('account')), hasLength(5));
-    await registry.setLedgerState(profile.uuid, ProfileLedgerState.revoked);
+    await registry.revokeLedger(profile.uuid);
     await expectLater(manager.withRead(context, (db) => db.query('account')), throwsStateError);
     await expectLater(manager.withWrite(context, (db) => db.insert('account', _account('blocked'))), throwsStateError);
   });
@@ -316,7 +316,7 @@ void main() {
     await old.close();
     final profile = await registry.find(uuid);
     expect(profile?.legacyId, 42);
-    await registry.setLedgerState(uuid, ProfileLedgerState.revoked);
+    await registry.revokeLedger(uuid);
     expect((await registry.find(uuid))?.ledgerState, ProfileLedgerState.revoked);
   });
 

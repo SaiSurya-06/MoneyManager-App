@@ -120,9 +120,10 @@ class ProfileRegistry {
     if (changed != 1) throw StateError('Unknown profile');
   }
 
-  Future<void> setLedgerState(String uuid, ProfileLedgerState state) async {
+  /// Gate B permits revocation only. Migration activation needs a later gate.
+  Future<void> revokeLedger(String uuid) async {
     _validateUuid(uuid);
-    final changed = await (await _db).update('profiles', {'ledger_state': state.name},
+    final changed = await (await _db).update('profiles', {'ledger_state': ProfileLedgerState.revoked.name},
         where: 'uuid = ?', whereArgs: [uuid]);
     if (changed != 1) throw StateError('Unknown profile');
   }
