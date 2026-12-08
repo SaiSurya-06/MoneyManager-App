@@ -86,6 +86,9 @@ class AuthState {
 }
 
 class AuthNotifier extends StateNotifier<AuthState> {
+  /// Read-only snapshot for the gated profile authentication adapter.
+  AuthState get currentState => state;
+
   final UserProfileDao _profileDao = UserProfileDao();
   final LocalAuthentication _localAuth = LocalAuthentication();
   final FlutterSecureStorage _secureStorage = const FlutterSecureStorage();

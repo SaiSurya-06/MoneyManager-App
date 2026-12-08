@@ -224,12 +224,12 @@ class LegacyProfilePinAuthenticator implements ProfilePinAuthenticator {
   Future<bool> verifyDestinationPin(RegistryProfile profile, String pin) async {
     final legacyId = profile.legacyId;
     if (legacyId == null) throw StateError('UUID PIN enrollment not integrated');
-    final matches = auth.state.profiles.where((entry) => entry.id == legacyId);
+    final matches = auth.currentState.profiles.where((entry) => entry.id == legacyId);
     if (matches.length != 1) throw StateError('Legacy identity unavailable');
     auth.selectProfile(matches.single);
     final verified = await auth.verifyPin(pin);
-    return verified && auth.state.status == AuthStatus.authenticated &&
-        auth.state.profile?.id == legacyId;
+    return verified && auth.currentState.status == AuthStatus.authenticated &&
+        auth.currentState.profile?.id == legacyId;
   }
 }
 
