@@ -1,7 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
-import 'dart:typed_data';
 
 import 'package:encrypt/encrypt.dart' as encryption;
 import 'package:flutter/foundation.dart';
@@ -78,6 +77,11 @@ class ProfileBackupService {
         try {
           if (!session.isCurrent(context)) throw StateError('Profile session revoked');
           await stage.rename(target.path);
+          if (!session.isCurrent(context)) {
+            await target.delete();
+            await rollback.rename(target.path);
+            throw StateError('Profile session revoked during restore');
+          }
         } catch (_) {
           if (!await target.exists()) await rollback.rename(target.path);
           rethrow;

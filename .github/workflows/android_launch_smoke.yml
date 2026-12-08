@@ -30,6 +30,7 @@ jobs:
         with:
           packages: platform-tools platforms;android-34 build-tools;34.0.0 ndk;27.0.12077973
       - run: flutter pub get --enforce-lockfile
+      - uses: gradle/actions/setup-gradle@v4
       - name: Build standalone profile APK
         run: |
           build_number=118

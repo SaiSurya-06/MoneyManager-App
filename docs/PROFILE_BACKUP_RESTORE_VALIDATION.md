@@ -6,4 +6,6 @@ Portable backups use PBKDF2-HMAC-SHA256 (100,000 iterations), random salt and no
 
 Synthetic test: two profiles with overlapping local IDs, encrypted backup, wrong-destination rejection, transaction deletion and same-UUID restore. The test verifies exact 1,234-paise transaction and balance values and an empty second profile.
 
+Additional tests reject a tampered UUID envelope and recover the original file after a synthetic interruption between renames.
+
 Remaining: the new service has no user-facing backup/restore route. Legacy SQLite/JSON/CSV/Google Drive flows remain legacy-only. Automatic cloud backup must use this authenticated format and a reviewed key-management/user flow before it is enabled for UUID profiles. Cross-device import and destructive destination replacement are not approved by this test.

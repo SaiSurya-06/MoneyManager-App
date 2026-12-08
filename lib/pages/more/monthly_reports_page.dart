@@ -169,6 +169,38 @@ class _MonthlyReportBrowserState extends State<_MonthlyReportBrowser> {
     }
   }
 
+  Future<void> _deleteSelected() async {
+    if (_busy) return;
+    final approved = await showDialog<bool>(context: context, builder: (dialogContext) =>
+        AlertDialog(
+          title: const Text('Delete monthly reports?'),
+          content: Text('Delete both reports for $_monthKey from this profile?'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialogContext, false),
+                child: const Text('Cancel')),
+            FilledButton(onPressed: () => Navigator.pop(dialogContext, true),
+                child: const Text('Delete')),
+          ],
+        ));
+    if (approved != true || !mounted) return;
+    setState(() => _busy = true);
+    try {
+      await _service.deleteReportsForMonth(widget.profileId, _monthKey,
+          source: widget.source);
+      if (mounted) {
+        setState(() {
+          _history = _history.where((record) =>
+              record.reportingMonth != _monthKey).toList();
+          _status = 'Monthly reports deleted.';
+        });
+      }
+    } catch (_) {
+      if (mounted) setState(() => _status = 'Could not delete these reports.');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   String _title(MonthlyReportRecord report) =>
       report.reportType == 'income_expense'
           ? 'Income & Expense'
@@ -243,6 +275,9 @@ class _MonthlyReportBrowserState extends State<_MonthlyReportBrowser> {
                   _busy ? null : () => _generate(replace: selected.isNotEmpty),
               child: Text(selected.isEmpty ? 'Generate' : 'Regenerate'),
             ),
+            if (selected.isNotEmpty)
+              TextButton(onPressed: _busy ? null : _deleteSelected,
+                  child: const Text('Delete month')),
             TextButton(
               onPressed: _busy
                   ? null

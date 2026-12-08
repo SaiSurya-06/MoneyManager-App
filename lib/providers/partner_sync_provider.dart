@@ -274,9 +274,11 @@ class PartnerSyncNotifier extends StateNotifier<PartnerSyncState> {
     }
   }
 
-  String _credentialKey(String room) => _profileSource == null
-      ? 'partner-room-$room'
-      : 'profile-${_profileSource!.context.uuid}-partner-room-$room';
+  String _credentialKey(String room) {
+    final source = _profileSource;
+    return source == null ? 'partner-room-$room'
+        : 'profile-${source.context.uuid}-partner-room-$room';
+  }
 
   Future<File> get _stateFile async {
     final directory = await getApplicationDocumentsDirectory();
@@ -749,8 +751,8 @@ class PartnerSyncNotifier extends StateNotifier<PartnerSyncState> {
       return true;
     } catch (e) {
       if (!mounted) return false;
-      if (_profileSource != null &&
-          !_profileSource!.session.isCurrent(_profileSource!.context)) {
+      final source = _profileSource;
+      if (source != null && !source.session.isCurrent(source.context)) {
         _stopSyncTimer();
         return false;
       }

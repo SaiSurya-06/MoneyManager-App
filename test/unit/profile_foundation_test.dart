@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -434,6 +435,12 @@ void main() {
     final envelope = await backup.readAsString();
     expect(envelope, isNot(contains('pin_hash')));
     expect(envelope, isNot(contains('A account')));
+    final tampered = File(p.join(root.path, 'tampered.mmbackup'));
+    final altered = jsonDecode(envelope) as Map<String, dynamic>;
+    altered['uuid'] = b.uuid;
+    await tampered.writeAsString(jsonEncode(altered));
+    await expectLater(service.restoreEncryptedBackup(context, tampered,
+        'a-long-test-passphrase', a.uuid), throwsFormatException);
     await expectLater(service.restoreEncryptedBackup(context, backup,
         'a-long-test-passphrase', b.uuid), throwsStateError);
     final saved = (await TransactionDao(databaseSource: source)
@@ -452,6 +459,22 @@ void main() {
         ProfileBoundDatabaseSource(manager, session, other))
         .getAllTransactions(), isEmpty);
   }, timeout: const Timeout(Duration(minutes: 2)));
+
+  test('interrupted profile file replacement recovers the original file', () async {
+    final a = await registry.createEmpty('A', 'USD');
+    final context = await session.unlockWithPin(a.uuid, '1234');
+    final source = ProfileBoundDatabaseSource(manager, session, context);
+    await AccountDao(databaseSource: source).insertAccount(_modelAccount('kept'));
+    await expectLater(manager.withClosedProfileFile(context, (file) async {
+      await file.rename('${file.path}.restore-rollback');
+      throw StateError('Synthetic interruption');
+    }), throwsStateError);
+    await manager.withClosedProfileFile(context, (file) async {
+      expect(await file.exists(), isTrue);
+    });
+    expect((await AccountDao(databaseSource: source)
+        .getAllAccounts()).single.name, 'kept');
+  });
 
   test('scoped account provider never publishes an earlier profile balance', () async {
     final a = await registry.createEmpty('A', 'USD');

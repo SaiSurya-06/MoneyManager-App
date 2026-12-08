@@ -797,4 +797,27 @@ class MonthlyPdfReportService {
     await Share.shareXFiles([XFile('${directory.path}/${report.filePath}', mimeType: 'application/pdf')],
         text: 'Money Manager Monthly Financial Report');
   }
+
+  Future<void> deleteReportsForMonth(int profileId, String monthStr,
+      {ProfileBoundDatabaseSource? source}) async {
+    final db = await (source ?? AppDatabase.instance).database;
+    final catalogId = source == null ? profileId : 0;
+    final rows = await db.query('monthly_report_catalog',
+        where: 'profile_id = ? AND reporting_month = ?',
+        whereArgs: [catalogId, monthStr]);
+    if (rows.isEmpty) return;
+    final reports = await _validatedPair(profileId, rows.single, source: source);
+    if (reports.length != 2) {
+      throw const FormatException('Report files need verification before deletion');
+    }
+    final directory = await _getReportsDirectory();
+    await db.delete('monthly_report_catalog',
+        where: 'profile_id = ? AND reporting_month = ?',
+        whereArgs: [catalogId, monthStr]);
+    for (final report in reports) {
+      if (source != null && !source.session.isCurrent(source.context)) return;
+      final file = File('${directory.path}/${report.filePath}');
+      if (await file.exists()) await file.delete();
+    }
+  }
 }
