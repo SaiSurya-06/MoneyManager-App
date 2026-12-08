@@ -501,6 +501,10 @@ void main() {
     expect(find.text('Internal isolated financial summary'), findsNothing);
     expect(find.text('Destination PIN'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
+    await tester.runAsync(() async {
+      await uiManager.close();
+      await uiRegistry.close();
+    });
   });
 }
 
