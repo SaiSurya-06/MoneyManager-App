@@ -201,6 +201,8 @@ void main() {
   test('idle expiry, explicit logout, background and process restart', () async {
     final profile = await registry.createEmpty('A', 'USD');
     var context = await session.unlockWithPin(profile.uuid, '1234');
+    await manager.withRead(context, (db) => db.query('account'));
+    expect(manager.openCount, 1);
     now = now.add(const Duration(minutes: 4));
     session.recordActivity(context);
     now = now.add(const Duration(minutes: 4));
@@ -209,6 +211,8 @@ void main() {
     expect(session.isCurrent(context), isFalse);
     await expectLater(manager.withRead(context, (db) => db.query('account')), throwsStateError);
     context = await session.unlockWithPin(profile.uuid, '1234');
+    await manager.withRead(context, (db) => db.query('account'));
+    expect(manager.openCount, 2);
     session.onBackground();
     expect(session.isCurrent(context), isFalse);
     await session.reunlockWithBiometric(profile.uuid);

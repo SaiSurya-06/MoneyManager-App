@@ -258,11 +258,16 @@ class ProfileSession {
 
   void addRevocationListener(void Function() listener) => _revocationListeners.add(listener);
 
-  bool isCurrent(AuthorizedProfileContext context) =>
-      identical(context._capability, _capability) &&
-      context.generation == _generation &&
-      identical(_active, context) &&
-      _idleDeadline != null && clock().isBefore(_idleDeadline!);
+  bool isCurrent(AuthorizedProfileContext context) {
+    final deadline = _idleDeadline;
+    if (deadline != null && !clock().isBefore(deadline) && _active != null) {
+      lock();
+      return false;
+    }
+    return identical(context._capability, _capability) &&
+        context.generation == _generation &&
+        identical(_active, context) && deadline != null;
+  }
 
   /// Activity renews the same capability. In-flight work keeps its lease.
   AuthorizedProfileContext recordActivity(AuthorizedProfileContext context) {
