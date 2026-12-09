@@ -34,19 +34,22 @@ void main() {
     }
 
     Future<void> unlock(String name, String pin) async {
-      await tester.enterText(
-          find.byKey(const Key('destination-pin-input')), pin);
+      final pinField = find.byKey(const Key('destination-pin-input'));
+      await tester.testTextInput.hide();
+      await tester.ensureVisible(pinField);
+      await tester.showKeyboard(pinField);
+      await tester.testTextInput.enterText(pin);
       await tester.pump();
       expect(
           tester
-              .widget<TextField>(find.byKey(const Key('destination-pin-input')))
+              .widget<TextField>(pinField)
               .controller!
               .text.length,
           pin.length);
       await tester.ensureVisible(find.text('Unlock $name'));
       expect(
           tester
-              .widget<TextField>(find.byKey(const Key('destination-pin-input')))
+              .widget<TextField>(pinField)
               .controller!
               .text.length,
           pin.length);
