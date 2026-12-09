@@ -2,6 +2,8 @@
 
 Branch: `feature/independent-financial-profiles`. Starting commit: `6cc8bf9`. Affected internal APK: `1.1.3` code `200006`, package `com.example.money_manager.profile`. The production application remains unmodified and independent profiles remain disabled there.
 
+Validated source commit: `11cd01d`.
+
 ## Evidence and root cause
 
 The product owner reported that Surya and Rama could be created and listed on an iQOO Z6 (Android 14), but entering a four-digit destination PIN left the selected profile locked with `Bad state: PIN authorization failed or revoked`. No physical-device logcat or secure-storage trace was supplied. That old exception combined two different causes: a rejected PIN and a revoked authorization generation. It cannot by itself prove which occurred on the phone.
@@ -29,3 +31,15 @@ The accepted `200006` APK used a runner-generated debug signing key. The new can
 Focused tests cover the former enrollment race, immediate unlock, two profiles with different PINs, empty and wrong PIN handling, repeated switching, stale errors, duplicate-submission blocking, same-profile biometric re-unlock, cross-profile biometric rejection, transient focus loss, and restart persistence. Existing tests cover five-attempt lockout, capability expiry/revocation, profile database isolation and zero-paise financial reconciliation. Physical Android authentication with the replacement APK is still pending. **GO for controlled internal PIN UAT; NO-GO for production activation or subsequent gates until the product owner confirms manual Android UAT.**
 
 Manual UAT on iQOO Z6 requires no computer: download the new artifact ZIP on the phone, extract and open `app-profile.apk`, and allow installation from that source if Android asks. Confirm the launcher shows “Money Manager PIN Test”; keep the old “Money Manager Profiles (Internal)” app installed. In the new test app, create Surya with a known four-digit PIN, unlock Surya immediately, lock, create Rama with a different known PIN, and verify each profile accepts only its own PIN. Close and reopen the app and repeat both unlocks. Check the empty-PIN message, wrong-PIN message, profile switching, and the five-attempt lockout with synthetic PINs. Record a screenshot of any failure without showing the entered PIN. Do not enter real financial data. Quantitative performance and Android Keystore persistence remain unverified until this UAT.
+
+## Validation and APK
+
+- `flutter pub get --enforce-lockfile`: pass.
+- Focused widget tests: 3 pass. UUID credential restart test: pass. The complete local Flutter run recorded 225 passes and one pre-existing golden-image difference (0.29%, 1,497 pixels) from this workspace. No golden reference was changed.
+- Node snapshot tests: 3 pass.
+- [CI run 48240223210](https://github.com/SaiSurya-06/MoneyManager-App/actions/runs/48240223210): pass on `11cd01d`, including `flutter analyze --no-pub --fatal-infos`, full Flutter suite, Node suite and debug APK verification. Local static analysis could not start because this workspace's Dart SDK lacks `analysis_server.dart.snapshot`; the CI analyzer result is the authoritative check.
+- [ARM64 candidate run 48240254840](https://github.com/SaiSurya-06/MoneyManager-App/actions/runs/48240254840): pass on `11cd01d`. Download [artifact 16253558712](https://github.com/SaiSurya-06/MoneyManager-App/actions/runs/48240254840/artifacts/16253558712). The ZIP contains `app-profile.apk` (61,120,912 bytes), version `1.1.3` code `200008`. SHA-256: `4ae795cfdef29a0dc28d77608e2e762302c7698ab4a73a0d395b9afc05c559c5`. Signer SHA-256: `ad9cfe2249d6168b4d1795c4e05a057100b41d2d6b20e7b4e57cacc710263689`; APK signature v2 verified. The Flutter engine is ARM64. The workflow retains the artifact for 14 days.
+
+The old `200006` APK signer SHA-256 was `10cdffbc398b83f3dacb152ac542b90bd3bafc5f924c55842faea7a15dd50f7f`, different from the new signer. An in-place installation over `com.example.money_manager.profile` would fail Android signature verification. The new package ID installs alongside it and preserves its data. The production package `com.example.money_manager` is also separate.
+
+Changed-file inventory: `.github/workflows/profile_candidate_arm64.yml`, `android/app/build.gradle`, `android/app/src/profile/AndroidManifest.xml`, `lib/core/profiles/internal_profile_app.dart`, `lib/core/profiles/profile_foundation.dart`, `lib/core/profiles/profile_internal_test_shell.dart`, `test/unit/profile_foundation_test.dart`, `test/unit/profile_internal_auth_test.dart`, and this report.
