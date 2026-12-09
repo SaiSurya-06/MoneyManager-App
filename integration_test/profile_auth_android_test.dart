@@ -181,9 +181,11 @@ void main() {
         'date': DateTime.utc(2026, 12, 9).toIso8601String(),
         'created_at': DateTime.utc(2026, 12, 9).toIso8601String(),
       });
+      final direct = await (await source.database).query('account');
       await container.read(accountsProvider.notifier).loadAccounts();
-      debugPrint('[ProfileScope] accounts='
-          '${container.read(accountsProvider).accounts.length}');
+      debugPrint('[ProfileScope] inserted=$accountId direct=${direct.length} '
+          'provider=${container.read(accountsProvider).accounts.length} '
+          'source=${source.runtimeType}');
     }
 
     Future<void> openAccounts() async {
