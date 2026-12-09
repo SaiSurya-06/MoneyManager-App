@@ -10,10 +10,13 @@ import 'profile_pin_authenticator.dart';
 
 /// Constructed only by the explicitly flagged ARM64 profile build.
 class InternalProfileApp extends StatefulWidget {
-  const InternalProfileApp({super.key, this.clock});
+  const InternalProfileApp({super.key, this.clock, this.root});
 
   /// Allows the internal Android test to advance idle time deterministically.
   final ProfileClock? clock;
+
+  /// Test-only override for the profile data root.
+  final String? root;
 
   @override
   State<InternalProfileApp> createState() => _InternalProfileAppState();
@@ -26,7 +29,9 @@ class _InternalProfileAppState extends State<InternalProfileApp> {
     final support = await getApplicationSupportDirectory();
     // Android's distinct application ID gives this directory a different
     // sandbox from the installed production application.
-    final root = p.join(support.path, 'independent-profile-internal-v1');
+    final root = widget.root ??
+        p.join(support.path, 'independent-profile-internal-v1');
+    debugPrint('[ProfileAuth] root=$root');
     final registry = ProfileRegistry(root);
     final pins = UuidProfilePinAuthenticator(
         registry, SecureProfileSecretStore(const FlutterSecureStorage()));

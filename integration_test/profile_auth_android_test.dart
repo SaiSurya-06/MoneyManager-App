@@ -10,6 +10,7 @@ import 'package:money_manager/core/profiles/profile_pin_authenticator.dart';
 import 'package:money_manager/main.dart' show internalIndependentProfiles;
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
+import 'package:sqflite/sqflite.dart';
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
@@ -116,7 +117,8 @@ void main() {
   testWidgets('internal financial screens show only the unlocked profile',
       (tester) async {
     final support = await getApplicationSupportDirectory();
-    final root = p.join(support.path, 'independent-profile-internal-v1');
+    final root = p.join(support.path,
+        'internal-financial-test-${DateTime.now().microsecondsSinceEpoch}');
     final registry = ProfileRegistry(root);
     final pins = UuidProfilePinAuthenticator(
         registry, SecureProfileSecretStore(const FlutterSecureStorage()));
@@ -155,9 +157,16 @@ void main() {
     await seed(beta, '8642', 'Beta Checking', 'Beta invoice');
     await manager.close();
     await registry.close();
+    final persisted = await openDatabase(
+        p.join(root, 'profiles', alpha.uuid, 'finance.db'),
+        readOnly: true);
+    debugPrint(
+        '[ProfileSeed] root=$root accounts=${(await persisted.query('account')).length}');
+    await persisted.close();
 
     Future<void> start() async {
-      await tester.pumpWidget(const ProviderScope(child: InternalProfileApp()));
+      await tester.pumpWidget(
+          ProviderScope(child: InternalProfileApp(root: root)));
       await _waitFor(tester, find.text('Ledger Alpha'));
     }
 
