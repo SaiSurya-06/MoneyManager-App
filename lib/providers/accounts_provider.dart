@@ -4,6 +4,7 @@ import '../core/database/daos/account_dao.dart';
 import '../models/account.dart';
 import '../core/database/database.dart';
 import '../core/profiles/profile_scope.dart';
+import '../core/profiles/profile_bound_database.dart';
 
 class AccountsState {
   final List<Account> accounts;
@@ -60,6 +61,8 @@ class AccountsNotifier extends StateNotifier<AccountsState> {
   AccountsNotifier({FinancialDatabaseSource? databaseSource})
       : _databaseSource = databaseSource ?? AppDatabase.instance,
         super(AccountsState(accounts: [], isLoading: true)) {
+    debugPrint('[AccountsProvider] source=${_databaseSource.runtimeType} '
+        'path=${_databaseSource is ProfileBoundDatabaseSource ? _databaseSource.profilePath : 'legacy'}');
     loadAccounts();
   }
 
