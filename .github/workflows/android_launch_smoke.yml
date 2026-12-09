@@ -2,7 +2,7 @@ name: Android launch smoke
 
 on:
   push:
-    branches: ['feature/adaptive-money-intelligence', 'feature/perf-002-stabilization', 'feature/independent-financial-profiles']
+    branches: ['feature/adaptive-money-intelligence', 'feature/perf-002-stabilization']
   workflow_dispatch:
 
 permissions:

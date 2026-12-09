@@ -8,7 +8,7 @@ import 'core/performance/frame_probe.dart';
 import 'widgets/common/premium_error_widget.dart';
 import 'core/profiles/internal_profile_app.dart';
 
-const internalIndependentProfiles = kProfileMode &&
+const internalIndependentProfiles = !kReleaseMode &&
     bool.fromEnvironment('INTERNAL_INDEPENDENT_PROFILES', defaultValue: false);
 
 void main() async {
