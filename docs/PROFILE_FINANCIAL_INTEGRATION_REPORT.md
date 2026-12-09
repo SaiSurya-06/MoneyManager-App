@@ -92,6 +92,7 @@ Local run of all tests on 9 December 2026 (Flutter 3.27.4):
 | --- | --- |
 | `flutter analyze` | 0 issues |
 | `flutter test` | 227 passed, 1 failed, 0 skipped |
+| GitHub Actions `Flutter CI/CD` on `2a50c3c` and `d1b368f` | passed |
 | Profile foundation, internal auth and scenario subset | 35 passed |
 
 The single failure is the known `PremiumErrorWidget` golden mismatch, 0.29% and
@@ -107,13 +108,40 @@ Android integration test
 `integration_test/profile_auth_android_test.dart` now also creates two synthetic
 profiles in a dedicated root, seeds distinct accounts, unlocks each profile,
 navigates to Accounts, confirms only the authorized account is visible, rejects the
-wrong destination PIN, switches profile, and confirms data after restart.
+wrong destination PIN, switches profile, and confirms the destination profile shows
+none of the source profile's accounts, then confirms data after restart. All three
+tests pass in the `profile-auth` job of run `48332906036`.
 
 ## 7. Android integration evidence
 
-Add the final run identifiers, APK version code, SHA-256 and signer certificate
-after the final green run. The workflow now publishes these values as a check
-annotation and in the run step summary, so repository admin rights are not needed.
+Final candidate commit `d1b368f8427b401a3bee50de727c681ce73aada0` on
+`feature/independent-financial-profiles`. GitHub Actions run
+`48332906036` (`Android profile integration`):
+
+| Job | Result |
+| --- | --- |
+| `profile-auth` (authentication, isolation, restart) | passed |
+| `profile-launch` (cold, warm, force-stop restart) | passed |
+| `profile-apk evidence` | passed |
+
+| APK field | Value |
+| --- | --- |
+| Package | `com.example.money_manager.profile.authfix` |
+| Version code | `200027` |
+| Version name | `1.1.3` |
+| Bytes | `140794199` |
+| SHA-256 | `dfc638d836f9128426473f0cb4dde561cb904a2456981a520c83c5eb0967a7fd` |
+| Signature | APK Signature Scheme v2, one signer |
+| Signer certificate DN | `C=US, O=Android, CN=Android Debug` |
+| Signer certificate SHA-256 | `b3cbaea6cbfb5c37b04faeca0cf8f3f1e1666aaf9687ed5aebe1778ad4c5fd58` |
+
+The APK is signed with the runner debug key because no owner internal keystore is
+configured. The certificate therefore changes on every run and this build cannot
+update an earlier internal build in place; see FIN-4.
+
+The workflow publishes these values as a check annotation and in the run step
+summary, so repository admin rights are not needed. The failure-only annotation
+leaves the same channel able to reproduce a failure excerpt when a run is red.
 
 ## 8. Performance and stability
 
