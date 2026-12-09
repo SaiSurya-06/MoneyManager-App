@@ -705,8 +705,10 @@ class TransactionsNotifier extends StateNotifier<TransactionsState> {
     try {
       final db = await _ref.read(financialDatabaseSourceProvider).database;
       final list = await db.query('filter_preset', orderBy: 'name ASC');
+      if (!mounted) return;
       state = state.copyWith(presets: list);
     } catch (e) {
+      if (!mounted) return;
       state = state.copyWith(errorMessage: 'Failed to load filter presets: $e');
     }
   }
@@ -714,6 +716,7 @@ class TransactionsNotifier extends StateNotifier<TransactionsState> {
   Future<void> savePreset(String name) async {
     try {
       final db = await _ref.read(financialDatabaseSourceProvider).database;
+      if (!mounted) return;
       final filtersMap = {
         'filterType': state.filterType,
         'filterAccountId': state.filterAccountId,
@@ -731,6 +734,7 @@ class TransactionsNotifier extends StateNotifier<TransactionsState> {
       });
       await loadPresets();
     } catch (e) {
+      if (!mounted) return;
       state = state.copyWith(errorMessage: 'Failed to save filter preset: $e');
     }
   }
@@ -741,6 +745,7 @@ class TransactionsNotifier extends StateNotifier<TransactionsState> {
       await db.delete('filter_preset', where: 'id = ?', whereArgs: [id]);
       await loadPresets();
     } catch (e) {
+      if (!mounted) return;
       state = state.copyWith(errorMessage: 'Failed to delete filter preset: $e');
     }
   }

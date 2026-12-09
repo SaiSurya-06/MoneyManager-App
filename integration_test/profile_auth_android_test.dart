@@ -107,6 +107,7 @@ void main() {
     await tester.tap(find.text('Synthetic Personal'));
     await unlock('Synthetic Personal', '1379');
     await tester.tap(find.text('Lock'));
+    await _waitFor(tester, find.text('Selected profile: Synthetic Personal'));
     await tester.ensureVisible(find.text('Synthetic Business'));
     await tester.tap(find.text('Synthetic Business'));
     await unlock('Synthetic Business', '8642');
