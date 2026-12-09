@@ -1,8 +1,10 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:home_widget/home_widget.dart';
 
+import '../../core/database/database.dart';
 import '../../models/user_profile.dart';
 import '../../providers/auth_provider.dart';
 import 'internal_profile_financial_app.dart';
@@ -14,7 +16,7 @@ import 'profile_scope.dart';
 
 /// Test-only surface. The production router does not construct this widget.
 /// Backup, Partner Sharing, PDF, widget and notification actions are absent.
-class ProfileInternalTestShell extends StatefulWidget {
+class ProfileInternalTestShell extends ConsumerStatefulWidget {
   const ProfileInternalTestShell(
       {super.key,
       required this.registry,
@@ -30,12 +32,13 @@ class ProfileInternalTestShell extends StatefulWidget {
   final Widget? financialBody;
 
   @override
-  State<ProfileInternalTestShell> createState() =>
+  ConsumerState<ProfileInternalTestShell> createState() =>
       _ProfileInternalTestShellState();
 }
 
-class _ProfileInternalTestShellState extends State<ProfileInternalTestShell>
-    with WidgetsBindingObserver {
+class _ProfileInternalTestShellState
+    extends ConsumerState<ProfileInternalTestShell> with WidgetsBindingObserver {
+  ProviderContainer? _container;
   final _name = TextEditingController();
   final _newPin = TextEditingController();
   final _destinationPin = TextEditingController();
@@ -51,6 +54,17 @@ class _ProfileInternalTestShellState extends State<ProfileInternalTestShell>
   String? _progress;
   Timer? _idleTimer;
   int _requestGeneration = 0;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _container = ProviderScope.containerOf(context, listen: false);
+  }
+
+  void _setFinancialSource(FinancialDatabaseSource? bound) {
+    _container?.read(financialDatabaseSourceProvider.notifier).state =
+        bound ?? AppDatabase.instance;
+  }
 
   @override
   void initState() {
@@ -80,7 +94,7 @@ class _ProfileInternalTestShellState extends State<ProfileInternalTestShell>
   void _checkExpiry() {
     final context = _context;
     if (context != null && !widget.session.isCurrent(context)) {
-      activeProfileDatabaseSource = null;
+      _setFinancialSource(null);
       setState(() => _context = null);
     }
   }
@@ -107,7 +121,7 @@ class _ProfileInternalTestShellState extends State<ProfileInternalTestShell>
   }
 
   void _hideAndLock({bool background = false}) {
-    activeProfileDatabaseSource = null;
+    _setFinancialSource(null);
     unawaited(_maskWidget());
     if (!_creating) _requestGeneration++;
     _destinationPin.clear();
@@ -195,8 +209,8 @@ class _ProfileInternalTestShellState extends State<ProfileInternalTestShell>
       if (!mounted ||
           request != _requestGeneration ||
           !widget.session.isCurrent(context)) return;
-      activeProfileDatabaseSource =
-          ProfileBoundDatabaseSource(widget.manager, widget.session, context);
+      _setFinancialSource(
+          ProfileBoundDatabaseSource(widget.manager, widget.session, context));
       if (_lifecycle == AppLifecycleState.resumed) {
         setState(() => _context = context);
       } else {
@@ -255,8 +269,8 @@ class _ProfileInternalTestShellState extends State<ProfileInternalTestShell>
       if (!mounted ||
           request != _requestGeneration ||
           !widget.session.isCurrent(context)) return;
-      activeProfileDatabaseSource =
-          ProfileBoundDatabaseSource(widget.manager, widget.session, context);
+      _setFinancialSource(
+          ProfileBoundDatabaseSource(widget.manager, widget.session, context));
       if (_lifecycle == AppLifecycleState.resumed) {
         setState(() => _context = context);
       } else {
@@ -284,7 +298,7 @@ class _ProfileInternalTestShellState extends State<ProfileInternalTestShell>
     _idleTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     _requestGeneration++;
-    activeProfileDatabaseSource = null;
+    _setFinancialSource(null);
     widget.session.logout();
     _name.dispose();
     _newPin.dispose();

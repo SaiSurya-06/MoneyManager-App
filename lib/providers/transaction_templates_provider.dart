@@ -95,6 +95,7 @@ class TransactionTemplatesNotifier extends StateNotifier<TransactionTemplatesSta
 }
 
 final transactionTemplatesProvider = StateNotifierProvider<TransactionTemplatesNotifier, TransactionTemplatesState>((ref) {
+  ref.watch(financialDatabaseSourceProvider);
   return TransactionTemplatesNotifier(
       databaseSource: ref.read(financialDatabaseSourceProvider));
 });

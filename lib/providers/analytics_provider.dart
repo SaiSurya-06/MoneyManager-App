@@ -630,5 +630,6 @@ class AnalyticsNotifier extends StateNotifier<AnalyticsState> {
 }
 
 final analyticsProvider = StateNotifierProvider<AnalyticsNotifier, AnalyticsState>((ref) {
+  ref.watch(financialDatabaseSourceProvider);
   return AnalyticsNotifier(ref);
 });

@@ -1650,5 +1650,6 @@ class ReconciliationItem {
 }
 
 final transactionsProvider = StateNotifierProvider<TransactionsNotifier, TransactionsState>((ref) {
+  ref.watch(financialDatabaseSourceProvider);
   return TransactionsNotifier(ref);
 });

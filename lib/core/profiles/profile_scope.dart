@@ -2,19 +2,17 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'profile_foundation.dart';
-import 'profile_bound_database.dart';
 import '../database/database.dart';
 
 final authorizedProfileContextProvider = Provider<AuthorizedProfileContext>((ref) {
   throw StateError('No authorized financial profile scope');
 });
 
-/// Set by the internal profile shell while a profile is unlocked. It stays
-/// null in production, so the global ledger remains the only source there.
-FinancialDatabaseSource? activeProfileDatabaseSource;
-
-final financialDatabaseSourceProvider = Provider<FinancialDatabaseSource>(
-    (ref) => activeProfileDatabaseSource ?? AppDatabase.instance);
+/// The shell replaces this value with the authorized bound source while a
+/// profile is unlocked, and restores the global ledger on lock. Financial
+/// providers watch it, so a switch rebuilds them with empty state.
+final financialDatabaseSourceProvider =
+    StateProvider<FinancialDatabaseSource>((ref) => AppDatabase.instance);
 
 /// True only inside the flagged internal profile build. Production pages read
 /// this as false, so their behavior is unchanged.
@@ -38,8 +36,6 @@ class FinancialProfileScope extends StatelessWidget {
         key: ValueKey('${authorizedContext.uuid}:${authorizedContext.generation}'),
         overrides: [
           authorizedProfileContextProvider.overrideWithValue(authorizedContext),
-          financialDatabaseSourceProvider.overrideWithValue(
-            ProfileBoundDatabaseSource(manager, session, authorizedContext)),
           ...extraOverrides,
         ],
         child: child,

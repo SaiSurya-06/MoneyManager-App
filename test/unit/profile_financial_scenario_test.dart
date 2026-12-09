@@ -60,7 +60,7 @@ void main() {
     final back = await session.unlockWithPin(personal.uuid, '1379');
     final backSource = ProfileBoundDatabaseSource(manager, session, back);
     final backContainer = ProviderContainer(overrides: [
-      financialDatabaseSourceProvider.overrideWithValue(backSource),
+      financialDatabaseSourceProvider.overrideWith((ref) => backSource),
       authorizedProfileContextProvider.overrideWithValue(back),
     ]);
     addTearDown(backContainer.dispose);
@@ -82,7 +82,7 @@ void main() {
     final other = await session.unlockWithPin(business.uuid, '8642');
     final otherSource = ProfileBoundDatabaseSource(manager, session, other);
     final otherContainer = ProviderContainer(overrides: [
-      financialDatabaseSourceProvider.overrideWithValue(otherSource),
+      financialDatabaseSourceProvider.overrideWith((ref) => otherSource),
       authorizedProfileContextProvider.overrideWithValue(other),
     ]);
     addTearDown(otherContainer.dispose);

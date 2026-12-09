@@ -148,5 +148,6 @@ class DebtsNotifier extends StateNotifier<DebtsState> {
 }
 
 final debtsProvider = StateNotifierProvider<DebtsNotifier, DebtsState>((ref) {
+  ref.watch(financialDatabaseSourceProvider);
   return DebtsNotifier(ref);
 });

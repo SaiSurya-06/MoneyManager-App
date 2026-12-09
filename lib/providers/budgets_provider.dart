@@ -402,5 +402,6 @@ class BudgetsNotifier extends StateNotifier<BudgetsState> {
 }
 
 final budgetsProvider = StateNotifierProvider<BudgetsNotifier, BudgetsState>((ref) {
+  ref.watch(financialDatabaseSourceProvider);
   return BudgetsNotifier(ref);
 });

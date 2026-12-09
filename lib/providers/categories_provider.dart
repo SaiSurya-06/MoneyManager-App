@@ -129,5 +129,6 @@ class CategoriesNotifier extends StateNotifier<CategoriesState> {
 }
 
 final categoriesProvider = StateNotifierProvider<CategoriesNotifier, CategoriesState>((ref) {
+  ref.watch(financialDatabaseSourceProvider);
   return CategoriesNotifier(ref);
 });

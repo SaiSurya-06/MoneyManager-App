@@ -394,5 +394,6 @@ class PlanningStateNotifier extends StateNotifier<PlanningState> {
 }
 
 final planningStateProvider = StateNotifierProvider<PlanningStateNotifier, PlanningState>((ref) {
+  ref.watch(financialDatabaseSourceProvider);
   return PlanningStateNotifier(ref);
 });

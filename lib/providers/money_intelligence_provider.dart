@@ -156,5 +156,6 @@ class MoneyIntelligenceNotifier extends StateNotifier<MoneyIntelligenceState> {
 }
 
 final moneyIntelligenceProvider = StateNotifierProvider<MoneyIntelligenceNotifier, MoneyIntelligenceState>((ref) {
+  ref.watch(financialDatabaseSourceProvider);
   return MoneyIntelligenceNotifier(ref);
 });

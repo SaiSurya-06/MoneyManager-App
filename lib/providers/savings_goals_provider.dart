@@ -196,5 +196,6 @@ class SavingsGoalsNotifier extends StateNotifier<SavingsGoalsState> {
 }
 
 final savingsGoalsProvider = StateNotifierProvider<SavingsGoalsNotifier, SavingsGoalsState>((ref) {
+  ref.watch(financialDatabaseSourceProvider);
   return SavingsGoalsNotifier(ref);
 });

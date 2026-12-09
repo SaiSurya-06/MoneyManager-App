@@ -606,7 +606,7 @@ void main() {
     final aSource = ProfileBoundDatabaseSource(manager, session, aContext);
     await AccountDao(databaseSource: aSource).insertAccount(_modelAccount('A account'));
     final aContainer = ProviderContainer(overrides: [
-      financialDatabaseSourceProvider.overrideWithValue(aSource),
+      financialDatabaseSourceProvider.overrideWith((ref) => aSource),
       authorizedProfileContextProvider.overrideWithValue(aContext),
     ]);
     addTearDown(aContainer.dispose);
@@ -615,7 +615,7 @@ void main() {
     final bContext = await session.unlockWithPin(b.uuid, '1234');
     final bSource = ProfileBoundDatabaseSource(manager, session, bContext);
     final bContainer = ProviderContainer(overrides: [
-      financialDatabaseSourceProvider.overrideWithValue(bSource),
+      financialDatabaseSourceProvider.overrideWith((ref) => bSource),
       authorizedProfileContextProvider.overrideWithValue(bContext),
     ]);
     addTearDown(bContainer.dispose);
