@@ -162,11 +162,17 @@ void main() {
     }
 
     Future<void> unlock(String name, String pin) async {
-      await tester.tap(find.text(name));
+      final tile = find.text(name);
+      await tester.ensureVisible(tile);
+      await tester.pump();
+      await tester.tap(tile);
       await tester.pump();
       await tester.enterText(
           find.byKey(const Key('destination-pin-input')), pin);
-      await tester.tap(find.text('Unlock $name'));
+      final button = find.text('Unlock $name');
+      await tester.ensureVisible(button);
+      await tester.pump();
+      await tester.tap(button);
       await _waitFor(tester, find.byKey(const Key('active-profile-name')));
     }
 
