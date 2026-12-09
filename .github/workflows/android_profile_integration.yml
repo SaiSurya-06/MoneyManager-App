@@ -7,6 +7,7 @@ on:
     paths:
       - 'integration_test/**'
       - 'scripts/android-profile-integration-check.sh'
+      - 'scripts/android-profile-launch-check.sh'
       - '.github/workflows/android_profile_integration.yml'
       - 'lib/core/profiles/**'
       - 'lib/providers/**'
@@ -58,5 +59,61 @@ jobs:
         with:
           name: MoneyManager-profile-integration-${{ github.run_id }}
           path: build/android-profile-integration/
+          if-no-files-found: warn
+          retention-days: 14
+
+  profile-launch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      ANDROID_BUILD_TOOLS: '34.0.0'
+      INTERNAL_AUTH_FIX_SIDE_BY_SIDE: 'true'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        with:
+          flutter-version: '3.27.4'
+          channel: stable
+          cache: true
+      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3
+        with:
+          packages: platform-tools platforms;android-34 build-tools;34.0.0 ndk;27.0.12077973
+      - run: flutter pub get --enforce-lockfile
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build and verify flagged profile APK
+        run: |
+          build_number="$((200000 + GITHUB_RUN_NUMBER))"
+          flutter build apk --profile --no-pub \
+            --dart-define=INTERNAL_INDEPENDENT_PROFILES=true \
+            --build-name=1.1.3 --build-number="$build_number"
+          bash scripts/verify-android-apk.sh \
+            build/app/outputs/flutter-apk/app-profile.apk \
+            com.example.money_manager.profile.authfix 1.1.3 "$build_number"
+      - name: Enable KVM
+        run: |
+          if [[ ! -e /dev/kvm ]]; then
+            echo 'KVM unavailable on runner' >&2
+            exit 1
+          fi
+          sudo chmod 666 /dev/kvm
+      - name: Check cold, warm and restart launch on emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          profile: pixel_6
+          emulator-boot-timeout: 600
+          script: bash scripts/android-profile-launch-check.sh build/app/outputs/flutter-apk/app-profile.apk com.example.money_manager.profile.authfix build/android-profile-launch
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: MoneyManager-profile-launch-${{ github.run_id }}
+          path: |
+            build/android-profile-launch/
+            build/app/outputs/flutter-apk/app-profile.apk*
           if-no-files-found: warn
           retention-days: 14
