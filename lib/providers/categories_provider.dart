@@ -59,8 +59,10 @@ class CategoriesNotifier extends StateNotifier<CategoriesState> {
     try {
       state = state.copyWith(isLoading: true);
       final list = await _categoryDao.getAllCategories();
+      if (!mounted) return;
       state = CategoriesState(categories: list, isLoading: false);
     } catch (e) {
+      if (!mounted) return;
       state = state.copyWith(isLoading: false, errorMessage: 'Failed to load categories: $e');
     }
   }
