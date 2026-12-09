@@ -9,8 +9,12 @@ final authorizedProfileContextProvider = Provider<AuthorizedProfileContext>((ref
   throw StateError('No authorized financial profile scope');
 });
 
-final financialDatabaseSourceProvider = Provider<FinancialDatabaseSource>((ref) =>
-    AppDatabase.instance);
+/// Set by the internal profile shell while a profile is unlocked. It stays
+/// null in production, so the global ledger remains the only source there.
+FinancialDatabaseSource? activeProfileDatabaseSource;
+
+final financialDatabaseSourceProvider = Provider<FinancialDatabaseSource>(
+    (ref) => activeProfileDatabaseSource ?? AppDatabase.instance);
 
 /// True only inside the flagged internal profile build. Production pages read
 /// this as false, so their behavior is unchanged.

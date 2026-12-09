@@ -6,6 +6,7 @@ import 'package:home_widget/home_widget.dart';
 import '../../models/user_profile.dart';
 import '../../providers/auth_provider.dart';
 import 'internal_profile_financial_app.dart';
+import 'profile_bound_database.dart';
 import 'migration_pending_view.dart';
 import 'profile_foundation.dart';
 import 'profile_pin_authenticator.dart';
@@ -79,6 +80,7 @@ class _ProfileInternalTestShellState extends State<ProfileInternalTestShell>
   void _checkExpiry() {
     final context = _context;
     if (context != null && !widget.session.isCurrent(context)) {
+      activeProfileDatabaseSource = null;
       setState(() => _context = null);
     }
   }
@@ -105,6 +107,7 @@ class _ProfileInternalTestShellState extends State<ProfileInternalTestShell>
   }
 
   void _hideAndLock({bool background = false}) {
+    activeProfileDatabaseSource = null;
     unawaited(_maskWidget());
     if (!_creating) _requestGeneration++;
     _destinationPin.clear();
@@ -192,6 +195,8 @@ class _ProfileInternalTestShellState extends State<ProfileInternalTestShell>
       if (!mounted ||
           request != _requestGeneration ||
           !widget.session.isCurrent(context)) return;
+      activeProfileDatabaseSource =
+          ProfileBoundDatabaseSource(widget.manager, widget.session, context);
       if (_lifecycle == AppLifecycleState.resumed) {
         setState(() => _context = context);
       } else {
@@ -250,6 +255,8 @@ class _ProfileInternalTestShellState extends State<ProfileInternalTestShell>
       if (!mounted ||
           request != _requestGeneration ||
           !widget.session.isCurrent(context)) return;
+      activeProfileDatabaseSource =
+          ProfileBoundDatabaseSource(widget.manager, widget.session, context);
       if (_lifecycle == AppLifecycleState.resumed) {
         setState(() => _context = context);
       } else {
@@ -277,6 +284,7 @@ class _ProfileInternalTestShellState extends State<ProfileInternalTestShell>
     _idleTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     _requestGeneration++;
+    activeProfileDatabaseSource = null;
     widget.session.logout();
     _name.dispose();
     _newPin.dispose();
