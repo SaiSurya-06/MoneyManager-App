@@ -78,6 +78,7 @@ void main() {
     await tester.ensureVisible(find.text('Unlock Synthetic Business'));
     await tester.tap(find.text('Unlock Synthetic Business'));
     await _waitFor(tester, find.textContaining('PIN not accepted'));
+    await tester.pump(const Duration(milliseconds: 250));
     expect(find.text('Internal isolated financial summary'), findsNothing);
     expect(
         tester

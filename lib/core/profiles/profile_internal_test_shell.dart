@@ -206,6 +206,9 @@ class _ProfileInternalTestShellState extends State<ProfileInternalTestShell>
           : '[ProfileAuth] unlock_service_error');
       failureMessage = _unlockMessage(error);
     } finally {
+      if (mounted && request == _requestGeneration) {
+        FocusScope.of(context).unfocus();
+      }
       _destinationPin.clear();
       if (mounted)
         setState(() {
