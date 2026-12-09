@@ -9,6 +9,7 @@ on:
       - 'scripts/android-profile-integration-check.sh'
       - '.github/workflows/android_profile_integration.yml'
       - 'lib/core/profiles/**'
+      - 'lib/providers/**'
 
 permissions:
   contents: read
