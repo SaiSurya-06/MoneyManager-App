@@ -24,12 +24,20 @@ void main() {
       await _waitFor(tester, find.text('Independent profiles — internal test'));
     }
 
+    Future<void> tapButton(String label) async {
+      FocusManager.instance.primaryFocus?.unfocus();
+      await tester.pump(const Duration(milliseconds: 400));
+      final button = find.widgetWithText(TextButton, label);
+      await tester.ensureVisible(button);
+      await tester.pump();
+      await tester.tap(button);
+    }
+
     Future<void> create(String name, String pin) async {
       await tester.enterText(find.byKey(const Key('profile-name-input')), name);
       await tester.enterText(
           find.byKey(const Key('new-profile-pin-input')), pin);
-      await tester.ensureVisible(find.text('Create empty profile'));
-      await tester.tap(find.text('Create empty profile'));
+      await tapButton('Create empty profile');
       await _waitFor(tester, find.text('Selected profile: $name'));
     }
 
@@ -50,13 +58,13 @@ void main() {
               .controller!
               .text.length,
           pin.length);
-      await tester.tap(find.text('Unlock $name'));
+      await tapButton('Unlock $name');
       await _waitFor(tester, find.text('Internal isolated financial summary'));
     }
 
     await start();
     await create('Synthetic Personal', '1379');
-    await tester.tap(find.text('Unlock Synthetic Personal'));
+    await tapButton('Unlock Synthetic Personal');
     await _waitFor(tester, find.text('Enter your 4–16 digit destination PIN.'));
     await unlock('Synthetic Personal', '1379');
     now = now.add(const Duration(minutes: 6));
@@ -75,8 +83,7 @@ void main() {
     await create('Synthetic Business', '8642');
     await tester.enterText(
         find.byKey(const Key('destination-pin-input')), '1379');
-    await tester.ensureVisible(find.text('Unlock Synthetic Business'));
-    await tester.tap(find.text('Unlock Synthetic Business'));
+    await tapButton('Unlock Synthetic Business');
     await _waitFor(tester, find.textContaining('PIN not accepted'));
     expect(find.text('Internal isolated financial summary'), findsNothing);
     expect(
