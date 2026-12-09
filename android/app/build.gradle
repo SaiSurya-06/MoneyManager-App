@@ -82,7 +82,13 @@ android {
             applicationIdSuffix ".debug"
         }
         profile {
-            applicationIdSuffix ".profile"
+            // The earlier profile APK used a runner-generated debug signer.
+            // A separate package preserves its test profiles if that signer
+            // cannot be reused for this PIN-fix candidate.
+            def sideBySideAuthFix = System.getenv("INTERNAL_AUTH_FIX_SIDE_BY_SIDE") == "true"
+            applicationIdSuffix = sideBySideAuthFix ? ".profile.authfix" : ".profile"
+            manifestPlaceholders = [internalProfileLabel: sideBySideAuthFix
+                ? "Money Manager PIN Test" : "Money Manager Profiles (Internal)"]
             signingConfig = signingConfigs.debug
         }
         release {

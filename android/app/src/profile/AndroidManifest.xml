@@ -6,7 +6,7 @@
     -->
     <uses-permission android:name="android.permission.INTERNET"/>
     <application
-        android:label="Money Manager Profiles (Internal)"
+        android:label="${internalProfileLabel}"
         android:allowBackup="false"
         android:fullBackupContent="false"
         android:dataExtractionRules="@xml/profile_data_extraction_rules"

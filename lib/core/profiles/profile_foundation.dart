@@ -201,6 +201,13 @@ abstract class ProfilePinAuthenticator {
   Future<bool> verifyDestinationPin(RegistryProfile profile, String pin);
 }
 
+enum ProfileUnlockFailure { invalidPin, interrupted, unavailable }
+
+class ProfileUnlockException extends StateError {
+  final ProfileUnlockFailure reason;
+  ProfileUnlockException(this.reason) : super(reason.name);
+}
+
 abstract class ProfileBiometricAuthenticator {
   Future<bool> authenticateSameProfile(String uuid);
 }
@@ -283,17 +290,22 @@ class ProfileSession {
     final profile = await registry.find(uuid);
     if (profile == null) throw StateError('Unknown profile');
     final verified = await authenticator.verifyDestinationPin(profile, pin);
-    if (requestGeneration != _generation || !verified) throw StateError('PIN authorization failed or revoked');
+    if (requestGeneration != _generation) {
+      throw ProfileUnlockException(ProfileUnlockFailure.interrupted);
+    }
+    if (!verified) throw ProfileUnlockException(ProfileUnlockFailure.invalidPin);
     final latest = await registry.find(uuid);
     if (requestGeneration != _generation || latest == null) {
-      throw StateError('Profile authorization revoked');
+      throw ProfileUnlockException(ProfileUnlockFailure.interrupted);
     }
     if (latest.ledgerState == ProfileLedgerState.migrationPending) {
       _lastPinUuid = uuid;
       _lastPinAt = clock();
       throw StateError('Legacy financial data is migration pending');
     }
-    if (!_allowed(latest.ledgerState)) throw StateError('Financial ledger unavailable');
+    if (!_allowed(latest.ledgerState)) {
+      throw ProfileUnlockException(ProfileUnlockFailure.unavailable);
+    }
     _lastPinUuid = uuid;
     _lastPinAt = clock();
     _idleDeadline = clock().add(const Duration(minutes: 5));

@@ -38,11 +38,18 @@ class ProfileInternalTestShell extends StatefulWidget {
 class _ProfileInternalTestShellState extends State<ProfileInternalTestShell>
     with WidgetsBindingObserver {
   final _name = TextEditingController();
-  final _pin = TextEditingController();
+  final _newPin = TextEditingController();
+  final _destinationPin = TextEditingController();
   List<RegistryProfile> _profiles = const [];
   AuthorizedProfileContext? _context;
+  AuthorizedProfileContext? _pendingContext;
+  AppLifecycleState _lifecycle = AppLifecycleState.resumed;
   RegistryProfile? _selected;
   String? _error;
+  bool _errorIsCreation = false;
+  bool _busy = false;
+  bool _creating = false;
+  String? _progress;
   Timer? _idleTimer;
   int _requestGeneration = 0;
 
@@ -80,7 +87,18 @@ class _ProfileInternalTestShellState extends State<ProfileInternalTestShell>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.inactive ||
+    _lifecycle = state;
+    if (state == AppLifecycleState.resumed) {
+      final pending = _pendingContext;
+      _pendingContext = null;
+      if (pending != null && widget.session.isCurrent(pending)) {
+        setState(() => _context = pending);
+      }
+      return;
+    }
+    // An Android focus change can occur while the PIN hash is running. There
+    // is no financial surface to hide while the shell is already locked.
+    if ((state == AppLifecycleState.inactive && _context != null) ||
         state == AppLifecycleState.paused ||
         state == AppLifecycleState.detached) {
       _hideAndLock(background: true);
@@ -89,8 +107,13 @@ class _ProfileInternalTestShellState extends State<ProfileInternalTestShell>
 
   void _hideAndLock({bool background = false}) {
     unawaited(_maskWidget());
-    _requestGeneration++;
-    setState(() => _context = null);
+    if (!_creating) _requestGeneration++;
+    _destinationPin.clear();
+    setState(() {
+      _context = null;
+      _pendingContext = null;
+      _error = null;
+    });
     if (background) {
       widget.session.onBackground();
     } else {
@@ -99,58 +122,150 @@ class _ProfileInternalTestShellState extends State<ProfileInternalTestShell>
   }
 
   Future<void> _create() async {
+    if (_busy) return;
+    final name = _name.text.trim();
+    final pin = _newPin.text;
+    if (name.isEmpty || !RegExp(r'^\d{4,16}$').hasMatch(pin)) {
+      setState(() {
+        _errorIsCreation = true;
+        _error = 'Enter a profile name and a 4–16 digit new PIN.';
+      });
+      return;
+    }
     final request = ++_requestGeneration;
+    setState(() {
+      _busy = true;
+      _creating = true;
+      _progress = 'Creating profile…';
+      _error = null;
+    });
+    debugPrint('[ProfileAuth] enrollment_started');
     try {
-      final profile = await widget.registry.createEmpty(_name.text, 'INR');
-      await widget.uuidPins.enroll(profile.uuid, _pin.text);
+      final profile = await widget.registry.createEmpty(name, 'INR');
+      await widget.uuidPins.enroll(profile.uuid, pin);
       if (!mounted || request != _requestGeneration) return;
       _name.clear();
-      _pin.clear();
+      _newPin.clear();
       await _loadProfiles();
       if (mounted) setState(() => _selected = profile);
-    } catch (error) {
+      debugPrint('[ProfileAuth] enrollment_completed');
+    } catch (_) {
+      debugPrint('[ProfileAuth] enrollment_failed');
       if (mounted && request == _requestGeneration) {
-        setState(() => _error = error.toString());
+        setState(() {
+          _errorIsCreation = true;
+          _error = 'Profile setup did not finish. Please try again.';
+        });
       }
+    } finally {
+      if (mounted)
+        setState(() {
+          _busy = false;
+          _creating = false;
+          _progress = null;
+        });
     }
   }
 
   Future<void> _unlock(RegistryProfile profile) async {
-    _hideAndLock();
-    final request = _requestGeneration;
+    if (_busy) return;
+    final pin = _destinationPin.text;
+    if (!RegExp(r'^\d{4,16}$').hasMatch(pin)) {
+      setState(() {
+        _errorIsCreation = false;
+        _error = 'Enter your 4–16 digit destination PIN.';
+      });
+      return;
+    }
+    final request = ++_requestGeneration;
     setState(() {
       _selected = profile;
+      _context = null;
       _error = null;
+      _busy = true;
+      _progress = 'Checking PIN…';
     });
+    debugPrint('[ProfileAuth] unlock_started');
     try {
-      final context =
-          await widget.session.unlockWithPin(profile.uuid, _pin.text);
-      _pin.clear();
+      final context = await widget.session.unlockWithPin(profile.uuid, pin);
       if (!mounted ||
           request != _requestGeneration ||
           !widget.session.isCurrent(context)) return;
-      setState(() => _context = context);
-    } catch (error) {
-      if (mounted && request == _requestGeneration) {
-        setState(() => _error = error.toString());
+      if (_lifecycle == AppLifecycleState.resumed) {
+        setState(() => _context = context);
+      } else {
+        _pendingContext = context;
       }
+      debugPrint('[ProfileAuth] unlock_completed');
+    } catch (error) {
+      debugPrint(error is ProfileUnlockException
+          ? '[ProfileAuth] unlock_${error.reason.name}'
+          : '[ProfileAuth] unlock_service_error');
+      if (mounted && request == _requestGeneration) {
+        setState(() {
+          _errorIsCreation = false;
+          _error = _unlockMessage(error);
+        });
+      }
+    } finally {
+      _destinationPin.clear();
+      if (mounted)
+        setState(() {
+          _busy = false;
+          _progress = null;
+        });
     }
   }
 
+  String _unlockMessage(Object error) {
+    if (error is ProfileUnlockException) {
+      switch (error.reason) {
+        case ProfileUnlockFailure.invalidPin:
+          return 'PIN not accepted. Check the selected profile and try again. '
+              'Too many attempts temporarily lock PIN entry.';
+        case ProfileUnlockFailure.interrupted:
+          return 'Authentication was interrupted. Enter the PIN again.';
+        case ProfileUnlockFailure.unavailable:
+          return 'This profile is unavailable for internal testing.';
+      }
+    }
+    return 'Unable to unlock this profile. Please try again.';
+  }
+
   Future<void> _biometric() async {
+    if (_busy) return;
     final selected = _selected;
     if (selected == null) return;
     final request = _requestGeneration;
+    setState(() {
+      _busy = true;
+      _progress = 'Checking biometrics…';
+      _error = null;
+    });
     try {
       final context = await widget.session.reunlockWithBiometric(selected.uuid);
       if (!mounted ||
           request != _requestGeneration ||
           !widget.session.isCurrent(context)) return;
-      setState(() => _context = context);
-    } catch (error) {
-      if (mounted && request == _requestGeneration) {
-        setState(() => _error = error.toString());
+      if (_lifecycle == AppLifecycleState.resumed) {
+        setState(() => _context = context);
+      } else {
+        _pendingContext = context;
       }
+    } catch (_) {
+      if (mounted && request == _requestGeneration) {
+        setState(() {
+          _errorIsCreation = false;
+          _error =
+              'Biometric unlock was not completed. Use the destination PIN.';
+        });
+      }
+    } finally {
+      if (mounted)
+        setState(() {
+          _busy = false;
+          _progress = null;
+        });
     }
   }
 
@@ -161,7 +276,8 @@ class _ProfileInternalTestShellState extends State<ProfileInternalTestShell>
     _requestGeneration++;
     widget.session.logout();
     _name.dispose();
-    _pin.dispose();
+    _newPin.dispose();
+    _destinationPin.dispose();
     super.dispose();
   }
 
@@ -204,29 +320,74 @@ class _ProfileInternalTestShellState extends State<ProfileInternalTestShell>
           ListTile(
               title: Text(profile.name),
               subtitle: Text(profile.ledgerState.name),
-              onTap: () {
-                _hideAndLock();
-                setState(() => _selected = profile);
-              }),
+              selected: _selected?.uuid == profile.uuid,
+              onTap: _busy
+                  ? null
+                  : () {
+                      _hideAndLock();
+                      setState(() => _selected = profile);
+                    }),
+        if (_selected != null)
+          Text('Selected profile: ${_selected!.name}',
+              key: const Key('selected-profile')),
+        const Padding(
+          padding: EdgeInsets.all(12),
+          child: Text('Unlock selected profile'),
+        ),
         TextField(
-            controller: _name,
-            decoration: const InputDecoration(labelText: 'New profile name')),
-        TextField(
-            controller: _pin,
+            key: const Key('destination-pin-input'),
+            controller: _destinationPin,
             obscureText: true,
             keyboardType: TextInputType.number,
+            enabled: !_busy,
+            onChanged: (_) => setState(() => _error = null),
             decoration: const InputDecoration(labelText: 'Destination PIN')),
-        if (_error != null) Text(_error!, key: const Key('profile-error')),
-        TextButton(
-            onPressed: _create, child: const Text('Create empty profile')),
         if (selected != null)
           TextButton(
-              onPressed: () => _unlock(selected),
+              onPressed: _busy ? null : () => _unlock(selected),
               child: Text('Unlock ${selected.name}')),
         if (selected != null)
           TextButton(
-              onPressed: _biometric,
+              onPressed: _busy ? null : _biometric,
               child: const Text('Re-unlock with biometrics')),
+        if (_error != null && !_errorIsCreation)
+          Text(_error!, key: const Key('profile-error')),
+        if (_busy && !_creating)
+          Row(children: [
+            const CircularProgressIndicator(),
+            const SizedBox(width: 12),
+            Text(_progress ?? 'Please wait…'),
+          ]),
+        const Divider(),
+        const Padding(
+          padding: EdgeInsets.all(12),
+          child: Text('Create a new empty test profile'),
+        ),
+        TextField(
+            key: const Key('profile-name-input'),
+            controller: _name,
+            enabled: !_busy,
+            onChanged: (_) => setState(() => _error = null),
+            decoration: const InputDecoration(labelText: 'New profile name')),
+        TextField(
+            key: const Key('new-profile-pin-input'),
+            controller: _newPin,
+            obscureText: true,
+            keyboardType: TextInputType.number,
+            enabled: !_busy,
+            onChanged: (_) => setState(() => _error = null),
+            decoration: const InputDecoration(labelText: 'New profile PIN')),
+        if (_error != null && _errorIsCreation)
+          Text(_error!, key: const Key('profile-error')),
+        if (_busy && _creating)
+          Row(children: [
+            const CircularProgressIndicator(),
+            const SizedBox(width: 12),
+            Text(_progress ?? 'Please wait…'),
+          ]),
+        TextButton(
+            onPressed: _busy ? null : _create,
+            child: const Text('Create empty profile')),
       ]),
     ));
   }

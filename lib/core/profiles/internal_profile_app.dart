@@ -42,7 +42,7 @@ class _InternalProfileAppState extends State<InternalProfileApp> {
                 home: Scaffold(
                     body: Center(
                         child: Text(
-                            'Internal profile setup failed: ${snapshot.error}'))));
+                            'Unable to open internal profiles. Please restart the test app.'))));
           }
           if (!snapshot.hasData) {
             return const MaterialApp(

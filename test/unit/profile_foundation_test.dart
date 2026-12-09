@@ -655,6 +655,32 @@ void main() {
     expect(await auth.verifyDestinationPin(profile, '1234'), isTrue);
   }, timeout: const Timeout(Duration(minutes: 2)));
 
+  test('UUID credentials survive registry and session restart', () async {
+    final a = await registry.createEmpty('Surya', 'INR');
+    final b = await registry.createEmpty('Rama', 'INR');
+    final secrets = _MemorySecrets();
+    final enrolled = UuidProfilePinAuthenticator(registry, secrets,
+        clock: () => now);
+    await enrolled.enroll(a.uuid, '1234');
+    await enrolled.enroll(b.uuid, '5678');
+    await registry.close();
+
+    final reopened = ProfileRegistry(root.path);
+    final verifier = UuidProfilePinAuthenticator(reopened, secrets,
+        clock: () => now);
+    final restarted = ProfileSession(reopened, verifier, biometrics,
+        clock: () => now);
+    addTearDown(reopened.close);
+    final aContext = await restarted.unlockWithPin(a.uuid, '1234');
+    expect(restarted.isCurrent(aContext), isTrue);
+    await expectLater(restarted.unlockWithPin(b.uuid, '1234'),
+        throwsA(isA<ProfileUnlockException>().having(
+          (error) => error.reason, 'reason', ProfileUnlockFailure.invalidPin)));
+    final bContext = await restarted.unlockWithPin(b.uuid, '5678');
+    expect(restarted.isCurrent(bContext), isTrue);
+    expect(restarted.isCurrent(aContext), isFalse);
+  }, timeout: const Timeout(Duration(minutes: 3)));
+
   testWidgets('internal profile shell hides financial state on idle expiry', (tester) async {
     final profile = RegistryProfile(newProfileUuid(), null, 'A', 'USD', ProfileLedgerState.empty);
     final uiRegistry = _FakeRegistry(root.path, profile);
@@ -668,7 +694,7 @@ void main() {
     await tester.pump();
     expect(find.text(profile.name), findsOneWidget);
     await tester.tap(find.text(profile.name));
-    await tester.enterText(find.byType(TextField).last, '1234');
+    await tester.enterText(find.byKey(const Key('destination-pin-input')), '1234');
     await tester.tap(find.text('Unlock A'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
