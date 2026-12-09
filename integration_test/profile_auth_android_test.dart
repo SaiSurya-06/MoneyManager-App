@@ -176,10 +176,18 @@ void main() {
       await _waitFor(tester, find.byKey(const Key('active-profile-name')));
     }
 
+    Future<void> openAccounts() async {
+      final tab = find.descendant(
+          of: find.byType(BottomNavigationBar),
+          matching: find.text('Accounts'));
+      await tester.tap(tab);
+      await tester.pump(const Duration(milliseconds: 500));
+    }
+
     await start();
     await unlock('Ledger Alpha', '1379');
     expect(find.text('Profile: Ledger Alpha'), findsOneWidget);
-    await tester.tap(find.text('Accounts'));
+    await openAccounts();
     await _waitFor(tester, find.text('Alpha Checking'));
     expect(find.text('Beta Checking'), findsNothing);
 
@@ -187,14 +195,14 @@ void main() {
     await _waitFor(tester, find.text('Selected profile: Ledger Alpha'));
     await unlock('Ledger Beta', '8642');
     expect(find.text('Profile: Ledger Beta'), findsOneWidget);
-    await tester.tap(find.text('Accounts'));
+    await openAccounts();
     await _waitFor(tester, find.text('Beta Checking'));
     expect(find.text('Alpha Checking'), findsNothing);
 
     await tester.pumpWidget(const SizedBox());
     await start();
     await unlock('Ledger Alpha', '1379');
-    await tester.tap(find.text('Accounts'));
+    await openAccounts();
     await _waitFor(tester, find.text('Alpha Checking'));
     expect(find.text('Beta Checking'), findsNothing);
     await tester.pumpWidget(const SizedBox());
@@ -251,5 +259,11 @@ Future<void> _waitFor(WidgetTester tester, Finder finder) async {
     await tester.pump(const Duration(milliseconds: 500));
     if (finder.evaluate().isNotEmpty) return;
   }
-  fail('Timed out waiting for expected profile UI');
+  final visible = tester
+      .widgetList<Text>(find.byType(Text))
+      .map((text) => text.data)
+      .whereType<String>()
+      .take(40)
+      .toList();
+  fail('Timed out waiting for expected profile UI. Visible text: $visible');
 }

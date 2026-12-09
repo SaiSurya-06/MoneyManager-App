@@ -1,36 +1,38 @@
-# Physical Android UAT checklist
+# Internal independent-profile financial UAT checklist
 
-Status: **OPEN — the internal candidate is ready; no physical device is connected to this workspace.**
+Use only the consolidated internal profile APK from the latest green Android profile
+integration run. Do not install it over the production application. It has a
+separate application ID and a separate data directory.
 
-## Internal candidate
+This checklist covers the checks that need a physical device. Automated CI already
+covers profile creation, PIN entry, wrong PIN rejection, profile switching, screen
+isolation, restart persistence, cold/warm launch and balance reconciliation.
 
-| Item | Value |
-| --- | --- |
-| Artifact | [MoneyManager-profile-launch-48281437965](https://github.com/SaiSurya-06/MoneyManager-App/actions/runs/48281437965/artifacts/16272113627) |
-| File | `app-profile.apk` |
-| Package | `com.example.money_manager.profile.authfix` |
-| Launcher label | Money Manager PIN Test |
-| Version | `1.1.3` (code `200011`) |
-| Source commit | `389fca1` |
-| Signer and checksum | Inside the artifact: `app-profile.apk.metadata.txt`, `app-profile.apk.sha256` |
+## Setup
 
-Install beside the production app. If Android reports a signature conflict, uninstall only `com.example.money_manager.profile.authfix` and retry; do not remove the production package. Do not enter real financial data: this shell exposes profile authentication and a read-only scoped summary only.
+1. Install the APK. Confirm the launcher label is "Money Manager PIN Test".
+2. Create profile A with PIN 1379 and profile B with PIN 8642.
+3. In each profile add one account and one income transaction.
 
-Automated evidence on this commit: cold launch, warm launch, restart, screenshot brightness, crash and ANR classification passed on an API 34 x86_64 emulator. PIN enrollment, destination PIN rejection, idle expiry, background lock, secure-storage persistence and UUID SQLite isolation passed in the same workflow. A debug or profile APK result does not replace the checks below.
+## Device checks
 
-## Checks for the owner
+1. Unlock profile A. Confirm the banner shows "Profile: A" and the dashboard shows
+   only profile A totals.
+2. Open Ledger, Accounts, Money Map and More. Confirm only A data appears.
+3. Create an account and a transaction in A. Confirm the balance changes by the
+   exact amount.
+4. Tap Switch. Confirm the app returns to the profile list and A data disappears.
+5. Enter A's PIN for profile B. Confirm B does not open and the PIN error appears.
+6. Unlock B with 8642. Confirm the banner shows "Profile: B" and A data is absent.
+7. Put the app in the background, wait five minutes, return. Confirm it is locked.
+8. Enable biometrics on the device and confirm re-unlock of the same profile.
+9. Force-stop the app. Reopen. Confirm both profiles and their data survive.
+10. Open Settings. Confirm backup, delete and switch-user controls are absent, and
+    that name, currency and theme changes are saved.
+11. Confirm no notification or widget shows an amount while a profile is locked.
+12. Check for a crash or frozen screen during steps 1 to 11.
 
-- [ ] Cold launch shows a usable first frame; attach the `MoneyManagerStartup` logcat lines and any crash or ANR trace.
-- [ ] Create two UUID profiles, enroll separate PINs, switch, and reject the wrong destination PIN.
-- [ ] Reject an empty or short PIN with the message `Enter your 4–16 digit new PIN.`
-- [ ] Verify the five-attempt lockout still blocks PIN entry.
-- [ ] Verify biometric re-unlock works only for the same profile, and that it fails after a PIN change.
-- [ ] Leave the app idle for five minutes, then confirm the finance summary is gone and PIN is required.
-- [ ] Background and foreground the app; confirm the summary stays hidden until authentication.
-- [ ] Force-close and relaunch; confirm profiles persist and only the authorized ledger opens.
-- [ ] Confirm the home-screen widget shows no amount while the profile is locked.
-- [ ] Report PIN response time, launch time and any visible jank against Build 119.
+## Result
 
-## Not yet available for device testing
-
-Full financial screens (dashboard, ledger, transfers, credit cards, Money Map, reports), backup and restore UI, exports, Partner Sharing and settings are not reachable in this candidate. They stay blocked until their scoped routes are reviewed and activated. Historical data migration remains blocked until explicit owner approval.
+Record pass or fail for each step, the device model, the Android version and the
+APK version code. A failure blocks release candidate acceptance.
