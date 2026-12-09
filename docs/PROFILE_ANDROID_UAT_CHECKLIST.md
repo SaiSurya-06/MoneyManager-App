@@ -1,22 +1,36 @@
 # Physical Android UAT checklist
 
-Status: **BLOCKED — no physical device connected to this workspace.** Use the separate `.profile` application ID and verify its signer before installation; do not overwrite the production package.
+Status: **OPEN — the internal candidate is ready; no physical device is connected to this workspace.**
 
-The product owner reported 10/10 launch/stability checks passing on the earlier ARM64 Profile APK on iQOO Z6/Android 14. The following checks remain for the newly flagged independent-profile candidate. If Android reports a signature conflict, remove only the previous `com.example.money_manager.profile` test app before installing; keep the production app installed. Record the new APK's signer fingerprint and version code first.
+## Internal candidate
 
-The flagged candidate's x86_64 emulator smoke was inconclusive because Android displayed a System UI nonresponse dialog before the first-frame deadline. Treat the first physical cold launch and a screenshot as a required gate, even though the earlier unflagged candidate passed owner UAT.
+| Item | Value |
+| --- | --- |
+| Artifact | [MoneyManager-profile-launch-48281437965](https://github.com/SaiSurya-06/MoneyManager-App/actions/runs/48281437965/artifacts/16272113627) |
+| File | `app-profile.apk` |
+| Package | `com.example.money_manager.profile.authfix` |
+| Launcher label | Money Manager PIN Test |
+| Version | `1.1.3` (code `200011`) |
+| Source commit | `389fca1` |
+| Signer and checksum | Inside the artifact: `app-profile.apk.metadata.txt`, `app-profile.apk.sha256` |
 
-New candidate: [artifact 16196588920](https://github.com/SaiSurya-06/MoneyManager-App/actions/runs/48122067231/artifacts/16196588920), `app-profile.apk`, version `1.1.3` code `200006`, package `com.example.money_manager.profile`, signer SHA-256 `10cdffbc398b83f3dacb152ac542b90bd3bafc5f924c55842faea7a15dd50f7f`. Check the SHA-256 `34b2d7f8698e36565536f3d64f5a04a9f3676ed4bdb3a47983e3082bb1f736d3`. Install beside production. If Android reports a signing conflict, uninstall only `com.example.money_manager.profile`, then install this APK. Capture the first-launch screen and logcat. Do not enter real financial data: this internal shell exposes only synthetic profile authentication and a read-only scoped summary.
+Install beside the production app. If Android reports a signature conflict, uninstall only `com.example.money_manager.profile.authfix` and retry; do not remove the production package. Do not enter real financial data: this shell exposes profile authentication and a read-only scoped summary only.
 
-- [ ] Cold launch shows a usable first frame; attach `MoneyManagerStartup` logcat, screenshot and any crash/ANR trace.
-- [ ] Create two UUID profiles, enroll separate PINs, switch and reject the wrong destination PIN.
-- [ ] Verify five-attempt lockout, PIN change, biometric same-profile re-unlock and secure-storage persistence.
-- [ ] Lock after five minutes without touch and protect background/foreground transitions.
-- [ ] Restart and confirm only the authorized database opens and balances persist.
-- [ ] Exercise account, transaction, transfer, split, category archive/reassignment, credit-card, Money Map and recurrence flows with overlapping IDs.
-- [ ] Reconcile per-profile counts, balances, liabilities and net worth to zero paise.
-- [ ] Verify widget masking and no cross-profile notification content.
-- [ ] Exercise encrypted backup/restore, report open/share/cleanup and two Partner Sharing rooms after those routes are approved.
-- [ ] Measure PIN response, dashboard load, navigation, ledger/Money Map scrolling, touch response and frames against Build 119.
+Automated evidence on this commit: cold launch, warm launch, restart, screenshot brightness, crash and ANR classification passed on an API 34 x86_64 emulator. PIN enrollment, destination PIN rejection, idle expiry, background lock, secure-storage persistence and UUID SQLite isolation passed in the same workflow. A debug or profile APK result does not replace the checks below.
 
-A debug/profile APK or emulator screenshot does not close this checklist.
+## Checks for the owner
+
+- [ ] Cold launch shows a usable first frame; attach the `MoneyManagerStartup` logcat lines and any crash or ANR trace.
+- [ ] Create two UUID profiles, enroll separate PINs, switch, and reject the wrong destination PIN.
+- [ ] Reject an empty or short PIN with the message `Enter your 4–16 digit new PIN.`
+- [ ] Verify the five-attempt lockout still blocks PIN entry.
+- [ ] Verify biometric re-unlock works only for the same profile, and that it fails after a PIN change.
+- [ ] Leave the app idle for five minutes, then confirm the finance summary is gone and PIN is required.
+- [ ] Background and foreground the app; confirm the summary stays hidden until authentication.
+- [ ] Force-close and relaunch; confirm profiles persist and only the authorized ledger opens.
+- [ ] Confirm the home-screen widget shows no amount while the profile is locked.
+- [ ] Report PIN response time, launch time and any visible jank against Build 119.
+
+## Not yet available for device testing
+
+Full financial screens (dashboard, ledger, transfers, credit cards, Money Map, reports), backup and restore UI, exports, Partner Sharing and settings are not reachable in this candidate. They stay blocked until their scoped routes are reviewed and activated. Historical data migration remains blocked until explicit owner approval.

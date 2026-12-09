@@ -57,6 +57,17 @@ The integration workflow proved PIN, secure-storage and SQLite isolation, but th
 
 The new `profile-launch` job in `android_profile_integration.yml` builds, verifies and runs this check and uploads `build/android-profile-launch/` plus the APK with its SHA-256 and signer metadata. The existing `android_launch_smoke.yml` keeps its default arguments, so its behavior is unchanged.
 
+### Verified result, commit `389fca1`
+
+| Workflow | Run | Result |
+| --- | --- | --- |
+| Android profile integration | [48281437965](https://github.com/SaiSurya-06/MoneyManager-App/actions/runs/48281437965) | Success: `profile-auth` and `profile-launch` both passed |
+| Flutter CI/CD | [48281438128](https://github.com/SaiSurya-06/MoneyManager-App/actions/runs/48281438128) | Success: analysis, Flutter tests, Node snapshot tests, debug APK metadata |
+
+The `profile-launch` job built and verified the flagged APK (`com.example.money_manager.profile.authfix`, version `1.1.3`, code `200011`), then passed installation, cold launch, warm launch and restart on the API 34 x86_64 emulator. It also uploaded `MoneyManager-profile-launch-48281437965` with the startup logs, three screenshots, UI hierarchies, APK, SHA-256 file and signer metadata.
+
+The APK checksum and signer fingerprint are inside that artifact (`app-profile.apk.sha256`, `app-profile.apk.metadata.txt`). They are not in the public run API, so this report does not restate them.
+
 ## 4. Implementation matrix
 
 | Area | Implementation | Automated evidence | Status |
@@ -68,7 +79,7 @@ The new `profile-launch` job in `android_profile_integration.yml` builds, verifi
 | Encrypted same-UUID backup and restore | Present | Backup, tamper and rollback tests | Implemented; no user-facing route |
 | Partner Sharing local isolation | Present | Local scoped tests, Node protocol tests | Partially verified; two-room network test blocked |
 | Widget mask and notification suppression | Present | Source review and unit checks | Partially verified; no Android widget test |
-| APK install, cold/warm launch, restart | Added by this takeover | New `profile-launch` job | Pending first CI run |
+| APK install, cold/warm launch, restart | Added by this takeover | `profile-launch` job, run 48281437965 | Verified on emulator |
 | Full financial screens (dashboard, ledger, cards, Money Map, reports) | Not exposed in the internal shell | Scoped DAO tests only | Incomplete: route activation not approved |
 | Historical migration | Not started | None | Blocked by approval |
 
