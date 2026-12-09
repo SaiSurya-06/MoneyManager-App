@@ -35,10 +35,10 @@ void main() {
 
     Future<void> unlock(String name, String pin) async {
       final pinField = find.byKey(const Key('destination-pin-input'));
-      await tester.testTextInput.hide();
+      tester.testTextInput.hide();
       await tester.ensureVisible(pinField);
       await tester.showKeyboard(pinField);
-      await tester.testTextInput.enterText(pin);
+      tester.testTextInput.enterText(pin);
       await tester.pump();
       expect(
           tester
