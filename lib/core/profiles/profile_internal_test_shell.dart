@@ -87,6 +87,7 @@ class _ProfileInternalTestShellState extends State<ProfileInternalTestShell>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    debugPrint('[ProfileAuth] lifecycle_${state.name}');
     _lifecycle = state;
     if (state == AppLifecycleState.resumed) {
       final pending = _pendingContext;
@@ -171,6 +172,7 @@ class _ProfileInternalTestShellState extends State<ProfileInternalTestShell>
     if (_busy) return;
     final pin = _destinationPin.text;
     if (!RegExp(r'^\d{4,16}$').hasMatch(pin)) {
+      debugPrint('[ProfileAuth] unlock_invalidInput');
       setState(() {
         _errorIsCreation = false;
         _error = 'Enter your 4–16 digit destination PIN.';

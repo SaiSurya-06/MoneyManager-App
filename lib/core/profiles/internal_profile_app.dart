@@ -10,7 +10,10 @@ import 'profile_pin_authenticator.dart';
 
 /// Constructed only by the explicitly flagged ARM64 profile build.
 class InternalProfileApp extends StatefulWidget {
-  const InternalProfileApp({super.key});
+  const InternalProfileApp({super.key, this.clock});
+
+  /// Allows the internal Android test to advance idle time deterministically.
+  final ProfileClock? clock;
 
   @override
   State<InternalProfileApp> createState() => _InternalProfileAppState();
@@ -28,7 +31,8 @@ class _InternalProfileAppState extends State<InternalProfileApp> {
     final pins = UuidProfilePinAuthenticator(
         registry, SecureProfileSecretStore(const FlutterSecureStorage()));
     final session = ProfileSession(registry, pins,
-        DeviceProfileBiometricAuthenticator(LocalAuthentication()));
+        DeviceProfileBiometricAuthenticator(LocalAuthentication()),
+        clock: widget.clock);
     return _InternalServices(registry, session,
         ProfileDatabaseManager(root, registry, session), pins);
   }
