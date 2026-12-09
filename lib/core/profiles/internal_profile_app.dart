@@ -38,7 +38,7 @@ class _InternalProfileAppState extends State<InternalProfileApp> {
         future: _services,
         builder: (context, snapshot) {
           if (snapshot.hasError) {
-            return MaterialApp(
+            return const MaterialApp(
                 home: Scaffold(
                     body: Center(
                         child: Text(

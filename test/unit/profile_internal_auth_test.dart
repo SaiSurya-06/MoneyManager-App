@@ -229,7 +229,7 @@ class _TestPins extends UuidProfilePinAuthenticator {
   Future<bool> verifyDestinationPin(RegistryProfile profile, String pin) async {
     final pending = nextVerification;
     nextVerification = null;
-    return pending == null ? stored[profile.uuid] == pin : pending;
+    return await (pending ?? Future.value(stored[profile.uuid] == pin));
   }
 }
 
