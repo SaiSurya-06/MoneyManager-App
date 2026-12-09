@@ -39,6 +39,7 @@ class ProfileInternalTestShell extends ConsumerStatefulWidget {
 class _ProfileInternalTestShellState
     extends ConsumerState<ProfileInternalTestShell> with WidgetsBindingObserver {
   ProviderContainer? _container;
+  int _surfaceEpoch = 0;
   final _name = TextEditingController();
   final _newPin = TextEditingController();
   final _destinationPin = TextEditingController();
@@ -209,6 +210,7 @@ class _ProfileInternalTestShellState
       if (!mounted ||
           request != _requestGeneration ||
           !widget.session.isCurrent(context)) return;
+      _surfaceEpoch++;
       _setFinancialSource(
           ProfileBoundDatabaseSource(widget.manager, widget.session, context));
       if (_lifecycle == AppLifecycleState.resumed) {
@@ -269,6 +271,7 @@ class _ProfileInternalTestShellState
       if (!mounted ||
           request != _requestGeneration ||
           !widget.session.isCurrent(context)) return;
+      _surfaceEpoch++;
       _setFinancialSource(
           ProfileBoundDatabaseSource(widget.manager, widget.session, context));
       if (_lifecycle == AppLifecycleState.resumed) {
@@ -314,12 +317,14 @@ class _ProfileInternalTestShellState
       final profile = selected!;
       final Widget surface = widget.financialBody == null
           ? InternalProfileFinancialApp(
+              key: ValueKey('financial-surface-$_surfaceEpoch'),
               profile: profile,
               uuid: profile.uuid,
               onLock: _hideAndLock,
               onSwitch: _hideAndLock,
             )
           : MaterialApp(
+              key: ValueKey('financial-surface-$_surfaceEpoch'),
               home: Scaffold(
                 appBar: AppBar(
                     title: Text(profile.name),

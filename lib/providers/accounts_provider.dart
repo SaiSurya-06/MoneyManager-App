@@ -213,6 +213,7 @@ class AccountsNotifier extends StateNotifier<AccountsState> {
 
 final accountsProvider =
     StateNotifierProvider<AccountsNotifier, AccountsState>((ref) {
+  ref.watch(financialDatabaseSourceProvider);
   return AccountsNotifier(databaseSource: ref.read(financialDatabaseSourceProvider));
 });
 
