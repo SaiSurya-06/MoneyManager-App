@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../../core/profiles/profile_scope.dart';
 import '../categories/categories_page.dart';
 import '../savings/savings_goals_page.dart';
 import '../debts/debts_page.dart';
@@ -73,6 +74,7 @@ class _MorePageState extends ConsumerState<MorePage> {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final internalMode = ref.watch(internalProfileModeProvider);
     final bg = isDark ? const Color(0xFF0D0D0D) : const Color(0xFFF5F5F5);
     final textColor = isDark ? Colors.white : const Color(0xFF1A1A2E);
 
@@ -221,8 +223,13 @@ class _MorePageState extends ConsumerState<MorePage> {
       ),
     ];
 
-    // Filter features by query
+    // Filter features by query. The internal profile build hides Partner
+    // Sharing (live two-room credentials) and the AI assistant.
     final filteredFeatures = allFeatures.where((item) {
+      if (internalMode &&
+          (item.routeName == '/partner-sharing' || item.routeName == '/chatbot')) {
+        return false;
+      }
       return item.label.toLowerCase().contains(_searchQuery) ||
           item.subtitle.toLowerCase().contains(_searchQuery);
     }).toList();

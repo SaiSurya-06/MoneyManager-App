@@ -7,6 +7,7 @@ import '../common/premium_background.dart';
 import '../../pages/transactions/transaction_form.dart';
 import '../../providers/budgets_provider.dart';
 import '../../providers/partner_sync_provider.dart';
+import '../../core/profiles/profile_scope.dart';
 
 class ScaffoldWithBottomNavBar extends ConsumerStatefulWidget {
   final Widget child;
@@ -22,6 +23,9 @@ class _ScaffoldWithBottomNavBarState extends ConsumerState<ScaffoldWithBottomNav
   @override
   void initState() {
     super.initState();
+    // Quick actions belong to the production launcher. The internal profile
+    // build starts on the profile picker, so its shortcuts are not registered.
+    if (ref.read(internalProfileModeProvider)) return;
     const QuickActions quickActions = QuickActions();
     quickActions.initialize((String shortcutType) {
       if (shortcutType == 'action_add_transaction') {
@@ -113,7 +117,21 @@ class _ScaffoldWithBottomNavBarState extends ConsumerState<ScaffoldWithBottomNav
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     final budgetsState = ref.watch(budgetsProvider);
-    final partnerSyncState = ref.watch(partnerSyncProvider);
+    // The internal profile build has no Partner Sharing route, so it must not
+    // start the partner sync service or read its room credentials.
+    final internalMode = ref.watch(internalProfileModeProvider);
+    final partnerSyncState = internalMode
+        ? PartnerSyncState(
+            isConnected: false,
+            roomCode: '',
+            mySlot: '',
+            webAppUrl: '',
+            partnerName: '',
+            partnerCurrency: '',
+            partnerAccounts: const [],
+            partnerTransactions: const [],
+          )
+        : ref.watch(partnerSyncProvider);
 
     // Check if any budget is overspent
     bool isAnyBudgetOverspent = false;

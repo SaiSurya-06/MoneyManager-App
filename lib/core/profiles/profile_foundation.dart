@@ -113,6 +113,19 @@ class ProfileRegistry {
     return rows.isEmpty ? null : _fromRow(rows.single);
   }
 
+  /// Updates the visible metadata of an existing profile. Financial rows and
+  /// credentials are untouched.
+  Future<void> updateMetadata(String uuid,
+      {required String name, required String currency}) async {
+    _validateUuid(uuid);
+    final cleaned = name.trim();
+    if (cleaned.isEmpty) throw ArgumentError('Profile name required');
+    final changed = await (await _db).update(
+        'profiles', {'name': cleaned, 'currency': currency.trim()},
+        where: 'uuid = ?', whereArgs: [uuid]);
+    if (changed != 1) throw StateError('Unknown profile');
+  }
+
   Future<void> markCredentialReady(String uuid) async {
     _validateUuid(uuid);
     final changed = await (await _db).update('profiles', {'credential_state': 'ready'},

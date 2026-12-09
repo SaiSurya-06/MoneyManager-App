@@ -97,8 +97,11 @@ class AuthNotifier extends StateNotifier<AuthState> {
   bool _verifyingPin = false;
   bool _settingUpPin = false;
 
-  AuthNotifier() : super(AuthState(status: AuthStatus.undetermined)) {
-    checkProfile();
+  /// [loadProfile] is false only for the internal UUID profile adapter, which
+  /// must not open the legacy `user_profile` table.
+  AuthNotifier({bool loadProfile = true})
+      : super(AuthState(status: AuthStatus.undetermined)) {
+    if (loadProfile) checkProfile();
   }
 
   Future<void> _scheduleReminderIfEnabled(UserProfile? profile) async {

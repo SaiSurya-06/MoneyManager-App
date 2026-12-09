@@ -59,7 +59,7 @@ void main() {
               .text.length,
           pin.length);
       await tapButton('Unlock $name');
-      await _waitFor(tester, find.text('Internal isolated financial summary'));
+      await _waitFor(tester, find.byKey(const Key('active-profile-name')));
     }
 
     await start();
@@ -69,13 +69,13 @@ void main() {
     await unlock('Synthetic Personal', '1379');
     now = now.add(const Duration(minutes: 6));
     await _waitFor(tester, find.text('Selected profile: Synthetic Personal'));
-    expect(find.text('Internal isolated financial summary'), findsNothing);
+    expect(find.byKey(const Key('active-profile-name')), findsNothing);
     await unlock('Synthetic Personal', '1379');
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
     await _waitFor(tester, find.text('Selected profile: Synthetic Personal'));
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await tester.pump();
-    expect(find.text('Internal isolated financial summary'), findsNothing);
+    expect(find.byKey(const Key('active-profile-name')), findsNothing);
     await unlock('Synthetic Personal', '1379');
     await tester.tap(find.text('Lock'));
     await _waitFor(tester, find.text('Selected profile: Synthetic Personal'));
@@ -85,7 +85,7 @@ void main() {
         find.byKey(const Key('destination-pin-input')), '1379');
     await tapButton('Unlock Synthetic Business');
     await _waitFor(tester, find.textContaining('PIN not accepted'));
-    expect(find.text('Internal isolated financial summary'), findsNothing);
+    expect(find.byKey(const Key('active-profile-name')), findsNothing);
     expect(
         tester
             .widget<TextField>(find.byKey(const Key('destination-pin-input')))
@@ -111,6 +111,87 @@ void main() {
     await tester.ensureVisible(find.text('Synthetic Business'));
     await tester.tap(find.text('Synthetic Business'));
     await unlock('Synthetic Business', '8642');
+  });
+
+  testWidgets('internal financial screens show only the unlocked profile',
+      (tester) async {
+    final support = await getApplicationSupportDirectory();
+    final root = p.join(support.path, 'independent-profile-internal-v1');
+    final registry = ProfileRegistry(root);
+    final pins = UuidProfilePinAuthenticator(
+        registry, SecureProfileSecretStore(const FlutterSecureStorage()));
+    final session = ProfileSession(registry, pins,
+        DeviceProfileBiometricAuthenticator(LocalAuthentication()));
+    final manager = ProfileDatabaseManager(root, registry, session);
+    final alpha = await registry.createEmpty('Ledger Alpha', 'INR');
+    final beta = await registry.createEmpty('Ledger Beta', 'INR');
+    await pins.enroll(alpha.uuid, '1379');
+    await pins.enroll(beta.uuid, '8642');
+    Future<void> seed(RegistryProfile profile, String pin, String accountName,
+        String title) async {
+      final context = await session.unlockWithPin(profile.uuid, pin);
+      await manager.withDatabase(context, (db) async {
+        final accountId = await db.insert('account', {
+          'name': accountName,
+          'type': 'cash',
+          'icon': 'wallet',
+          'color': '000000',
+          'created_at': DateTime.utc(2026, 12, 9).toIso8601String(),
+        });
+        await db.insert('transaction_log', {
+          'account_id': accountId,
+          'category_id': 1,
+          'title': title,
+          'amount': 10.0,
+          'amount_minor': 1000,
+          'type': 'income',
+          'date': DateTime.utc(2026, 12, 9).toIso8601String(),
+          'created_at': DateTime.utc(2026, 12, 9).toIso8601String(),
+        });
+      });
+    }
+
+    await seed(alpha, '1379', 'Alpha Checking', 'Alpha salary');
+    await seed(beta, '8642', 'Beta Checking', 'Beta invoice');
+    await manager.close();
+    await registry.close();
+
+    Future<void> start() async {
+      await tester.pumpWidget(const ProviderScope(child: InternalProfileApp()));
+      await _waitFor(tester, find.text('Ledger Alpha'));
+    }
+
+    Future<void> unlock(String name, String pin) async {
+      await tester.tap(find.text(name));
+      await tester.pump();
+      await tester.enterText(
+          find.byKey(const Key('destination-pin-input')), pin);
+      await tester.tap(find.text('Unlock $name'));
+      await _waitFor(tester, find.byKey(const Key('active-profile-name')));
+    }
+
+    await start();
+    await unlock('Ledger Alpha', '1379');
+    expect(find.text('Profile: Ledger Alpha'), findsOneWidget);
+    await tester.tap(find.text('Accounts'));
+    await _waitFor(tester, find.text('Alpha Checking'));
+    expect(find.text('Beta Checking'), findsNothing);
+
+    await tester.tap(find.byKey(const Key('switch-profile-button')));
+    await _waitFor(tester, find.text('Selected profile: Ledger Alpha'));
+    await unlock('Ledger Beta', '8642');
+    expect(find.text('Profile: Ledger Beta'), findsOneWidget);
+    await tester.tap(find.text('Accounts'));
+    await _waitFor(tester, find.text('Beta Checking'));
+    expect(find.text('Alpha Checking'), findsNothing);
+
+    await tester.pumpWidget(const SizedBox());
+    await start();
+    await unlock('Ledger Alpha', '1379');
+    await tester.tap(find.text('Accounts'));
+    await _waitFor(tester, find.text('Alpha Checking'));
+    expect(find.text('Beta Checking'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
   });
 
   testWidgets('Android SQLite and secure storage keep UUID ledgers isolated',

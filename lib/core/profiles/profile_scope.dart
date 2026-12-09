@@ -12,16 +12,22 @@ final authorizedProfileContextProvider = Provider<AuthorizedProfileContext>((ref
 final financialDatabaseSourceProvider = Provider<FinancialDatabaseSource>((ref) =>
     AppDatabase.instance);
 
+/// True only inside the flagged internal profile build. Production pages read
+/// this as false, so their behavior is unchanged.
+final internalProfileModeProvider = Provider<bool>((ref) => false);
+
 /// A fresh Riverpod container invalidates old financial provider state on
 /// every generation change. Gate 1C-C must convert the actual providers.
 class FinancialProfileScope extends StatelessWidget {
   const FinancialProfileScope({super.key, required this.authorizedContext,
-    required this.manager, required this.session, required this.child});
+    required this.manager, required this.session, required this.child,
+    this.extraOverrides = const []});
 
   final AuthorizedProfileContext authorizedContext;
   final ProfileDatabaseManager manager;
   final ProfileSession session;
   final Widget child;
+  final List<Override> extraOverrides;
 
   @override
   Widget build(BuildContext context) => ProviderScope(
@@ -30,6 +36,7 @@ class FinancialProfileScope extends StatelessWidget {
           authorizedProfileContextProvider.overrideWithValue(authorizedContext),
           financialDatabaseSourceProvider.overrideWithValue(
             ProfileBoundDatabaseSource(manager, session, authorizedContext)),
+          ...extraOverrides,
         ],
         child: child,
       );

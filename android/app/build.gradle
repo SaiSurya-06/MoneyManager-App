@@ -75,6 +75,20 @@ android {
             storeFile = releaseKeystore ? file(releaseKeystore) : null
             storePassword = System.getenv("RELEASE_STORE_PASSWORD") ?: keyProperties["storePassword"]
         }
+        // Optional stable internal signer. It is separate from the production
+        // release signer and is used only when all four values are supplied.
+        internal {
+            def internalStore = System.getenv("INTERNAL_KEYSTORE_PATH")
+            def internalAlias = System.getenv("INTERNAL_KEY_ALIAS")
+            def internalKeyPassword = System.getenv("INTERNAL_KEY_PASSWORD")
+            def internalStorePassword = System.getenv("INTERNAL_STORE_PASSWORD")
+            if (internalStore && internalAlias && internalKeyPassword && internalStorePassword) {
+                storeFile = file(internalStore)
+                keyAlias = internalAlias
+                keyPassword = internalKeyPassword
+                storePassword = internalStorePassword
+            }
+        }
     }
 
     buildTypes {
@@ -89,7 +103,12 @@ android {
             applicationIdSuffix = sideBySideAuthFix ? ".profile.authfix" : ".profile"
             manifestPlaceholders = [internalProfileLabel: sideBySideAuthFix
                 ? "Money Manager PIN Test" : "Money Manager Profiles (Internal)"]
-            signingConfig = signingConfigs.debug
+            // A configured internal signer keeps in-place updates possible.
+            // Without it the runner debug signer is used and the APK is not
+            // claimed to be update-compatible.
+            def internalSigner = signingConfigs.internal
+            signingConfig = internalSigner.storeFile != null
+                ? internalSigner : signingConfigs.debug
         }
         release {
             def releaseStore = signingConfigs.release.storeFile

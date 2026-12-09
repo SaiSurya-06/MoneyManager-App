@@ -1,13 +1,11 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:home_widget/home_widget.dart';
 
-import '../../providers/accounts_provider.dart';
-import '../../providers/budgets_provider.dart';
-import '../../providers/categories_provider.dart';
-import '../../providers/transactions_provider.dart';
+import '../../models/user_profile.dart';
+import '../../providers/auth_provider.dart';
+import 'internal_profile_financial_app.dart';
 import 'migration_pending_view.dart';
 import 'profile_foundation.dart';
 import 'profile_pin_authenticator.dart';
@@ -291,22 +289,47 @@ class _ProfileInternalTestShellState extends State<ProfileInternalTestShell>
     final authorized = _context;
     final selected = _selected;
     if (authorized != null && widget.session.isCurrent(authorized)) {
+      final profile = selected!;
+      final Widget surface = widget.financialBody == null
+          ? InternalProfileFinancialApp(
+              profile: profile,
+              uuid: profile.uuid,
+              onLock: _hideAndLock,
+              onSwitch: _hideAndLock,
+            )
+          : MaterialApp(
+              home: Scaffold(
+                appBar: AppBar(
+                    title: Text(profile.name),
+                    actions: [
+                      TextButton(
+                          onPressed: _hideAndLock, child: const Text('Lock')),
+                    ]),
+                body: widget.financialBody,
+              ),
+            );
       return FinancialProfileScope(
         authorizedContext: authorized,
         manager: widget.manager,
         session: widget.session,
-        child: MaterialApp(
-            home: Scaffold(
-          appBar: AppBar(title: Text(selected?.name ?? 'Profile'), actions: [
-            TextButton(onPressed: _hideAndLock, child: const Text('Lock')),
-          ]),
-          body: widget.financialBody ??
-              _ProfileSummary(onActivity: () {
-                if (widget.session.isCurrent(authorized)) {
-                  widget.session.recordActivity(authorized);
-                }
-              }),
-        )),
+        extraOverrides: [
+          internalProfileModeProvider.overrideWithValue(true),
+          authProvider.overrideWith((ref) => InternalProfileAuthNotifier(
+                registry: widget.registry,
+                uuid: profile.uuid,
+                profile: _syntheticUserProfile(profile),
+                onLock: _hideAndLock,
+              )),
+        ],
+        child: Listener(
+          behavior: HitTestBehavior.translucent,
+          onPointerDown: (_) {
+            if (widget.session.isCurrent(authorized)) {
+              widget.session.recordActivity(authorized);
+            }
+          },
+          child: surface,
+        ),
       );
     }
     if (selected?.ledgerState == ProfileLedgerState.migrationPending &&
@@ -398,26 +421,13 @@ class _ProfileInternalTestShellState extends State<ProfileInternalTestShell>
   }
 }
 
-class _ProfileSummary extends ConsumerWidget {
-  const _ProfileSummary({required this.onActivity});
-  final VoidCallback onActivity;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final accounts = ref.watch(accountsProvider);
-    final transactions = ref.watch(transactionsProvider);
-    final categories = ref.watch(categoriesProvider);
-    final budgets = ref.watch(budgetsProvider);
-    return Listener(
-      behavior: HitTestBehavior.opaque,
-      onPointerDown: (_) => onActivity(),
-      child: ListView(children: [
-        const Text('Internal isolated financial summary'),
-        Text('Accounts: ${accounts.accounts.length}'),
-        Text('Transactions: ${transactions.transactions.length}'),
-        Text('Categories: ${categories.categories.length}'),
-        Text('Budgets: ${budgets.budgets.length}'),
-      ]),
+UserProfile _syntheticUserProfile(RegistryProfile profile) => UserProfile(
+      id: int.parse(profile.uuid.substring(0, 8), radix: 16),
+      name: profile.name,
+      preferredCurrency: profile.currency,
+      pinHash: '',
+      biometricEnabled: false,
+      themePreference: 'dark',
+      reminderEnabled: false,
+      reminderTime: '20:00',
     );
-  }
-}

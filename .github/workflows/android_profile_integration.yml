@@ -11,6 +11,8 @@ on:
       - '.github/workflows/android_profile_integration.yml'
       - 'lib/core/profiles/**'
       - 'lib/providers/**'
+      - 'lib/pages/**'
+      - 'lib/widgets/**'
 
 permissions:
   contents: read
@@ -108,6 +110,24 @@ jobs:
           profile: pixel_6
           emulator-boot-timeout: 600
           script: bash scripts/android-profile-launch-check.sh build/app/outputs/flutter-apk/app-profile.apk com.example.money_manager.profile.authfix build/android-profile-launch
+      - name: Publish APK verification summary
+        if: always()
+        run: |
+          apk=build/app/outputs/flutter-apk/app-profile.apk
+          {
+            echo '## Internal profile APK'
+            echo "- Source commit: $GITHUB_SHA"
+            echo "- Workflow run: $GITHUB_RUN_ID (attempt $GITHUB_RUN_ATTEMPT)"
+            if [[ -f "$apk" ]]; then
+              echo "- APK SHA-256: $(sha256sum "$apk" | cut -d' ' -f1)"
+              echo "- APK bytes: $(stat -c%s "$apk")"
+              echo '```'
+              cat "$apk.metadata.txt" 2>/dev/null || true
+              echo '```'
+            else
+              echo '- APK was not built in this run'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:

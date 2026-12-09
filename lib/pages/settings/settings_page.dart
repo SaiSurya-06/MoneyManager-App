@@ -19,6 +19,7 @@ import '../../widgets/common/toast_notification.dart';
 import '../../core/backup/backup_service.dart';
 import '../../core/localization/app_localizations.dart';
 import '../../core/database/database.dart';
+import '../../core/profiles/profile_scope.dart';
 
 
 class SettingsPage extends ConsumerStatefulWidget {
@@ -698,6 +699,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     }
 
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final internalMode = ref.watch(internalProfileModeProvider);
     final hasUnsavedChanges = _isEditingName && _nameController.text.trim() != profile.name;
 
     return PopScope(
@@ -936,6 +938,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
 
             const SizedBox(height: 24),
 
+            if (!internalMode) ...[
             // Backup & Restore Section
             Text(
               'database_backup'.tr(ref),
@@ -1089,6 +1092,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                 ],
               ),
             ),
+            ],
 
             const SizedBox(height: 24),
 
@@ -1154,8 +1158,9 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
 
             const SizedBox(height: 48),
 
-            // Switch User Profile Button (always show to allow adding new profiles)
-            if (ref.watch(authProvider).profiles.isNotEmpty) ...[
+            // Switch User Profile Button (production only; the internal profile
+            // banner owns switching).
+            if (!internalMode && ref.watch(authProvider).profiles.isNotEmpty) ...[
               ElevatedButton.icon(
                 style: ElevatedButton.styleFrom(
                   backgroundColor: isDark ? const Color(0xFF1E1E2E) : Colors.black.withValues(alpha: 0.02),
@@ -1190,7 +1195,9 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
             ),
             const SizedBox(height: 24),
 
-            // Danger Zone
+            // Danger Zone (production only; profile deletion is not part of
+            // the internal financial release candidate).
+            if (!internalMode) ...[
             const Text(
               'Danger Zone',
               style: TextStyle(
@@ -1235,6 +1242,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                 ],
               ),
             ),
+            ],
             const SizedBox(height: 40),
           ],
         ),
