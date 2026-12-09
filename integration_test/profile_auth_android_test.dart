@@ -218,12 +218,12 @@ void main() {
     await start();
     await unlock('Ledger Alpha', '1379');
     await openAccounts();
-    final onDisk = await openDatabase(
+    final reopened = await openDatabase(
         p.join(root, 'profiles', alpha.uuid, 'finance.db'),
         readOnly: true);
     debugPrint(
-        '[ProfileSeed] during app alpha accounts=${(await onDisk.query('account')).length}');
-    await onDisk.close();
+        '[ProfileSeed] after restart alpha accounts=${(await reopened.query('account')).length}');
+    await reopened.close();
     await _waitFor(tester, find.text('Alpha Checking'));
     expect(find.text('Beta Checking'), findsNothing);
     await tester.pumpWidget(const SizedBox());
