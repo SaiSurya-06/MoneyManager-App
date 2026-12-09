@@ -14,6 +14,10 @@ class ProfileBoundDatabaseSource implements FinancialDatabaseSource {
 
   ProfileBoundDatabaseSource(this.manager, this.session, this.context);
 
+  /// Diagnostic path of the authorized profile ledger.
+  String get profilePath =>
+      p.join(manager.root, 'profiles', context.uuid, 'finance.db');
+
   @override
   Future<Database> get database async {
     if (!session.isCurrent(context)) throw StateError('Profile session revoked');

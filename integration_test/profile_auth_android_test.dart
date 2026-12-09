@@ -5,8 +5,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:local_auth/local_auth.dart';
 import 'package:money_manager/core/profiles/internal_profile_app.dart';
+import 'package:money_manager/core/profiles/profile_bound_database.dart';
 import 'package:money_manager/core/profiles/profile_foundation.dart';
 import 'package:money_manager/core/profiles/profile_pin_authenticator.dart';
+import 'package:money_manager/core/profiles/profile_scope.dart';
+import 'package:money_manager/providers/accounts_provider.dart';
 import 'package:money_manager/main.dart' show internalIndependentProfiles;
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
@@ -196,6 +199,15 @@ void main() {
     await start();
     await unlock('Ledger Alpha', '1379');
     expect(find.text('Profile: Ledger Alpha'), findsOneWidget);
+    final container = ProviderScope.containerOf(
+        tester.element(find.byKey(const Key('internal-profile-banner'))),
+        listen: false);
+    final source = container.read(financialDatabaseSourceProvider);
+    final accounts = container.read(accountsProvider);
+    debugPrint('[ProfileDiag] source=${source.runtimeType} '
+        'accounts=${accounts.accounts.length} error=${accounts.errorMessage} '
+        'path=${source is ProfileBoundDatabaseSource ? source.profilePath : 'legacy'}');
+    expect(source, isA<ProfileBoundDatabaseSource>());
     await openAccounts();
     final onDisk = await openDatabase(
         p.join(root, 'profiles', alpha.uuid, 'finance.db'),
