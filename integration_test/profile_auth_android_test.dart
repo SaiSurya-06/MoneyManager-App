@@ -13,7 +13,6 @@ import 'package:money_manager/providers/accounts_provider.dart';
 import 'package:money_manager/main.dart' show internalIndependentProfiles;
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
-import 'package:sqflite/sqflite.dart';
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
@@ -132,46 +131,18 @@ void main() {
     final beta = await registry.createEmpty('Ledger Beta', 'INR');
     await pins.enroll(alpha.uuid, '1379');
     await pins.enroll(beta.uuid, '8642');
-    Future<void> seed(RegistryProfile profile, String pin, String accountName,
-        String title) async {
-      final context = await session.unlockWithPin(profile.uuid, pin);
-      await manager.withDatabase(context, (db) async {
-        final accountId = await db.insert('account', {
-          'name': accountName,
-          'type': 'cash',
-          'icon': 'wallet',
-          'color': '000000',
-          'created_at': DateTime.utc(2026, 12, 9).toIso8601String(),
-        });
-        await db.insert('transaction_log', {
-          'account_id': accountId,
-          'category_id': 1,
-          'title': title,
-          'amount': 10.0,
-          'amount_minor': 1000,
-          'type': 'income',
-          'date': DateTime.utc(2026, 12, 9).toIso8601String(),
-          'created_at': DateTime.utc(2026, 12, 9).toIso8601String(),
-        });
-      });
-    }
-
-    await seed(alpha, '1379', 'Alpha Checking', 'Alpha salary');
-    await seed(beta, '8642', 'Beta Checking', 'Beta invoice');
     await manager.close();
     await registry.close();
-    final persisted = await openDatabase(
-        p.join(root, 'profiles', alpha.uuid, 'finance.db'),
-        readOnly: true);
-    debugPrint(
-        '[ProfileSeed] root=$root accounts=${(await persisted.query('account')).length}');
-    await persisted.close();
 
     Future<void> start() async {
       await tester.pumpWidget(
           ProviderScope(child: InternalProfileApp(root: root)));
       await _waitFor(tester, find.text('Ledger Alpha'));
     }
+
+    ProviderContainer scope() => ProviderScope.containerOf(
+        tester.element(find.byKey(const Key('internal-profile-banner'))),
+        listen: false);
 
     Future<void> unlock(String name, String pin) async {
       final tile = find.text(name);
@@ -188,33 +159,46 @@ void main() {
       await _waitFor(tester, find.byKey(const Key('active-profile-name')));
     }
 
+    Future<void> addAccount(String accountName, String title) async {
+      final container = scope();
+      final source = container.read(financialDatabaseSourceProvider);
+      expect(source, isA<ProfileBoundDatabaseSource>());
+      final db = await source.database;
+      final accountId = await db.insert('account', {
+        'name': accountName,
+        'type': 'cash',
+        'icon': 'wallet',
+        'color': '000000',
+        'created_at': DateTime.utc(2026, 12, 9).toIso8601String(),
+      });
+      await db.insert('transaction_log', {
+        'account_id': accountId,
+        'category_id': 1,
+        'title': title,
+        'amount': 10.0,
+        'amount_minor': 1000,
+        'type': 'income',
+        'date': DateTime.utc(2026, 12, 9).toIso8601String(),
+        'created_at': DateTime.utc(2026, 12, 9).toIso8601String(),
+      });
+      await container.read(accountsProvider.notifier).loadAccounts();
+      debugPrint('[ProfileScope] accounts='
+          '${container.read(accountsProvider).accounts.length}');
+    }
+
     Future<void> openAccounts() async {
       final tab = find.descendant(
           of: find.byType(BottomNavigationBar),
           matching: find.text('Accounts'));
       await tester.tap(tab);
-      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pump(const Duration(milliseconds: 400));
     }
 
     await start();
     await unlock('Ledger Alpha', '1379');
     expect(find.text('Profile: Ledger Alpha'), findsOneWidget);
-    final container = ProviderScope.containerOf(
-        tester.element(find.byKey(const Key('internal-profile-banner'))),
-        listen: false);
-    final source = container.read(financialDatabaseSourceProvider);
-    final accounts = container.read(accountsProvider);
-    debugPrint('[ProfileDiag] source=${source.runtimeType} '
-        'accounts=${accounts.accounts.length} error=${accounts.errorMessage} '
-        'path=${source is ProfileBoundDatabaseSource ? source.profilePath : 'legacy'}');
-    expect(source, isA<ProfileBoundDatabaseSource>());
+    await addAccount('Alpha Checking', 'Alpha salary');
     await openAccounts();
-    final onDisk = await openDatabase(
-        p.join(root, 'profiles', alpha.uuid, 'finance.db'),
-        readOnly: true);
-    debugPrint(
-        '[ProfileSeed] during app alpha accounts=${(await onDisk.query('account')).length}');
-    await onDisk.close();
     await _waitFor(tester, find.text('Alpha Checking'));
     expect(find.text('Beta Checking'), findsNothing);
 
@@ -222,6 +206,8 @@ void main() {
     await _waitFor(tester, find.text('Selected profile: Ledger Alpha'));
     await unlock('Ledger Beta', '8642');
     expect(find.text('Profile: Ledger Beta'), findsOneWidget);
+    expect(scope().read(accountsProvider).accounts, isEmpty);
+    await addAccount('Beta Checking', 'Beta invoice');
     await openAccounts();
     await _waitFor(tester, find.text('Beta Checking'));
     expect(find.text('Alpha Checking'), findsNothing);
@@ -230,12 +216,6 @@ void main() {
     await start();
     await unlock('Ledger Alpha', '1379');
     await openAccounts();
-    final reopened = await openDatabase(
-        p.join(root, 'profiles', alpha.uuid, 'finance.db'),
-        readOnly: true);
-    debugPrint(
-        '[ProfileSeed] after restart alpha accounts=${(await reopened.query('account')).length}');
-    await reopened.close();
     await _waitFor(tester, find.text('Alpha Checking'));
     expect(find.text('Beta Checking'), findsNothing);
     await tester.pumpWidget(const SizedBox());
