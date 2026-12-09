@@ -145,6 +145,9 @@ class AnalyticsNotifier extends StateNotifier<AnalyticsState> {
 
   Future<void> _executeRefresh() async {
     try {
+      // The profile scope disposes this notifier when the session locks or
+      // switches. A late refresh must not publish into a closed scope.
+      if (!mounted) return;
       state = AnalyticsState(
         monthlyData: state.monthlyData,
         categoryData: state.categoryData,
@@ -574,7 +577,12 @@ class AnalyticsNotifier extends StateNotifier<AnalyticsState> {
         transactionCount: transactionCount,
       );
 
-      await HealthScoreService.instance.recordScore(healthScore);
+      // The legacy score history belongs to the production ledger only.
+      if (_ref.read(financialDatabaseSourceProvider)
+          is! ProfileBoundDatabaseSource) {
+        await HealthScoreService.instance.recordScore(healthScore);
+      }
+      if (!mounted) return;
 
       state = AnalyticsState(
         monthlyData: monthlyData,
@@ -602,6 +610,7 @@ class AnalyticsNotifier extends StateNotifier<AnalyticsState> {
         isLoading: false,
       );
     } catch (e) {
+      if (!mounted) return;
       state = AnalyticsState(
         monthlyData: [],
         categoryData: [],
