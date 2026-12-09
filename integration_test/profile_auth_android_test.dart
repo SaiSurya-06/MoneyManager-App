@@ -197,6 +197,12 @@ void main() {
     await unlock('Ledger Alpha', '1379');
     expect(find.text('Profile: Ledger Alpha'), findsOneWidget);
     await openAccounts();
+    final onDisk = await openDatabase(
+        p.join(root, 'profiles', alpha.uuid, 'finance.db'),
+        readOnly: true);
+    debugPrint(
+        '[ProfileSeed] during app alpha accounts=${(await onDisk.query('account')).length}');
+    await onDisk.close();
     await _waitFor(tester, find.text('Alpha Checking'));
     expect(find.text('Beta Checking'), findsNothing);
 
@@ -212,6 +218,12 @@ void main() {
     await start();
     await unlock('Ledger Alpha', '1379');
     await openAccounts();
+    final onDisk = await openDatabase(
+        p.join(root, 'profiles', alpha.uuid, 'finance.db'),
+        readOnly: true);
+    debugPrint(
+        '[ProfileSeed] during app alpha accounts=${(await onDisk.query('account')).length}');
+    await onDisk.close();
     await _waitFor(tester, find.text('Alpha Checking'));
     expect(find.text('Beta Checking'), findsNothing);
     await tester.pumpWidget(const SizedBox());

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/database/daos/account_dao.dart';
 import '../models/account.dart';
@@ -68,6 +69,7 @@ class AccountsNotifier extends StateNotifier<AccountsState> {
       final accounts = await _accountDao.getAllAccounts(includeArchived: true);
       final activeAccountOrder = await _accountDao.getActiveAccountOrder();
       if (!mounted) return;
+      debugPrint('[AccountsProvider] loaded ${accounts.length} accounts');
       state = state.copyWith(
         accounts: accounts,
         activeAccountOrder: activeAccountOrder,
@@ -75,6 +77,7 @@ class AccountsNotifier extends StateNotifier<AccountsState> {
         errorMessage: null,
       );
     } catch (e) {
+      debugPrint('[AccountsProvider] load failed: $e');
       if (!mounted) return;
       state = state.copyWith(
           isLoading: false, errorMessage: 'Failed to load accounts: $e');
