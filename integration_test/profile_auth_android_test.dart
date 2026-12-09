@@ -35,10 +35,7 @@ void main() {
 
     Future<void> unlock(String name, String pin) async {
       final pinField = find.byKey(const Key('destination-pin-input'));
-      tester.testTextInput.hide();
-      await tester.ensureVisible(pinField);
-      await tester.showKeyboard(pinField);
-      tester.testTextInput.enterText(pin);
+      await tester.enterText(pinField, pin);
       await tester.pump();
       expect(
           tester
@@ -81,19 +78,24 @@ void main() {
     await tester.ensureVisible(find.text('Unlock Synthetic Business'));
     await tester.tap(find.text('Unlock Synthetic Business'));
     await _waitFor(tester, find.textContaining('PIN not accepted'));
-    await tester.pump(const Duration(milliseconds: 250));
     expect(find.text('Internal isolated financial summary'), findsNothing);
     expect(
         tester
             .widget<TextField>(find.byKey(const Key('destination-pin-input')))
             .enabled,
         isTrue);
+    await tester.pumpWidget(const SizedBox());
+    await start();
+    await _waitFor(tester, find.text('Synthetic Business'));
+    await tester.ensureVisible(find.text('Synthetic Business'));
+    await tester.tap(find.text('Synthetic Business'));
     await unlock('Synthetic Business', '8642');
     await tester.tap(find.text('Lock'));
     await _waitFor(tester, find.text('Selected profile: Synthetic Business'));
 
     await tester.pumpWidget(const SizedBox());
     await start();
+    await _waitFor(tester, find.text('Synthetic Personal'));
     await tester.ensureVisible(find.text('Synthetic Personal'));
     await tester.tap(find.text('Synthetic Personal'));
     await unlock('Synthetic Personal', '1379');
