@@ -117,6 +117,11 @@ void main() {
     await tester.pump();
     expect(find.text('Authorized finance'), findsNothing);
     expect(find.textContaining('PIN not accepted'), findsOneWidget);
+    expect(
+        tester
+            .widget<TextField>(find.byKey(const Key('destination-pin-input')))
+            .enabled,
+        isTrue);
     await tester.enterText(
         find.byKey(const Key('destination-pin-input')), '5678');
     await tester.pump();

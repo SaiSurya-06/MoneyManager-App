@@ -48,6 +48,11 @@ void main() {
     await tester.tap(find.text('Unlock Synthetic Business'));
     await _waitFor(tester, find.textContaining('PIN not accepted'));
     expect(find.text('Internal isolated financial summary'), findsNothing);
+    expect(
+        tester
+            .widget<TextField>(find.byKey(const Key('destination-pin-input')))
+            .enabled,
+        isTrue);
     await unlock('Synthetic Business', '8642');
     await tester.tap(find.text('Lock'));
     await _waitFor(tester, find.text('Selected profile: Synthetic Business'));

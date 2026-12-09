@@ -186,6 +186,7 @@ class _ProfileInternalTestShellState extends State<ProfileInternalTestShell>
       _progress = 'Checking PIN…';
     });
     debugPrint('[ProfileAuth] unlock_started');
+    String? failureMessage;
     try {
       final context = await widget.session.unlockWithPin(profile.uuid, pin);
       if (!mounted ||
@@ -201,18 +202,17 @@ class _ProfileInternalTestShellState extends State<ProfileInternalTestShell>
       debugPrint(error is ProfileUnlockException
           ? '[ProfileAuth] unlock_${error.reason.name}'
           : '[ProfileAuth] unlock_service_error');
-      if (mounted && request == _requestGeneration) {
-        setState(() {
-          _errorIsCreation = false;
-          _error = _unlockMessage(error);
-        });
-      }
+      failureMessage = _unlockMessage(error);
     } finally {
       _destinationPin.clear();
       if (mounted)
         setState(() {
           _busy = false;
           _progress = null;
+          if (request == _requestGeneration && failureMessage != null) {
+            _errorIsCreation = false;
+            _error = failureMessage;
+          }
         });
     }
   }
