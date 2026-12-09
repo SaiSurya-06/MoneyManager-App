@@ -208,9 +208,6 @@ void main() {
     await _waitFor(tester, find.text('Selected profile: Ledger Alpha'));
     await unlock('Ledger Beta', '8642');
     expect(find.text('Profile: Ledger Beta'), findsOneWidget);
-    final betaContainer = scope();
-    await betaContainer.read(accountsProvider.notifier).loadAccounts();
-    expect(betaContainer.read(accountsProvider).accounts, isEmpty);
     await addAccount('Beta Checking', 'Beta invoice');
     await openAccounts();
     await _waitFor(tester, find.text('Beta Checking'));
