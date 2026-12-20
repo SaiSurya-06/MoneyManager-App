@@ -299,16 +299,25 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-  release:
-    name: Build and verify signed APK
+  # Candidate build for the Build 117 in-place update test. Two jobs keep the repository's
+  # code away from the signing secrets: the first builds with a throwaway key and sees no
+  # secret; the second only re-signs the finished APK and never builds or runs project code
+  # while a secret is in scope.
+  build-candidate:
+    name: Build candidate with a throwaway key (no secrets)
     needs: ci
-    if: github.event_name == 'workflow_dispatch' && (inputs.build_signed_apk || inputs.publish_release) && github.ref_name == 'main' && github.ref_type == 'branch'
+    if: github.event_name == 'workflow_dispatch' && inputs.build_signed_apk && !inputs.publish_release && startsWith(github.ref_name, 'candidate/build117-') && github.ref_type == 'branch'
     runs-on: ubuntu-latest
-    environment: android-release
     permissions:
-      contents: write
+      contents: read
+    outputs:
+      version: ${{ steps.build.outputs.version }}
+      build: ${{ steps.build.outputs.build }}
+      sha256: ${{ steps.build.outputs.sha256 }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
         with:
           distribution: temurin
@@ -322,19 +331,59 @@ jobs:
         with:
           packages: platform-tools platforms;android-35 build-tools;34.0.0 ndk;27.0.12077973
       - run: flutter pub get --enforce-lockfile
-      - name: Set up Gradle cache
-        uses: gradle/actions/setup-gradle@748248ddd2a24f49513d8f472f81c3a07d4d50e1 # v4.4.4
-      - name: Check publication approval
-        if: inputs.publish_release
-        env:
-          PUBLICATION_ENABLED: ${{ vars.ANDROID_RELEASE_PUBLICATION_ENABLED }}
+      - name: Build with a throwaway key
+        id: build
         run: |
-          [[ "$PUBLICATION_ENABLED" == 'true' ]] || {
-            echo 'Production publication is on hold in the android-release environment'
-            exit 1
-          }
-      - name: Build and verify signed APK
-        id: apk
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          version="$(awk '/^version:/ {split($2, fields, "+"); print fields[1]}' pubspec.yaml)"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo 'Invalid version'; exit 1; }
+          # Just above Build 117, so a later official release from this pipeline (run number + offset) is always higher.
+          build_number=118
+          export RELEASE_KEYSTORE_PATH="$RUNNER_TEMP/throwaway.jks" RELEASE_KEY_ALIAS=throwaway
+          pass="$(openssl rand -hex 16)"
+          export RELEASE_STORE_PASSWORD="$pass" RELEASE_KEY_PASSWORD="$pass"
+          keytool -genkeypair -keystore "$RELEASE_KEYSTORE_PATH" -alias throwaway -keyalg RSA -keysize 2048 \
+            -validity 2 -dname 'CN=throwaway' -storepass "$pass" -keypass "$pass"
+          flutter build apk --release --no-pub --build-name="$version" --build-number="$build_number" \
+            "-PreleaseApplicationId=com.example.money_manager"
+          mkdir -p candidate
+          cp build/app/outputs/flutter-apk/app-release.apk candidate/candidate-input.apk
+          sha="$(sha256sum candidate/candidate-input.apk | cut -d' ' -f1)"
+          printf 'version=%s\nbuild=%s\nsha256=%s\n' "$version" "$build_number" "$sha" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: candidate-input
+          path: candidate/
+          if-no-files-found: error
+          retention-days: 1
+
+  sign-candidate:
+    name: Re-sign with the Build 117 key and encrypt (artifact only)
+    needs: build-candidate
+    runs-on: ubuntu-latest
+    environment: android-release
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3
+        with:
+          packages: build-tools;34.0.0
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: candidate-input
+          path: candidate
+      - name: Check the APK is exactly the one the build job produced
+        env:
+          BUILT_SHA256: ${{ needs.build-candidate.outputs.sha256 }}
+        run: echo "$BUILT_SHA256  candidate/candidate-input.apk" | sha256sum -c -
+      - name: Sign the finished APK (the only step that sees the key)
         env:
           RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
           RELEASE_STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
@@ -342,90 +391,55 @@ jobs:
           RELEASE_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           EXPECTED_CERT_SHA256: ${{ vars.RELEASE_CERT_SHA256 }}
           RETIRED_CERT_SHA256: ${{ vars.RETIRED_CERT_SHA256 }}
-          PREVIOUS_VERSION_CODE: ${{ vars.RELEASE_PREVIOUS_VERSION_CODE }}
-          RELEASE_APPLICATION_ID: ${{ inputs.release_application_id }}
+          VERSION: ${{ needs.build-candidate.outputs.version }}
+          BUILD: ${{ needs.build-candidate.outputs.build }}
         run: |
-          # No default: the person starting the run must say which build this is.
-          [[ "$RELEASE_APPLICATION_ID" == com.saisurya.moneymanager || "$RELEASE_APPLICATION_ID" == com.example.money_manager ]] || {
-            echo 'Choose release_application_id explicitly (see RELEASE_NOTES.md for which build updates in place)'
-            exit 1
-          }
-          : "${RELEASE_KEYSTORE_BASE64:?Configure RELEASE_KEYSTORE_BASE64 in android-release}"
-          : "${RELEASE_STORE_PASSWORD:?Configure STORE_PASSWORD in android-release}"
-          : "${RELEASE_KEY_PASSWORD:?Configure KEY_PASSWORD in android-release}"
-          : "${RELEASE_KEY_ALIAS:?Configure KEY_ALIAS in android-release}"
-          : "${EXPECTED_CERT_SHA256:?Configure RELEASE_CERT_SHA256 in android-release}"
-
+          : "${RELEASE_KEYSTORE_BASE64:?}" "${RELEASE_STORE_PASSWORD:?}" "${RELEASE_KEY_PASSWORD:?}" "${RELEASE_KEY_ALIAS:?}" "${EXPECTED_CERT_SHA256:?}"
           expected="$(printf '%s' "$EXPECTED_CERT_SHA256" | tr -d ':' | tr '[:upper:]' '[:lower:]')"
-          [[ "$expected" =~ ^[a-f0-9]{64}$ ]] || { echo 'Invalid release certificate fingerprint'; exit 1; }
+          [[ "$expected" == be036266d1f5fec18450e0bf3d45ae31bdb87c9ef9581e4b742933718788feea ]] || {
+            echo 'The release certificate variable is not the Build 117 signer'; exit 1; }
           for retired in $(printf '%s' "${RETIRED_CERT_SHA256:-}" | tr -d ':' | tr '[:upper:]' '[:lower:]' | tr ',' ' '); do
-            [[ "$expected" != "$retired" ]] || { echo 'This release certificate has been retired'; exit 1; }
+            [[ "$expected" != "$retired" ]] || { echo 'Retired certificate'; exit 1; }
           done
-          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          export RELEASE_KEYSTORE_PATH="$RUNNER_TEMP/money-manager-release.keystore"
-          trap 'rm -f "$RELEASE_KEYSTORE_PATH"' EXIT
+          tools="$ANDROID_HOME/build-tools/$ANDROID_BUILD_TOOLS"
+          key="$RUNNER_TEMP/release.keystore"
+          trap 'rm -f "$key"' EXIT
           umask 077
-          printf '%s' "$RELEASE_KEYSTORE_BASE64" | base64 --decode > "$RELEASE_KEYSTORE_PATH"
-
-          # Build 63 is the newest publicly distributed APK at this baseline.
-          previous="${PREVIOUS_VERSION_CODE:-63}"
-          [[ "$previous" =~ ^[0-9]{1,9}$ ]] && (( 10#$previous >= 63 )) || {
-            echo 'Invalid previous production version code'
-            exit 1
-          }
-          if [[ "$RELEASE_APPLICATION_ID" == com.example.money_manager ]]; then
-            # Published Build 117 (version code 117) is signed by this certificate; an in-place update must be too.
-            [[ "$expected" == be036266d1f5fec18450e0bf3d45ae31bdb87c9ef9581e4b742933718788feea ]] || {
-              echo 'An in-place update of Build 117 must be signed by its original certificate'
-              exit 1
-            }
-            (( 10#$previous >= 117 )) || previous=117
-          fi
-          build_number=$(( GITHUB_RUN_NUMBER + VERSION_CODE_OFFSET ))
-          (( build_number > 10#$previous )) || {
-            echo 'The candidate must have a higher version code than the distributed APK'
-            exit 1
-          }
-
-          version="$(awk '/^version:/ {split($2, fields, "+"); print fields[1]}' pubspec.yaml)"
-          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo 'Invalid release version'; exit 1; }
-          tag="v${version}-build${build_number}"
-          apk="Money-Manager-${version}-build${build_number}.apk"
-          flutter build apk --release --no-pub --build-name="$version" --build-number="$build_number" \
-            "-PreleaseApplicationId=$RELEASE_APPLICATION_ID"
-
-          source="build/app/outputs/flutter-apk/app-release.apk"
-          report="$("$ANDROID_HOME/build-tools/$ANDROID_BUILD_TOOLS/apksigner" verify --print-certs "$source")"
-          actual="$(awk -F ': ' '/certificate SHA-256 digest:/ {print tolower($2)}' <<< "$report")"
-          [[ "$actual" == "$expected" ]] || { echo 'APK signing certificate does not match the approved fingerprint'; exit 1; }
-          badging="$("$ANDROID_HOME/build-tools/$ANDROID_BUILD_TOOLS/aapt" dump badging "$source")"
-          grep -F "package: name='$RELEASE_APPLICATION_ID' versionCode='$build_number' versionName='$version'" <<< "$badging"
-
-          grep -Fx "application-label:'Money Manager'" <<< "$badging"
-
+          printf '%s' "$RELEASE_KEYSTORE_BASE64" | base64 --decode > "$key"
           mkdir -p dist
-          cp "$source" "dist/$apk"
-          bash scripts/verify-android-apk.sh "dist/$apk" "$RELEASE_APPLICATION_ID" "$version" "$build_number"
-          printf 'tag=%s\nfile=%s\nversion=%s\nbuild=%s\n' "$tag" "$apk" "$version" "$build_number" >> "$GITHUB_OUTPUT"
-
-      - name: Upload internal signed candidate
-        if: '!inputs.publish_release'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+          apk="Money-Manager-$VERSION-build$BUILD.apk"
+          "$tools/apksigner" sign --ks "$key" --ks-key-alias "$RELEASE_KEY_ALIAS" \
+            --ks-pass env:RELEASE_STORE_PASSWORD --key-pass env:RELEASE_KEY_PASSWORD \
+            --out "dist/$apk" candidate/candidate-input.apk
+          echo "apk=$apk" >> "$GITHUB_ENV"
+      - name: Verify package, version code and certificate (no secrets)
+        env:
+          VERSION: ${{ needs.build-candidate.outputs.version }}
+          BUILD: ${{ needs.build-candidate.outputs.build }}
+          EXPECTED_CERT_SHA256: ${{ vars.RELEASE_CERT_SHA256 }}
+          PREVIOUS_VERSION_CODE: ${{ vars.RELEASE_PREVIOUS_VERSION_CODE }}
+        run: |
+          tools="$ANDROID_HOME/build-tools/$ANDROID_BUILD_TOOLS"
+          expected="$(printf '%s' "$EXPECTED_CERT_SHA256" | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+          report="$("$tools/apksigner" verify --print-certs "dist/$apk")"
+          actual="$(awk -F ': ' '/certificate SHA-256 digest:/ {print tolower($2)}' <<< "$report")"
+          [[ "$actual" == "$expected" ]] || { echo 'Signing certificate does not match Build 117'; exit 1; }
+          previous="${PREVIOUS_VERSION_CODE:-117}"
+          (( 10#$previous >= 117 )) || previous=117
+          (( BUILD > 10#$previous )) || { echo 'Version code is not above the distributed builds'; exit 1; }
+          grep -F "package: name='com.example.money_manager' versionCode='$BUILD' versionName='$VERSION'" <<< "$("$tools/aapt" dump badging "dist/$apk")"
+          bash scripts/verify-android-apk.sh "dist/$apk" com.example.money_manager "$VERSION" "$BUILD"
+      - name: Encrypt (public certificate only) and keep the plain APK out of the artifact
+        run: |
+          cd dist
+          sha256sum "$apk" > "$apk.plain.sha256"
+          openssl cms -encrypt -binary -aes-256-cbc -outform DER -in "$apk" -out "$apk.cms" ../ci/test-artifact-cert.pem
+          sha256sum "$apk.cms" > "$apk.cms.sha256"
+          rm -f "$apk" "$apk.sha256"
+          ls -l
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: MoneyManager-signed-candidate-${{ github.run_number }}
+          name: MoneyManager-build117-test-candidate-${{ github.run_number }}
           path: dist/
           if-no-files-found: error
-          retention-days: 7
-
-      - name: Publish verified APK
-        if: inputs.publish_release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ steps.apk.outputs.tag }}
-          RELEASE_APK: ${{ steps.apk.outputs.file }}
-          RELEASE_VERSION: ${{ steps.apk.outputs.version }}
-          RELEASE_BUILD: ${{ steps.apk.outputs.build }}
-        run: |
-          gh release create "$RELEASE_TAG" "dist/$RELEASE_APK" "dist/$RELEASE_APK.sha256" "dist/$RELEASE_APK.metadata.txt" \
-            --target "$GITHUB_SHA" --title "Money Manager $RELEASE_VERSION (Build $RELEASE_BUILD)" --notes-file RELEASE_NOTES.md --draft
-          gh release edit "$RELEASE_TAG" --draft=false
+          retention-days: 3
