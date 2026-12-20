@@ -306,7 +306,7 @@ jobs:
   build-candidate:
     name: Build candidate with a throwaway key (no secrets)
     needs: ci
-    if: github.event_name == 'workflow_dispatch' && inputs.build_signed_apk && !inputs.publish_release && startsWith(github.ref_name, 'candidate/build117-') && github.ref_type == 'branch'
+    if: github.event_name == 'workflow_dispatch' && inputs.build_signed_apk && !inputs.publish_release && github.ref_name == 'candidate/build117-v2' && github.ref_type == 'branch'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -333,11 +333,16 @@ jobs:
       - run: flutter pub get --enforce-lockfile
       - name: Build with a throwaway key
         id: build
+        env:
+          RELEASE_APPLICATION_ID: ${{ inputs.release_application_id }}
         run: |
+          # The dispatch input is the one the build uses: this candidate only exists to update Build 117 in place.
+          [[ "$RELEASE_APPLICATION_ID" == com.example.money_manager ]] || {
+            echo 'Choose release_application_id com.example.money_manager for this candidate'; exit 1; }
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           version="$(awk '/^version:/ {split($2, fields, "+"); print fields[1]}' pubspec.yaml)"
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo 'Invalid version'; exit 1; }
-          # Just above Build 117, so a later official release from this pipeline (run number + offset) is always higher.
+          # Above Build 117, the highest published release (v1.1.3-build117, code 117). Not above the per-ABI Build 29 codes 1005, 2005, 4005.
           build_number=118
           export RELEASE_KEYSTORE_PATH="$RUNNER_TEMP/throwaway.jks" RELEASE_KEY_ALIAS=throwaway
           pass="$(openssl rand -hex 16)"
@@ -345,7 +350,7 @@ jobs:
           keytool -genkeypair -keystore "$RELEASE_KEYSTORE_PATH" -alias throwaway -keyalg RSA -keysize 2048 \
             -validity 2 -dname 'CN=throwaway' -storepass "$pass" -keypass "$pass"
           flutter build apk --release --no-pub --build-name="$version" --build-number="$build_number" \
-            "-PreleaseApplicationId=com.example.money_manager"
+            "-PreleaseApplicationId=$RELEASE_APPLICATION_ID"
           mkdir -p candidate
           cp build/app/outputs/flutter-apk/app-release.apk candidate/candidate-input.apk
           sha="$(sha256sum candidate/candidate-input.apk | cut -d' ' -f1)"
