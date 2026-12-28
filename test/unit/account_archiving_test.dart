@@ -15,8 +15,11 @@ import 'package:money_manager/models/account.dart';
 import 'package:money_manager/models/transaction.dart';
 import 'package:money_manager/models/user_profile.dart';
 
+import 'real_ledger_support.dart';
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  late RealLedger ledger;
   late Database db;
   late AccountDao accountDao;
   late TransactionDao transactionDao;
@@ -27,10 +30,21 @@ void main() {
   });
 
   setUp(() async {
-    db = await databaseFactory.openDatabase(inMemoryDatabasePath);
-    AppDatabase.setMockDatabase(db);
+    ledger = await RealLedger.open();
+    db = ledger.db;
     accountDao = AccountDao();
     transactionDao = TransactionDao();
+  });
+
+  // Closes whichever ledger AppDatabase holds last (the upgraded one swaps itself in).
+  tearDown(() => ledger.dispose());
+
+  /// Swaps the shipped ledger for one built from older tables and upgraded, for the tests
+  /// that add tables or columns, rerun upgrade steps or copy the database file.
+  Future<void> useUpgradedLedger() async {
+    await AppDatabase.instance.close();
+    db = await databaseFactory.openDatabase(inMemoryDatabasePath);
+    AppDatabase.setMockDatabase(db);
 
     // Create schema with v13 definitions
     await db.execute('''
@@ -94,55 +108,70 @@ void main() {
       )
     ''');
     await AppDatabase.instance.upgradeDatabase(db, 15, AppDatabase.schemaVersion);
-  });
+  }
 
-  tearDown(() async {
-    await db.close();
-  });
-
-  test('category deletion reassigns references without deleting ledger rows', () async {
+  test('category deletion never reassigns to the first category and rolls back on failure', () async {
+    await useUpgradedLedger();
     await db.execute('PRAGMA foreign_keys = ON');
     await db.execute('ALTER TABLE category ADD COLUMN parent_id INTEGER');
     await db.execute('''
       CREATE TABLE budget (
-        id INTEGER PRIMARY KEY, category_id INTEGER NOT NULL
-        REFERENCES category(id) ON DELETE CASCADE
+        id INTEGER PRIMARY KEY, month TEXT NOT NULL DEFAULT '2026-01',
+        category_id INTEGER NOT NULL REFERENCES category(id) ON DELETE CASCADE
       )
     ''');
-    await db.execute('CREATE TABLE transaction_template (id INTEGER PRIMARY KEY, category_id INTEGER)');
-    for (final (id, name, parent) in [(1, 'Other', null), (2, 'Dining', null), (3, 'Cafe', 2)]) {
-      await db.insert('category', {
-        'id': id, 'name': name, 'icon': 'wallet', 'color': '000000', 'parent_id': parent,
-      });
-    }
+    await db.execute('CREATE TABLE transaction_template (id INTEGER PRIMARY KEY, category_id INTEGER, type TEXT)');
+    // The v20 upgrade already seeded the protected categories, so let SQLite
+    // assign ids instead of hard-coding 1-3.
+    Future<int> addCategory(String name, int? parent) => db.insert('category', {
+      'name': name, 'icon': 'wallet', 'color': '000000', 'parent_id': parent,
+      'type': 'expense',
+    });
+    final other = await addCategory('Other', null);
+    final dining = await addCategory('Dining', null);
+    final cafe = await addCategory('Cafe', dining);
     final date = DateTime(2026, 1, 1);
     final account = await accountDao.insertAccount(Account(
       name: 'Checking', type: 'Bank', balance: 100, icon: 'wallet',
       color: '000000', isShared: false, createdAt: date,
     ));
     final id = await transactionDao.insertTransaction(Transaction(
-      accountId: account, categoryId: 2, title: 'Lunch', amount: 25,
+      accountId: account, categoryId: dining, title: 'Lunch', amount: 25,
       type: 'expense', date: date, isPrivate: false, createdAt: date,
     ));
-    await db.insert('budget', {'category_id': 2});
-    await db.insert('transaction_template', {'category_id': 2});
+    await db.insert('budget', {'category_id': dining});
+    await db.insert('transaction_template', {'category_id': dining, 'type': 'expense'});
+
+    // Default action archives: nothing moves, nothing is deleted.
+    expect(await CategoryDao().deleteCategory(dining), 1);
+    expect((await transactionDao.getTransaction(id))!.categoryId, dining);
+    expect((await CategoryDao().getCategory(dining))!.isArchived, isTrue);
+    expect((await db.query('budget')).single['category_id'], dining);
+    expect(await CategoryDao().restoreCategory(dining), 1);
+
     await db.execute('''
       CREATE TRIGGER reject_category_delete BEFORE DELETE ON category
-      WHEN OLD.id = 2 BEGIN
+      WHEN OLD.id = $dining BEGIN
         SELECT RAISE(ABORT, 'simulated deletion failure');
       END
     ''');
-    await expectLater(CategoryDao().deleteCategory(2), throwsA(isA<DatabaseException>()));
-    expect((await transactionDao.getTransaction(id))!.categoryId, 2);
-    expect((await db.query('budget')).single['category_id'], 2);
-    expect((await db.query('transaction_template')).single['category_id'], 2);
+    await expectLater(
+      CategoryDao().deleteCategory(dining,
+          action: CategoryDeleteAction.moveToCategory, targetId: other),
+      throwsA(isA<DatabaseException>()),
+    );
+    expect((await transactionDao.getTransaction(id))!.categoryId, dining);
+    expect((await db.query('budget')).single['category_id'], dining);
+    expect((await db.query('transaction_template')).single['category_id'], dining);
     await db.execute('DROP TRIGGER reject_category_delete');
-    expect(await CategoryDao().deleteCategory(2), 1);
-    expect((await transactionDao.getTransaction(id))!.categoryId, 1);
+
+    expect(await CategoryDao().deleteCategory(dining,
+        action: CategoryDeleteAction.moveToCategory, targetId: other), 1);
+    expect((await transactionDao.getTransaction(id))!.categoryId, other);
     expect((await accountDao.getAccount(account))!.balance, 75);
-    expect((await db.query('budget')).single['category_id'], 1);
-    expect((await db.query('transaction_template')).single['category_id'], 1);
-    expect((await CategoryDao().getCategory(3))!.parentId, isNull);
+    expect((await db.query('budget')).single['category_id'], other);
+    expect((await db.query('transaction_template')).single['category_id'], other);
+    expect((await CategoryDao().getCategory(cafe))!.parentId, isNull);
   });
 
   test('account edits preserve opening balance and count ledger entries once', () async {
@@ -153,7 +182,7 @@ void main() {
     );
     final id = await accountDao.insertAccount(account);
     await transactionDao.insertTransaction(Transaction(
-      accountId: id, categoryId: 1, title: 'Expense', amount: 25,
+      accountId: id, categoryId: await ledger.expenseCategory(), title: 'Expense', amount: 25,
       type: 'expense', date: date, isPrivate: false, createdAt: date,
     ));
 
@@ -191,7 +220,7 @@ void main() {
 
     await transactionDao.insertTransaction(Transaction(
       accountId: first,
-      categoryId: 1,
+      categoryId: await ledger.expenseCategory(),
       title: 'Existing expense',
       amount: 10,
       type: 'expense',
@@ -236,10 +265,15 @@ void main() {
     final destinationId = await accountDao.insertAccount(
       source.copyWith(name: 'Savings', balance: 0),
     );
+    // Transfers are stored under the protected Transfer category; a draft naming another
+    // category would not match the saved row and every edit would read as stale.
+    final transferCategory = (await db.query('category',
+            where: "type = 'transfer' AND is_system = 1", limit: 1))
+        .single['id']! as int;
     final draft = Transaction(
       accountId: sourceId,
       transferToAccountId: destinationId,
-      categoryId: 1,
+      categoryId: transferCategory,
       title: 'Transfer',
       amount: 20,
       type: 'transfer',
@@ -285,17 +319,25 @@ void main() {
 
     await expectLater(
       BackupService.instance.importDataFromJson(badBackup),
-      throwsA(isA<DatabaseException>()),
+      throwsA(isA<BackupRestoreException>()),
     );
     expect(await db.query('account'), before);
   });
 
   test('CSV restores both transfer legs and retains the ledger on invalid input',
       () async {
+    await useUpgradedLedger();
     const header = 'Date,Title,Amount,Type,Category,Account,Note,Recurrence,'
         'Recurrence End Date,Is Private,Destination Account,Deduct from Budget';
     const row = '2026-01-01,Transfer,20,transfer,Other,Checking,,none,,no,Savings,no';
 
+    // A CSV file cannot create accounts (#5), so both are on the device first.
+    for (final name in ['Checking', 'Savings']) {
+      await accountDao.insertAccount(Account(
+        name: name, type: 'Bank', balance: 0, icon: 'account_balance',
+        color: '#4CAF50', isShared: false, createdAt: DateTime(2026, 1, 1),
+      ));
+    }
     final service = BackupService.instance;
     await service.importDataFromCsv('$header\r\n$row');
     final entry = (await transactionDao.getAllTransactions()).single;
@@ -334,6 +376,7 @@ void main() {
 
   test('v14 recurring transfers stay anchored and post once across refreshes',
       () async {
+    await useUpgradedLedger();
     await AppDatabase.instance.upgradeDatabase(db, 14, 15);
     final january = DateTime(2025, 1, 31);
     final account = Account(
@@ -397,6 +440,7 @@ void main() {
   });
 
   test('archived destination blocks batch without partial balance or row changes', () async {
+    await useUpgradedLedger();
     await AppDatabase.instance.upgradeDatabase(db, 14, 15);
     final date = DateTime(2026, 1, 31);
     final source = await accountDao.insertAccount(Account(
@@ -443,6 +487,7 @@ void main() {
 
   test('restore keeps the device PIN profile and remaps imported diagnostics',
       () async {
+    await useUpgradedLedger();
     await db.execute("""
       CREATE TABLE user_profile (
         id INTEGER PRIMARY KEY,
@@ -546,7 +591,7 @@ void main() {
       // Add a transaction
       final tx = Transaction(
         accountId: accId,
-        categoryId: 1,
+        categoryId: await ledger.expenseCategory(),
         title: 'Coffee',
         amount: 150.00,
         type: 'expense',
@@ -561,8 +606,8 @@ void main() {
       expect(txCount, equals(1));
 
       // Attempting deleteAccount MUST throw StateError
-      expect(
-        () async => await accountDao.deleteAccount(accId),
+      await expectLater(
+        accountDao.deleteAccount(accId),
         throwsA(isA<StateError>()),
       );
 
