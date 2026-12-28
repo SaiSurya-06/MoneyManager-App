@@ -3,7 +3,45 @@
 All notable changes to the Money Manager application are documented in this file.
 The project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+Entries are newest first. Headings use the application version from `pubspec.yaml` (currently 1.1.4) or a build number. The entry labelled `2.0.0-prod` below is the November 2026 feature release (F01 to F08); its label predates the 1.1.x numbering, and the version in `pubspec.yaml` is the one that counts.
+
 ---
+
+## Unreleased: daily Google Drive backup
+
+- **Changed**: the Privacy page now describes the AI assistant and what it sends (effective 28 December 2026), and the release notes list the new features.
+- **Added**: connect Google Drive once in Settings and the data is stored there when it changes and at least once a day when the app is used. The last 7 files are kept. A new phone loads the data as soon as it connects.
+- **Added**: when another phone stored newer data, the app asks whether to load it or to keep this phone's data. Nothing is overwritten before that.
+- **Fixed**: the Google connection was forgotten at every start of the app.
+- **Fixed**: a restore brings the currency of the data with it, so rupees restored on a new phone are not shown as dollars.
+
+## Unreleased: new look
+
+- **Changed**: the confidence and model lines under an AI answer are hidden behind a Details button.
+- **Changed**: every screen in dark and light, the start screen and the home screen widget have one new look: a full-width top with the page's lead figure, frosted glass, soft light, one set of text sizes and even spacing. What the app does and how it calculates is unchanged.
+- **Changed**: on low screens (a phone on its side, a small phone, large text) the top of the Ledger, Partner Sharing, Advanced Analytics and the User Guide scrolls away with the list. The list could not be reached there before, or hardly.
+- **Changed**: destructive actions are red, charts of the Trends and Category Timeline tabs start at zero, and icon buttons without a name got one for screen readers.
+
+## Unreleased: audit v2.0 remediation
+
+- **Changed**: the Android release workflow has no default application ID; `RELEASE_NOTES.md` says which build updates Build 117 in place.
+- **Added**: CI builds a shrunk (R8) release APK with a throwaway key on every push, runs the 50,000-row ledger timing test in its own job, and keeps debug artifacts for 3 days.
+- **Changed**: the Privacy page, README, in-app guide, backup and CI guides and the known-issues list now describe what the code does. Historical reports under `docs/reports/` are marked archived.
+- **Fixed**: notifications use a monochrome icon and show amounts with the currency symbol; the permission is asked once after sign-in even when the daily reminder is off.
+- **Fixed**: date range pickers are readable in the light theme; More cards, toasts and counters are announced by screen readers; form dropdowns fit large text.
+- **Removed**: unused packages (`cupertino_icons`, `animations`), eleven unused source files and the unused bank statement import.
+- **Changed**: stricter lints (strict casts and inference, curly braces).
+
+---
+
+## 1.1.4 — financial correctness stabilization (candidate)
+
+- **Fixed**: deleting a category no longer silently moves its transactions to the first category. Deleting an in-use category now asks to archive it (default), move records to a protected Uncategorized category, or move them to a compatible category; archived categories can be restored.
+- **Fixed**: Money Map calendar showed `1.3T` for ₹1,300; amounts now use Indian compact units (₹1.3K, ₹1.5L, ₹1Cr) and expose the full amount to accessibility.
+- **Fixed**: internal account transfers no longer carry an income or expense category. Existing confirmed transfers are corrected once on upgrade or restore; balances, amounts and dates are unchanged.
+- **Added**: Money Map shows how many days of allowance are needed to recover an overspent balance, and when it cannot recover within the month.
+- **Schema**: version 20 (additive `category.is_archived`, `category.is_system`).
+- Reports: `docs/reports/stabilization-2026-12/`.
 
 ## Build 96 production candidate
 
@@ -47,7 +85,7 @@ The project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html
 - Keep rollover within its calendar month. Show available spending today separately from planned and unallocated income.
 - Distinguish future projections from recorded spending and mark edited historical reports outdated.
 
-## Unreleased stabilization candidate
+## Earlier stabilization candidate (undated)
 
 - Defer reminder scheduling and report catch-up outside initial app launch.
 - Reduce repeated Money Map reads and refreshes, and show spending, remaining amounts, and daily details together.
