@@ -497,7 +497,7 @@ class NotificationService {
     await _localNotificationsPlugin.zonedSchedule(
       _leftoverId,
       '$amount left in your budget',
-      'Send it to your emergency fund, savings or investment account? Tap to choose.',
+      'Tap to move it to savings, investment or emergency.',
       tz.TZDateTime.from(at, tz.local),
       const NotificationDetails(
         android: AndroidNotificationDetails(
