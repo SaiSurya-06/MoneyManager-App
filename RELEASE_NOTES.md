@@ -1,6 +1,16 @@
-# Money Manager 1.1.4
+# Money Manager 1.1.5
 
 ## New in this release
+
+- **Credit cards** on Accounts now show the billed amount and its due date first, with the remaining limit below.
+- **Budget check.** When you add an expense that counts towards the budget and its category has no budget that month, the app asks before saving.
+- **Adding a transaction** is cleaner: a smaller amount in a calmer colour, and no Private option. Records you marked Private before are still not sent to your partner.
+- **Quick add** has a new look.
+- **Unlocking** the app with your PIN or fingerprint has a new animation.
+
+**Updating:** install over your current app. Do not uninstall it.
+
+## Added in 1.1.4
 
 - **Assistant.** Ask about your own money and add a record by typing it. It works on the phone without any key; connect your own AI service key for fuller answers (see the Privacy page for what is then sent). You can give the assistant a name.
 - **New look** for every screen, in dark and light, and for the home screen widget.

@@ -11,7 +11,7 @@ import 'package:money_manager/providers/transactions_provider.dart';
 
 import 'ledger_widget_support.dart';
 
-/// #37: the Private and "Share with partner" controls reach what is saved.
+/// #37: the "Share with partner" control reaches what is saved, and an edit keeps an older Private flag.
 class RecordingAccounts extends TestAccounts {
   RecordingAccounts(super.accounts);
 
@@ -93,20 +93,13 @@ void main() {
   Future<void> drain(WidgetTester tester) =>
       tester.pump(const Duration(seconds: 4)).then((_) => tester.pumpAndSettle());
 
-  final privateSwitch = find.byKey(const Key('transaction-private-switch'));
   final sharedSwitch = find.byKey(const Key('account-shared-switch'));
 
-  testWidgets('editing a private transaction keeps it private', (tester) async {
+  testWidgets('the Private option is gone, and editing an older private transaction keeps it unsent',
+      (tester) async {
     await open(tester,
         TransactionForm(transaction: testExpense(5, 'UAT_Gift').copyWith(isPrivate: true)));
-    await tap(tester, find.text('Save Changes').last);
-    expect(txs.updated.single.isPrivate, isTrue);
-    await drain(tester);
-  });
-
-  testWidgets('switching Private on is saved', (tester) async {
-    await open(tester, TransactionForm(transaction: testExpense(5, 'UAT_Gift')));
-    await tap(tester, privateSwitch);
+    expect(find.text('Private'), findsNothing);
     await tap(tester, find.text('Save Changes').last);
     expect(txs.updated.single.isPrivate, isTrue);
     await drain(tester);

@@ -700,7 +700,7 @@ class _AccountFormState extends ConsumerState<AccountForm> {
                 contentPadding: EdgeInsets.zero,
                 title: const Text('Share with partner'),
                 subtitle: const Text(
-                  'Sends this account, its balance and its non-private transactions to a connected partner.',
+                  'Sends this account, its balance and its transactions to a connected partner.',
                 ),
                 value: _isShared,
                 onChanged: (val) => setState(() => _isShared = val),

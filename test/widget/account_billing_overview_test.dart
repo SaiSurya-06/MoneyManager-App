@@ -161,10 +161,13 @@ void main() {
       }
       final semantics = tester.ensureSemantics();
       await mount(tester, card(), dark: dark, scale: 2);
-      expect(find.text('Remaining limit'), findsOneWidget);
-      expect(find.text('₹11,655.99'), findsOneWidget);
-      expect(find.text('Billed: ₹55,461.00 — Due December 5, 2026'),
-          findsOneWidget);
+      // Billed leads the card; the limit that is left is a line below it.
+      expect(find.text('Billed'), findsOneWidget);
+      expect(find.text('₹55,461.00'), findsOneWidget);
+      expect(find.text('Due December 5, 2026'), findsOneWidget);
+      expect(find.text('Remaining limit: ₹11,655.99'), findsOneWidget);
+      expect(tester.getTopLeft(find.text('₹55,461.00')).dy,
+          lessThan(tester.getTopLeft(find.text('Remaining limit: ₹11,655.99')).dy));
       expect(find.text('Unbilled: ₹34,883.01'), findsOneWidget);
       expect(find.text('Total outstanding: ₹90,344.01'), findsOneWidget);
       expect(find.text('Utilized: 89% of ₹1,02,000.00'), findsOneWidget);
@@ -285,7 +288,9 @@ void main() {
   testWidgets('legacy card retains the original progress bar', (tester) async {
     await mount(tester, card().copyWith(billingConfiguration: null),
         configured: false);
-    expect(find.text('Pending payment: ₹90,344.01'), findsOneWidget);
+    expect(find.text('Pending payment'), findsOneWidget);
+    expect(find.text('₹90,344.01'), findsOneWidget);
+    expect(find.text('Remaining limit: ₹11,655.99'), findsOneWidget);
     expect(find.byType(AnimatedCreditProgressBar), findsOneWidget);
     expect(find.byType(CreditLimitSegments), findsNothing);
   });
@@ -301,7 +306,7 @@ void main() {
         1);
     await mount(tester, card(outstanding: -12345, billed: 0));
     expect(find.text('Credit balance: ₹123.45'), findsOneWidget);
-    expect(find.text('₹1,02,000.00'), findsOneWidget);
+    expect(find.text('Remaining limit: ₹1,02,000.00'), findsOneWidget);
     await mount(tester, card(outstanding: 12000000, billed: 11000000));
     expect(find.text('Total outstanding: ₹1,20,000.00'), findsOneWidget);
     expect(find.text('Utilized: 118% of ₹1,02,000.00'), findsOneWidget);
@@ -324,7 +329,7 @@ void main() {
     testWidgets('invalid limit $invalid retains the split without a ratio',
         (tester) async {
       await mount(tester, card(limit: invalid));
-      expect(find.text('Unavailable'), findsOneWidget);
+      expect(find.text('Remaining limit: Unavailable'), findsOneWidget);
       expect(find.text('Total outstanding: ₹90,344.01'), findsOneWidget);
       expect(find.byType(CreditLimitSegments), findsNothing);
       expect(tester.takeException(), isNull);

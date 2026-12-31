@@ -3,11 +3,23 @@
 All notable changes to the Money Manager application are documented in this file.
 The project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-Entries are newest first. Headings use the application version from `pubspec.yaml` (currently 1.1.4) or a build number. The entry labelled `2.0.0-prod` below is the November 2026 feature release (F01 to F08); its label predates the 1.1.x numbering, and the version in `pubspec.yaml` is the one that counts.
+Entries are newest first. Headings use the application version from `pubspec.yaml` (currently 1.1.5) or a build number. The entry labelled `2.0.0-prod` below is the November 2026 feature release (F01 to F08); its label predates the 1.1.x numbering, and the version in `pubspec.yaml` is the one that counts.
 
 ---
 
-## Unreleased: daily Google Drive backup
+## 1.1.5
+
+- **Changed**: the amount in the transaction form is smaller and in the normal text colour.
+- **Changed**: credit cards on Accounts lead with the billed amount and its due date; the remaining limit is a line below. A card without a billing cycle leads with its pending payment.
+- **Changed**: Quick add has a new layout. What it reads and saves is the same.
+- **Added**: a new expense that is deducted from the budget asks first when its category has no budget, or a budget of 0, in the month of the entry.
+- **Added**: an animation after a PIN or biometric unlock. It is skipped when the phone asks for reduced motion.
+- **Removed**: the Private option of a transaction. Records marked Private earlier keep their mark and are still not sent to a partner.
+- **Fixed**: a second tap on Log Transaction while the first is being saved no longer saves the entry twice.
+
+---
+
+## 1.1.4: daily Google Drive backup
 
 - **Changed**: net worth is the total of the account balances without credit cards, as in Build 117; goals and debts are not added or subtracted. The amount left after card dues is shown under it.
 - **Changed**: release builds allow screenshots, screen recording and screen sharing. The recent-apps card stays blank on Android 13 and newer.

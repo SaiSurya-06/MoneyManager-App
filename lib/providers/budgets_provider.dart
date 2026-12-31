@@ -61,6 +61,12 @@ class BudgetsState {
 /// budgets. Tests replace it.
 final budgetsClockProvider = Provider<DateTime Function()>((ref) => DateTime.now);
 
+/// The categories with a budget above 0 in a month ('YYYY-MM'), whichever month the Money Map shows.
+final budgetedCategoriesProvider = Provider<Future<Set<int>> Function(String month)>((ref) => (month) async => {
+      for (final budget in await BudgetDao().getBudgetsForMonth(month))
+        if (budget.limitAmountMinor > 0) budget.categoryId,
+    });
+
 class BudgetsNotifier extends StateNotifier<BudgetsState> {
   final BudgetDao _budgetDao = BudgetDao();
   final DateTime Function() _clock;

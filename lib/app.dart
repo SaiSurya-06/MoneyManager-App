@@ -14,6 +14,7 @@ import 'providers/day_rollover.dart';
 import 'widgets/navigation/scaffold_with_bottom_nav_bar.dart';
 import 'widgets/common/drive_outcome.dart';
 import 'widgets/common/privacy_cover.dart';
+import 'widgets/common/unlock_reveal.dart';
 import 'core/utils/once_per_profile.dart';
 
 // Pages
@@ -337,7 +338,7 @@ class _MoneyManagerAppState extends ConsumerState<MoneyManagerApp>
       darkTheme: AppTheme.darkTheme,
       themeMode: themeMode,
       routerConfig: _router,
-      builder: (context, child) => PrivacyCover(child: child),
+      builder: (context, child) => PrivacyCover(child: UnlockReveal(child: child)),
     );
   }
 }
