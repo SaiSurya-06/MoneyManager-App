@@ -79,7 +79,7 @@ void main() {
         tester.getBottomRight(utilization).dy,
         lessThan(tester.getBottomRight(lastCard).dy),
       );
-      expect(find.textContaining('Pending payment:'), findsWidgets);
+      expect(find.textContaining('Remaining limit:'), findsWidgets);
 
       if (scale == 1.0) {
         final reorder = find.text('Reorder');

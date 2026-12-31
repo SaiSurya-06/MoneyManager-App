@@ -98,7 +98,7 @@ void main() {
 
   Future<void> settle(WidgetTester tester) async {
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump(const Duration(milliseconds: 400)); // the sheet eases to its new height
   }
 
   Future<void> type(WidgetTester tester, String text) async {

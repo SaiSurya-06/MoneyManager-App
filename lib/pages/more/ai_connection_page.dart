@@ -362,8 +362,8 @@ class _PrivacyNote extends StatelessWidget {
             'totals, budgets, goals, bills, debts, recent records, what you usually spend on, and older records '
             'that match your question), and the last few questions and answers of the same chat as they were '
             'written, to the AI service you connect, and nowhere else. Nothing is sent until '
-            'you ask. The matching is done on this phone. Notes are never sent, and records marked Private '
-            'are sent as amounts only, and earlier answers that name them are left out. Quick add sends only the words you type. You can turn sharing off '
+            'you ask. The matching is done on this phone. Notes are never sent, and records you marked Private '
+            'in an earlier version are sent as amounts only, and earlier answers that name them are left out. Quick add sends only the words you type. You can turn sharing off '
             'after connecting.',
             style: text.bodyMedium,
           ),

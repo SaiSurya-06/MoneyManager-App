@@ -6,6 +6,7 @@ import 'package:money_manager/models/transaction.dart';
 import 'package:money_manager/pages/transactions/transaction_form.dart';
 import 'package:money_manager/providers/accounts_provider.dart';
 import 'package:money_manager/providers/auth_provider.dart';
+import 'package:money_manager/providers/budgets_provider.dart';
 import 'package:money_manager/providers/categories_provider.dart';
 import 'package:money_manager/providers/transactions_provider.dart';
 
@@ -21,6 +22,8 @@ void main() {
       isDefault: true, type: 'expense');
 
   late TestTransactions txs;
+  late Set<int> budgeted; // categories with a budget above 0
+  setUp(() => budgeted = {1, 2});
 
   Future<void> openForm(WidgetTester tester, {Transaction? edit}) async {
     tester.view.devicePixelRatio = 1;
@@ -33,6 +36,7 @@ void main() {
         categoriesProvider
             .overrideWith((ref) => TestCategories(ref, [food, rent])),
         authProvider.overrideWith((_) => TestAuth()),
+        budgetedCategoriesProvider.overrideWithValue((_) async => budgeted),
         transactionsProvider
             .overrideWith((ref) => txs = TestTransactions(ref, [])),
       ],
@@ -106,6 +110,52 @@ void main() {
 
     expect(txs.added.single['amount'], 250.50);
     expect(find.text('Transaction logged successfully!'), findsOneWidget);
+    await drain(tester);
+  });
+
+  const outsideBudget = 'This category is not part of your budget. Do you still wish to continue?';
+
+  testWidgets('a category without a budget asks first: No keeps the form, Yes saves once', (tester) async {
+    budgeted = {2};
+    await openForm(tester);
+    await enter(tester, 'Title', 'UAT_NoBudget');
+    await enter(tester, 'Amount', '100');
+    await submit(tester, 'Log Transaction');
+    await tester.pumpAndSettle();
+    expect(find.text(outsideBudget), findsOneWidget);
+    await tester.tap(find.text('No'));
+    await tester.pumpAndSettle();
+    expect(txs.added, isEmpty);
+    expect(find.text('UAT_NoBudget'), findsOneWidget, reason: 'what was typed is still there');
+
+    await submit(tester, 'Log Transaction');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Yes'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(txs.added, hasLength(1));
+    await drain(tester);
+  });
+
+  testWidgets('no question when the expense is not deducted from the budget', (tester) async {
+    budgeted = {};
+    await openForm(tester);
+    await enter(tester, 'Title', 'UAT_NotDeducted');
+    await enter(tester, 'Amount', '100');
+    await submit(tester, 'Deduct from Budget');
+    await submit(tester, 'Log Transaction');
+    expect(find.text(outsideBudget), findsNothing);
+    expect(txs.added, hasLength(1));
+    await drain(tester);
+  });
+
+  testWidgets('no question when an existing entry is edited', (tester) async {
+    budgeted = {};
+    await openForm(tester, edit: testExpense(5, 'UAT_Edit', amount: 200, categoryId: 1));
+    await enter(tester, 'Amount', '300');
+    await submit(tester, 'Save Changes');
+    expect(find.text(outsideBudget), findsNothing);
+    expect(txs.updated, hasLength(1));
     await drain(tester);
   });
 

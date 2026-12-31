@@ -39,10 +39,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   Future<void> _triggerBiometrics() async {
     final authState = ref.read(authProvider);
     if (authState.profile != null && authState.profile!.biometricEnabled) {
-      final success = await ref.read(authProvider.notifier).authenticateBiometrically();
-      if (success && mounted) {
-        ToastNotification.show(context, 'Authenticated successfully!');
-      }
+      await ref.read(authProvider.notifier).authenticateBiometrically(); // UnlockReveal greets the user
     }
   }
 
@@ -72,9 +69,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     final success = await ref.read(authProvider.notifier).verifyPin(_pin);
     if (!mounted) return;
     _verifyingPin = false;
-    if (success) {
-      ToastNotification.show(context, 'Welcome back!');
-    } else {
+    if (!success) {
       setState(() => _pin = '');
       final error = ref.read(authProvider).errorMessage ?? 'Incorrect PIN. Try again.';
       ToastNotification.show(context, error, isError: true);
@@ -264,9 +259,13 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                             child: Center(
                               child: !_obscurePin && active
                                   ? Text(_pin[index], style: text.titleLarge)
-                                  : Container(
-                                      width: 16,
-                                      height: 16,
+                                  : AnimatedContainer(
+                                      duration: MediaQuery.disableAnimationsOf(context)
+                                          ? Duration.zero
+                                          : const Duration(milliseconds: 160),
+                                      curve: Curves.easeOutBack,
+                                      width: active ? 18 : 14,
+                                      height: active ? 18 : 14,
                                       decoration: BoxDecoration(
                                         shape: BoxShape.circle,
                                         color: active ? AppColors.gold : palette.well,

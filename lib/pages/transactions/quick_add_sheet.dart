@@ -14,6 +14,7 @@ import '../../core/database/category_rules.dart';
 import '../../core/utils/ai_categorization_helper.dart';
 import '../../core/utils/app_logger.dart';
 import '../../core/utils/category_icon_helper.dart';
+import '../../core/utils/motion.dart';
 import '../../models/account.dart';
 import '../../models/transaction.dart';
 import '../../providers/accounts_provider.dart';
@@ -22,6 +23,8 @@ import '../../providers/transactions_provider.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/common/glass_sheet.dart';
 import '../../widgets/common/glassmorphism_card.dart';
+import '../../widgets/common/icon_tile.dart';
+import '../../widgets/common/notice.dart';
 
 /// Opens the box where a record is typed, such as "spent 100 on pani puri". [text] is put in the box
 /// but not sent: the user checks it and taps send, so a remark is never saved as a record.
@@ -395,135 +398,173 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final accounts = ref.watch(accountsProvider).orderedActiveAccounts;
-    final examples = [
-      'spent 100 on pani puri',
-      'got 50000 salary on 1 dec',
+    final palette = AppPalette.of(context);
+    final examples = <(IconData, Color, String)>[
+      (Icons.north_east, palette.expense, 'spent 100 on pani puri'),
+      (Icons.south_west, palette.income, 'got 50000 salary on 1 dec'),
       accounts.length >= 2
-          ? 'moved 2000 from ${accounts[0].name} to ${accounts[1].name}'
-          : 'spent 250 on biryani yesterday',
+          ? (Icons.swap_horiz, palette.gold, 'moved 2000 from ${accounts[0].name} to ${accounts[1].name}')
+          : (Icons.north_east, palette.expense, 'spent 250 on biryani yesterday'),
     ];
     final saved = _saved;
     final choice = _choice;
+    final locked = _busy || choice != null;
 
     return Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
       child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('Quick add', style: theme.textTheme.titleLarge),
-            const SizedBox(height: 4),
-            Text('Type what you spent, received or moved. Add the day if it was not today.',
-                style: theme.textTheme.bodyMedium?.copyWith(color: AppPalette.of(context).muted)),
-            const SizedBox(height: 16),
-            TextField(
-              controller: _text,
-              autofocus: true,
-              enabled: !_busy && choice == null,
-              textInputAction: TextInputAction.send,
-              textCapitalization: TextCapitalization.sentences,
-              onSubmitted: (_) => _submit(),
-              decoration: InputDecoration(
-                hintText: 'e.g. spent 250 on biryani on 5 nov',
-                suffixIcon: IconButton(
-                  tooltip: 'Add record',
-                  color: AppPalette.of(context).gold,
-                  icon: const Icon(Icons.send),
-                  onPressed: _busy || choice != null ? null : _submit,
+        // The sheet grows and shrinks softly as the question, the result and the examples take turns.
+        child: AnimatedSize(
+          duration: entranceDuration(context),
+          curve: Curves.easeOutCubic,
+          alignment: Alignment.topCenter,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(children: [
+                const IconTile(Icons.bolt, size: 48),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text('Quick add', style: theme.textTheme.titleLarge),
+                    Text('Type what you spent, received or moved. Add the day if it was not today.',
+                        style: theme.textTheme.bodySmall?.copyWith(color: palette.muted)),
+                  ]),
+                ),
+              ]),
+              const SizedBox(height: 20),
+              TextField(
+                controller: _text,
+                autofocus: true,
+                enabled: !locked,
+                textInputAction: TextInputAction.send,
+                textCapitalization: TextCapitalization.sentences,
+                style: theme.textTheme.titleMedium,
+                onSubmitted: (_) => _submit(),
+                decoration: InputDecoration(
+                  hintText: 'e.g. spent 250 on biryani on 5 nov',
+                  hintStyle: theme.textTheme.bodyMedium?.copyWith(color: palette.muted),
+                  contentPadding: const EdgeInsets.fromLTRB(16, 20, 8, 20),
+                  suffixIcon: Padding(
+                    padding: const EdgeInsets.all(8),
+                    child: IconButton.filled(
+                      tooltip: 'Add record',
+                      style: IconButton.styleFrom(
+                        backgroundColor: AppColors.gold,
+                        foregroundColor: AppColors.darkBackground,
+                      ),
+                      icon: const Icon(Icons.arrow_upward),
+                      onPressed: locked ? null : _submit,
+                    ),
+                  ),
                 ),
               ),
-            ),
-            if (_busy && choice == null)
-              const Padding(padding: EdgeInsets.only(top: 16), child: LinearProgressIndicator()),
-            if (choice != null) ...[
-              const SizedBox(height: 24),
-              Text(choice.question, style: theme.textTheme.titleMedium),
-              if (choice.detail != null) ...[
-                const SizedBox(height: 4),
-                Text(choice.detail!, style: theme.textTheme.bodySmall),
-              ],
-              const SizedBox(height: 8),
-              Wrap(spacing: 8, children: [
-                for (final o in (choice.showAll || choice.top.isEmpty ? choice.all : choice.top))
-                  ActionChip(
-                    avatar: o.icon == null ? null : Icon(o.icon),
-                    label: Text(o.label),
-                    onPressed: () => _answer(o.id),
-                  ),
-              ]),
-              Row(children: [
-                if (!choice.showAll && choice.top.isNotEmpty && choice.top.length < choice.all.length)
-                  TextButton.icon(
-                    onPressed: () => setState(() => choice.showAll = true),
-                    icon: const Icon(Icons.expand_more),
-                    label: const Text('More categories'),
-                  ),
-                const Spacer(),
-                TextButton(onPressed: () => _answer(null), child: Text(choice.cancelLabel)),
-              ]),
-            ] else if (saved != null) ...[
-              const SizedBox(height: 16),
-              GlassmorphismCard(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Icon(Icons.check_circle, color: AppPalette.of(context).income),
-                    const SizedBox(width: 8),
-                    Expanded(child: Text(_describe(saved), style: theme.textTheme.bodyLarge)),
+              if (_busy && choice == null)
+                const Padding(padding: EdgeInsets.only(top: 16), child: LinearProgressIndicator()),
+              if (choice != null) ...[
+                const SizedBox(height: 16),
+                GlassmorphismCard(
+                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(choice.question, style: theme.textTheme.titleMedium),
+                    if (choice.detail != null) ...[
+                      const SizedBox(height: 4),
+                      Text(choice.detail!, style: theme.textTheme.bodySmall),
+                    ],
+                    const SizedBox(height: 12),
+                    Wrap(spacing: 8, runSpacing: 4, children: [
+                      for (final o in (choice.showAll || choice.top.isEmpty ? choice.all : choice.top))
+                        ActionChip(
+                          avatar: o.icon == null ? null : Icon(o.icon, color: palette.gold),
+                          label: Text(o.label),
+                          onPressed: () => _answer(o.id),
+                        ),
+                    ]),
+                    const SizedBox(height: 4),
+                    Row(children: [
+                      if (!choice.showAll && choice.top.isNotEmpty && choice.top.length < choice.all.length)
+                        TextButton.icon(
+                          onPressed: () => setState(() => choice.showAll = true),
+                          icon: const Icon(Icons.expand_more),
+                          label: const Text('More categories'),
+                        ),
+                      const Spacer(),
+                      TextButton(onPressed: () => _answer(null), child: Text(choice.cancelLabel)),
+                    ]),
                   ]),
-                  const SizedBox(height: 16),
-                  Wrap(spacing: 8, runSpacing: 8, children: [
-                    if (saved.type != 'transfer')
+                ),
+              ] else if (saved != null) ...[
+                const SizedBox(height: 16),
+                GlassmorphismCard(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      IconTile(Icons.check_rounded, color: palette.income),
+                      const SizedBox(width: 12),
+                      Expanded(child: Text(_describe(saved), style: theme.textTheme.bodyLarge)),
+                    ]),
+                    const SizedBox(height: 16),
+                    Wrap(spacing: 8, runSpacing: 8, children: [
+                      if (saved.type != 'transfer')
+                        OutlinedButton.icon(
+                          onPressed: _busy ? null : () => _changeCategory(saved),
+                          icon: const Icon(Icons.category_outlined, size: 16),
+                          label: const Text('Change category'),
+                        ),
                       OutlinedButton.icon(
-                        onPressed: _busy ? null : () => _changeCategory(saved),
-                        icon: const Icon(Icons.category_outlined, size: 16),
-                        label: const Text('Change category'),
+                        onPressed: _busy ? null : () => _changeAccount(saved),
+                        icon: const Icon(Icons.account_balance_wallet_outlined, size: 16),
+                        label: const Text('Change account'),
                       ),
-                    OutlinedButton.icon(
-                      onPressed: _busy ? null : () => _changeAccount(saved),
-                      icon: const Icon(Icons.account_balance_wallet_outlined, size: 16),
-                      label: const Text('Change account'),
-                    ),
-                    OutlinedButton.icon(
-                      onPressed: _busy ? null : () => _undo(saved),
-                      icon: const Icon(Icons.undo, size: 16),
-                      label: const Text('Undo'),
-                    ),
+                      OutlinedButton.icon(
+                        onPressed: _busy ? null : () => _undo(saved),
+                        icon: const Icon(Icons.undo, size: 16),
+                        label: const Text('Undo'),
+                      ),
+                    ]),
                   ]),
-                ]),
-              ),
+                ),
+              ],
+              if (_note != null) ...[
+                const SizedBox(height: 16),
+                Notice(icon: Icons.info_outline, child: Text(_note!, style: theme.textTheme.bodyMedium)),
+              ],
+              if (_offerAi)
+                TextButton.icon(
+                  onPressed: () {
+                    final router = GoRouter.of(context);
+                    Navigator.pop(context);
+                    router.push('/ai-connection');
+                  },
+                  icon: const Icon(Icons.auto_awesome),
+                  label: const Text('Connect your AI to read more ways of writing'),
+                ),
+              if (choice == null && saved == null && _note == null && !_busy) ...[
+                const SizedBox(height: 20),
+                Text('Tap an example to try it:', style: theme.textTheme.labelMedium),
+                const SizedBox(height: 8),
+                GlassmorphismCard(
+                  padding: EdgeInsets.zero,
+                  child: Column(children: [
+                    for (final (index, (icon, color, example)) in examples.indexed) ...[
+                      if (index > 0) const Divider(height: 1, indent: 60),
+                      ListTile(
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+                        horizontalTitleGap: 12,
+                        leading: IconTile(icon, color: color, size: 36),
+                        title: Text(example, style: theme.textTheme.bodyMedium),
+                        onTap: () => _text.value = TextEditingValue(
+                          text: example,
+                          selection: TextSelection.collapsed(offset: example.length),
+                        ),
+                      ),
+                    ],
+                  ]),
+                ),
+              ],
             ],
-            if (_note != null) ...[
-              const SizedBox(height: 16),
-              Text(_note!, style: theme.textTheme.bodyMedium),
-            ],
-            if (_offerAi)
-              TextButton.icon(
-                onPressed: () {
-                  final router = GoRouter.of(context);
-                  Navigator.pop(context);
-                  router.push('/ai-connection');
-                },
-                icon: const Icon(Icons.auto_awesome),
-                label: const Text('Connect your AI to read more ways of writing'),
-              ),
-            if (choice == null && saved == null && _note == null && !_busy) ...[
-              const SizedBox(height: 16),
-              Text('Tap an example to try it:', style: theme.textTheme.labelMedium),
-              const SizedBox(height: 4),
-              Wrap(spacing: 8, children: [
-                for (final e in examples)
-                  ActionChip(
-                    label: Text(e, maxLines: 2, softWrap: true),
-                    onPressed: () => _text.value = TextEditingValue(
-                      text: e,
-                      selection: TextSelection.collapsed(offset: e.length),
-                    ),
-                  ),
-              ]),
-            ],
-          ],
+          ),
         ),
       ),
     );

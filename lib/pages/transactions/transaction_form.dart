@@ -7,12 +7,15 @@ import '../../../models/transaction.dart';
 import '../../../models/category.dart';
 import '../../../providers/accounts_provider.dart';
 import '../../../providers/transactions_provider.dart';
+import '../../../providers/budgets_provider.dart';
 import '../../../providers/categories_provider.dart';
 import '../../../providers/transaction_templates_provider.dart';
 import '../../../widgets/common/toast_notification.dart';
 import '../../../core/utils/ai_categorization_helper.dart';
 import '../../core/database/category_rules.dart';
 import '../../core/finance/input_rules.dart';
+import '../../core/utils/app_logger.dart';
+import '../../core/utils/date_helpers.dart';
 import '../../core/utils/money.dart';
 import '../categories/category_form.dart';
 import '../../theme/app_theme.dart';
@@ -74,7 +77,6 @@ class _TransactionFormState extends ConsumerState<TransactionForm> {
   String _categorizeMode = 'category'; // 'category' or 'person'
   bool _initializedMode = false;
   late bool _isBudgetIncluded;
-  late bool _isPrivate;
 
   bool _isSplitMode = false;
   List<Map<String, dynamic>> _splits = [];
@@ -125,8 +127,7 @@ class _TransactionFormState extends ConsumerState<TransactionForm> {
               ? _selectedTargetAccountId
               : _selectedCreditCardAccountId) !=
           tx.effectiveDestinationAccountId;
-      final flagsChanged = _isPrivate != tx.isPrivate ||
-          (_selectedType == 'expense' && _isBudgetIncluded != tx.isBudgetIncluded);
+      final flagsChanged = _selectedType == 'expense' && _isBudgetIncluded != tx.isBudgetIncluded;
 
       return titleChanged || amountChanged || noteChanged || tagsChanged || typeChanged || accountChanged ||
           categoryChanged || subcategoryChanged || dateChanged || recurrenceChanged || flagsChanged ||
@@ -153,7 +154,6 @@ class _TransactionFormState extends ConsumerState<TransactionForm> {
     _selectedType = tx?.type ?? widget.initialType ?? 'expense';
     _selectedAccountId = tx?.accountId ?? widget.initialAccountId;
     _isBudgetIncluded = tx?.isBudgetIncluded ?? widget.initialIsBudgetIncluded ?? true;
-    _isPrivate = tx?.isPrivate ?? false;
     _selectedRecurrence = tx?.recurrence ?? 'none';
     _selectedRecurrenceEndDate = tx?.recurrenceEndDate;
     _selectedDate = tx?.date ?? widget.initialDate ?? DateTime.now();
@@ -347,7 +347,20 @@ class _TransactionFormState extends ConsumerState<TransactionForm> {
     }
   }
 
+  bool _saving = false;
+
+  /// One save at a time: a second tap while the first is still working adds nothing.
   Future<void> _save() async {
+    if (_saving) return;
+    _saving = true;
+    try {
+      await _submit();
+    } finally {
+      _saving = false;
+    }
+  }
+
+  Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
     
     if (_selectedAccountId == null) {
@@ -476,6 +489,12 @@ class _TransactionFormState extends ConsumerState<TransactionForm> {
         ? _selectedTargetAccountId
         : (isCreditCardPayment ? _selectedCreditCardAccountId : null);
 
+    if (widget.transaction == null && _selectedType == 'expense' && _isBudgetIncluded) {
+      final categoryIds = _isSplitMode ? [for (final s in _splits) s['categoryId'] as int] : [categoryId];
+      final proceed = await _confirmOutsideBudget(categoryIds);
+      if (!proceed || !mounted) return;
+    }
+
     bool success;
     int? parentId;
 
@@ -490,7 +509,7 @@ class _TransactionFormState extends ConsumerState<TransactionForm> {
             note: note.isEmpty ? null : note,
             recurrence: _selectedRecurrence,
             recurrenceEndDate: _selectedRecurrence == 'none' ? null : _selectedRecurrenceEndDate,
-            isPrivate: _isPrivate,
+            isPrivate: false,
             tags: tags,
             transferToAccountId: transferToAccountId,
             subcategoryId: _selectedSubcategoryId,
@@ -510,7 +529,6 @@ class _TransactionFormState extends ConsumerState<TransactionForm> {
         note: note.isEmpty ? null : note,
         recurrence: _selectedRecurrence,
         recurrenceEndDate: _selectedRecurrence == 'none' ? null : _selectedRecurrenceEndDate,
-        isPrivate: _isPrivate,
         tags: tags,
         transferToAccountId: transferToAccountId,
         subcategoryId: _selectedSubcategoryId,
@@ -565,6 +583,40 @@ class _TransactionFormState extends ConsumerState<TransactionForm> {
         Navigator.pop(context);
       }
     }
+  }
+
+  /// Asks before an expense is deducted from a budget that does not exist, or is 0, in the month
+  /// of the entry. True when it may be saved.
+  Future<bool> _confirmOutsideBudget(List<int> categoryIds) async {
+    final Set<int> budgeted;
+    try {
+      budgeted = await ref.read(budgetedCategoriesProvider)(DateHelpers.toMonthString(_selectedDate));
+    } catch (e) {
+      // The question is advice: a budget that cannot be read must not stop the entry.
+      AppLogger.w('Budgets could not be read before saving', error: e, tag: 'TransactionForm');
+      return true;
+    }
+    if (!mounted) return false;
+    if (categoryIds.every(budgeted.contains)) return true;
+    FocusScope.of(context).unfocus(); // or No would bring the keyboard back over the form
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Not in your budget'),
+        content: const Text('This category is not part of your budget. Do you still wish to continue?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('No'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Yes'),
+          ),
+        ],
+      ),
+    );
+    return confirmed == true;
   }
 
   Future<void> _delete() async {
@@ -770,16 +822,10 @@ class _TransactionFormState extends ConsumerState<TransactionForm> {
               
               const SizedBox(height: 16),
 
-              // Amount Field: the figure this sheet is about, in the colour of its type
+              // Amount Field
               TextFormField(
                 controller: _amountController,
-                style: text.displaySmall?.copyWith(
-                  color: switch (_selectedType) {
-                    'income' => palette.income,
-                    'expense' => palette.expense,
-                    _ => palette.ink,
-                  },
-                ),
+                style: text.titleLarge?.copyWith(color: palette.ink),
                 keyboardType: const TextInputType.numberWithOptions(decimal: true),
                 decoration: const InputDecoration(
                   labelText: 'Amount',
@@ -1316,40 +1362,25 @@ class _TransactionFormState extends ConsumerState<TransactionForm> {
               ],
 
 
-              GlassmorphismCard(
-                padding: EdgeInsets.zero,
-                child: Column(
-                  children: [
-                    SwitchListTile(
-                      key: const Key('transaction-private-switch'),
-                      title: const Text('Private'),
-                      subtitle: const Text(
-                        'Not sent to your partner. A shared account balance still includes it.',
-                      ),
-                      value: _isPrivate,
-                      onChanged: (val) => setState(() => _isPrivate = val),
+              // Deduct from Budget toggle (Only visible for Expense transactions)
+              if (_selectedType == 'expense') ...[
+                GlassmorphismCard(
+                  padding: EdgeInsets.zero,
+                  child: SwitchListTile(
+                    title: const Text('Deduct from Budget'),
+                    subtitle: const Text(
+                      'Include this expense in monthly budget tracking and daily rollover',
                     ),
-
-                    // Deduct from Budget toggle (Only visible for Expense transactions)
-                    if (_selectedType == 'expense') ...[
-                      const Divider(height: 1, indent: 16),
-                      SwitchListTile(
-                        title: const Text('Deduct from Budget'),
-                        subtitle: const Text(
-                          'Include this expense in monthly budget tracking and daily rollover',
-                        ),
-                        value: _isBudgetIncluded,
-                        onChanged: (val) {
-                          setState(() {
-                            _isBudgetIncluded = val;
-                          });
-                        },
-                      ),
-                    ],
-                  ],
+                    value: _isBudgetIncluded,
+                    onChanged: (val) {
+                      setState(() {
+                        _isBudgetIncluded = val;
+                      });
+                    },
+                  ),
                 ),
-              ),
-              const SizedBox(height: 24),
+                const SizedBox(height: 24),
+              ],
 
               // Date Picker
               InkWell(

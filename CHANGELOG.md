@@ -3,11 +3,27 @@
 All notable changes to the Money Manager application are documented in this file.
 The project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-Entries are newest first. Headings use the application version from `pubspec.yaml` (currently 1.1.4) or a build number. The entry labelled `2.0.0-prod` below is the November 2026 feature release (F01 to F08); its label predates the 1.1.x numbering, and the version in `pubspec.yaml` is the one that counts.
+Entries are newest first. Headings use the application version from `pubspec.yaml` (currently 1.1.5) or a build number. The entry labelled `2.0.0-prod` below is the November 2026 feature release (F01 to F08); its label predates the 1.1.x numbering, and the version in `pubspec.yaml` is the one that counts.
 
 ---
 
-## Unreleased: daily Google Drive backup
+## 1.1.5
+
+- **Changed**: the amount in the transaction form is smaller and in the normal text colour.
+- **Changed**: credit cards on Accounts lead with the billed amount and its due date; the remaining limit is a line below. A card without a billing cycle leads with its pending payment.
+- **Changed**: Quick add has a new layout. What it reads and saves is the same.
+- **Added**: a new expense that is deducted from the budget asks first when its category has no budget, or a budget of 0, in the month of the entry.
+- **Changed**: the Dashboard charts draw in when they are scrolled into view and show more: net worth with its change, highest and lowest day; each month's income, expenses and savings against the month before; categories with their amounts in a list under the ring. Touch a day, month or category to read it.
+- **Added**: while planning a budget, every group shows what is allocated, what is left of its cap or how far over it is, and the total stays in view. The Plan tab shows the same.
+- **Added**: when a month's budget has money left, a notification at 7 pm on its last day names the amount, and the app asks whether to send it to an emergency fund, savings or investment account. Yes records a transfer of all or part of it. A missed question is asked in the first 7 days of the next month.
+- **Fixed**: an Emergency share had no place to enter categories, so that part of the income always counted as unallocated. It now has its own group.
+- **Added**: an animation after a PIN or biometric unlock. It is skipped when the phone asks for reduced motion.
+- **Removed**: the Private option of a transaction. Records marked Private earlier keep their mark and are still not sent to a partner.
+- **Fixed**: a second tap on Log Transaction while the first is being saved no longer saves the entry twice.
+
+---
+
+## 1.1.4: daily Google Drive backup
 
 - **Changed**: net worth is the total of the account balances without credit cards, as in Build 117; goals and debts are not added or subtracted. The amount left after card dues is shown under it.
 - **Changed**: release builds allow screenshots, screen recording and screen sharing. The recent-apps card stays blank on Android 13 and newer.

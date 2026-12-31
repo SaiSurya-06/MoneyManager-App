@@ -6,6 +6,10 @@ A personal finance app for Android that keeps your money records on your phone a
 
 ---
 
+## New in version 1.1.5
+
+- Credit cards show the billed amount first, a budget check before saving, a new Quick add, an unlock animation, animated Dashboard charts, a budget planner that shows what is left to allocate, and at month end an offer to move the money left in the budget to savings.
+
 ## New in version 1.1.4
 
 - **Assistant.** Ask about your own money, or add a record by typing it. It works on the phone without any key; connect your own AI service key for fuller answers. You can give it a name.

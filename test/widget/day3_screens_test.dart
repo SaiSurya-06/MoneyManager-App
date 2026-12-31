@@ -12,6 +12,7 @@ import 'package:money_manager/core/utils/currency_formatter.dart';
 import 'package:money_manager/models/budget.dart';
 import 'package:money_manager/models/category.dart';
 import 'package:money_manager/pages/budgets/widgets/adjust_tab.dart';
+import 'package:money_manager/pages/budgets/widgets/allocation_meter.dart';
 import 'package:money_manager/pages/budgets/widgets/budget_recovery_indicator.dart';
 import 'package:money_manager/pages/budgets/widgets/plan_tab.dart';
 import 'package:money_manager/pages/budgets/widgets/planning_wizard.dart';
@@ -244,6 +245,43 @@ void main() {
       expect(find.textContaining('already exists'), findsOneWidget);
       final container = ProviderScope.containerOf(tester.element(find.byType(PlanningWizard)));
       expect(container.read(planningStateProvider).categoryBudgets, {'Rent': 8000});
+    });
+
+    testWidgets('shows what is allocated and left of each cap while limits are typed', (tester) async {
+      CurrencyFormatter.displayCurrency = 'INR';
+      addTearDown(() => CurrencyFormatter.displayCurrency = 'USD');
+      await pump(tester, PlanningWizard(onCompleted: () {}, onCancel: () {}),
+          plan: PlanningState(selectedMonth: '2026-12', currentStep: 3, salary: 20000));
+      await tester.pumpAndSettle();
+      final needs = find.byWidgetPredicate((w) => w is AllocationMeter && w.title == 'Essentials');
+      final total = find.byWidgetPredicate((w) => w is AllocationMeter && w.title == 'Planned income');
+      Finder inside(Finder meter, String text) => find.descendant(of: meter, matching: find.text(text));
+      expect(inside(needs, '₹10,000.00 left to allocate'), findsOneWidget);
+
+      final rent = find.byType(TextField).first;
+      await tester.enterText(rent, '7300');
+      await tester.pumpAndSettle();
+      expect(inside(needs, '₹7,300.00 allocated'), findsOneWidget);
+      expect(inside(needs, '₹2,700.00 left to allocate'), findsOneWidget);
+      expect(inside(total, '₹12,700.00 left to allocate'), findsOneWidget);
+
+      await tester.enterText(rent, '10000');
+      await tester.pumpAndSettle();
+      expect(inside(needs, 'Fully allocated'), findsOneWidget);
+
+      await tester.enterText(rent, '10500');
+      await tester.pumpAndSettle();
+      expect(inside(needs, '₹500.00 over'), findsOneWidget);
+    });
+
+    testWidgets('an Emergency share has a section of its own', (tester) async {
+      await pump(tester, PlanningWizard(onCompleted: () {}, onCancel: () {}),
+          plan: PlanningState(
+              selectedMonth: '2026-12', currentStep: 3, salary: 20000,
+              needsPct: 45, wantsPct: 25, savingsPct: 15, investmentsPct: 10, emergencyPct: 5));
+      await tester.pumpAndSettle();
+      expect(find.text('Emergency Fund'), findsOneWidget);
+      expect(find.text('Add Category to Emergency'), findsOneWidget);
     });
 
     testWidgets('lists categories that arrive after the first build', (tester) async {

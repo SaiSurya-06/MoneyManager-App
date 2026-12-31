@@ -9,11 +9,13 @@ import 'core/theme/app_theme.dart';
 import 'core/services/monthly_pdf_report_service.dart';
 import 'core/utils/app_logger.dart';
 import 'providers/auth_provider.dart';
+import 'providers/budget_leftover.dart';
 import 'providers/day_rollover.dart';
 
 import 'widgets/navigation/scaffold_with_bottom_nav_bar.dart';
 import 'widgets/common/drive_outcome.dart';
 import 'widgets/common/privacy_cover.dart';
+import 'widgets/common/unlock_reveal.dart';
 import 'core/utils/once_per_profile.dart';
 
 // Pages
@@ -24,6 +26,7 @@ import 'pages/dashboard/dashboard_page.dart';
 import 'pages/accounts/accounts_page.dart';
 import 'pages/transactions/transactions_page.dart';
 import 'pages/budgets/budgets_page.dart';
+import 'pages/budgets/widgets/leftover_dialog.dart';
 import 'pages/more/more_page.dart';
 import 'pages/more/user_guide_page.dart';
 import 'pages/more/chatbot_page.dart';
@@ -227,24 +230,54 @@ class _MoneyManagerAppState extends ConsumerState<MoneyManagerApp>
     final auth = ref.read(authProvider.notifier);
     if (state == AppLifecycleState.hidden || state == AppLifecycleState.paused) {
       auth.appBackgrounded();
-      if (state == AppLifecycleState.paused) unawaited(DriveBackup.instance.run(leaving: true));
+      if (state == AppLifecycleState.paused) {
+        unawaited(DriveBackup.instance.run(leaving: true));
+        unawaited(BudgetLeftover.schedule(DateTime.now()));
+      }
     } else if (state == AppLifecycleState.resumed) {
       auth.appResumed();
       if (ref.read(authProvider).status == AuthStatus.authenticated) {
-        ref.read(dayRolloverProvider).onResumed();
+        unawaited(ref.read(dayRolloverProvider).onResumed().then((_) => _askAboutLeftover()));
       }
     }
   }
 
+  bool _askingAboutLeftover = false;
+
+  /// The month-end question, once a day at most and never over something the user has open.
+  Future<void> _askAboutLeftover() async {
+    if (_askingAboutLeftover) return;
+    _askingAboutLeftover = true;
+    try {
+      final due = await BudgetLeftover.due(DateTime.now());
+      final context = _rootNavigatorKey.currentContext;
+      if (due == null ||
+          context == null ||
+          !context.mounted ||
+          ref.read(authProvider).status != AuthStatus.authenticated ||
+          (_rootNavigatorKey.currentState?.canPop() ?? false) ||
+          (_shellNavigatorKey.currentState?.canPop() ?? false)) {
+        return;
+      }
+      await askAboutLeftover(context, month: due.month, minor: due.minor);
+    } catch (e) {
+      AppLogger.w('Month-end budget question failed', error: e, tag: 'BudgetLeftover');
+    } finally {
+      _askingAboutLeftover = false;
+    }
+  }
+
   /// The daily Drive backup, once the dashboard has loaded. Silent unless another phone stored
-  /// newer data, which only the user can decide about.
-  Future<void> _driveBackup() async {
+  /// newer data, which only the user can decide about. The month-end question waits for it, so it
+  /// is about the data that stays.
+  Future<void> _afterUnlock() async {
     await Future<void>.delayed(const Duration(seconds: 3));
     if (!mounted) return;
     final outcome = await DriveBackup.instance.run();
     final context = _rootNavigatorKey.currentContext;
     if (context == null || !context.mounted || ref.read(authProvider).status != AuthStatus.authenticated) return;
     await showDriveOutcome(context, outcome, quiet: true);
+    await _askAboutLeftover();
   }
 
   @override
@@ -268,7 +301,7 @@ class _MoneyManagerAppState extends ConsumerState<MoneyManagerApp>
       if (previous?.status != AuthStatus.authenticated && next.status == AuthStatus.authenticated) {
         // The app may have locked on resume after a day change; reload once it is unlocked (#93).
         ref.read(dayRolloverProvider).onResumed();
-        unawaited(_driveBackup());
+        unawaited(_afterUnlock());
       }
       final catchUpProfile = next.profile?.id;
       // Once per profile, not once per process: a second profile also gets its reports.
@@ -337,7 +370,7 @@ class _MoneyManagerAppState extends ConsumerState<MoneyManagerApp>
       darkTheme: AppTheme.darkTheme,
       themeMode: themeMode,
       routerConfig: _router,
-      builder: (context, child) => PrivacyCover(child: child),
+      builder: (context, child) => PrivacyCover(child: UnlockReveal(child: child)),
     );
   }
 }

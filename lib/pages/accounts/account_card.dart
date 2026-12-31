@@ -61,11 +61,8 @@ class AccountCard extends StatelessWidget {
         : utilization > 0.5
             ? AppColors.gold
             : palette.income;
-    final amount = billing
-        ? (hasBillingLimit ? account.availableCreditMinorUnits / 100 : 0.0)
-        : (showsCreditDetails
-            ? limit - account.pendingPayment
-            : account.balance);
+    // What is owed leads; the limit that is left is a detail below it.
+    final amount = showsCreditDetails ? account.pendingPayment : account.balance;
 
     final type = account.isArchived ? '${account.type} · Archived' : account.type;
     Widget fitted(Widget child) => FittedBox(
@@ -77,9 +74,9 @@ class AccountCard extends StatelessWidget {
       CurrencyFormatter.format(amount, currency),
       style: text.titleLarge?.copyWith(color: amount < 0 ? palette.expense : null),
     ));
-    final pending = Text(
-      'Pending payment: ${CurrencyFormatter.format(account.pendingPayment, currency)}',
-      style: text.bodySmall?.copyWith(color: account.pendingPayment > 0 ? palette.expense : null),
+    final remaining = Text(
+      'Remaining limit: ${CurrencyFormatter.format(limit - account.pendingPayment, currency)}',
+      style: text.bodySmall,
     );
     final used = Text(
       'Utilized: ${(utilization * 100).toStringAsFixed(0)}% of ${CurrencyFormatter.format(limit, currency)}',
@@ -130,11 +127,11 @@ class AccountCard extends StatelessWidget {
                         style: text.titleSmall,
                       ),
                       const Spacer(),
-                      Text(showsCreditDetails ? 'Remaining limit' : 'Balance', style: text.labelMedium),
+                      Text(showsCreditDetails ? 'Pending payment' : 'Balance', style: text.labelMedium),
                       amountText,
                       if (showsCreditDetails) ...[
                         const SizedBox(height: 4),
-                        fitted(pending),
+                        fitted(remaining),
                         const SizedBox(height: 4),
                         progress,
                         const SizedBox(height: 4),
@@ -146,19 +143,23 @@ class AccountCard extends StatelessWidget {
                     builder: (context, constraints) {
                       final stacked = constraints.maxWidth < 320 ||
                           MediaQuery.textScalerOf(context).scale(16) > 21;
-                      final amountBlock = Column(
-                        crossAxisAlignment: stacked
-                            ? CrossAxisAlignment.start
-                            : CrossAxisAlignment.end,
-                        children: [
-                          if (billing || showsCreditDetails)
-                            Text('Remaining limit', style: text.labelMedium),
-                          if (billing && !hasBillingLimit)
-                            Text('Unavailable', style: text.titleSmall?.copyWith(color: palette.muted))
-                          else
-                            amountText,
-                        ],
-                      );
+                      final amountBlock = billing
+                          ? _BilledHeadline(
+                              account: account,
+                              day: billingDay!,
+                              currency: currency,
+                              dot: hasBillingLimit,
+                              alignEnd: !stacked,
+                            )
+                          : Column(
+                              crossAxisAlignment: stacked
+                                  ? CrossAxisAlignment.start
+                                  : CrossAxisAlignment.end,
+                              children: [
+                                if (showsCreditDetails) Text('Pending payment', style: text.labelMedium),
+                                amountText,
+                              ],
+                            );
                       return Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
@@ -196,7 +197,7 @@ class AccountCard extends StatelessWidget {
                             ),
                           ] else if (showsCreditDetails) ...[
                             const SizedBox(height: 16),
-                            pending,
+                            remaining,
                             const SizedBox(height: 8),
                             progress,
                             const SizedBox(height: 8),
@@ -209,6 +210,64 @@ class AccountCard extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// A dot in the colour of an amount's part of the credit bar, as tall as the line beside it.
+Widget _barDot(BuildContext context, Color color) => Container(
+      width: 8,
+      height: MediaQuery.textScalerOf(context).scale(16),
+      margin: const EdgeInsets.only(right: 8),
+      decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+    );
+
+/// The billed amount and when it is due: the figure a card with a billing cycle leads with.
+class _BilledHeadline extends ConsumerWidget {
+  const _BilledHeadline({
+    required this.account,
+    required this.day,
+    required this.currency,
+    required this.dot,
+    required this.alignEnd,
+  });
+
+  final Account account;
+  final DateTime day;
+  final String currency;
+  final bool dot, alignEnd;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    // While it loads or fails, the details below say so.
+    final billing = ref.watch(cardBillingProvider((account, day)));
+    final summary = billing.hasError ? null : billing.valueOrNull;
+    final due = summary?.oldestDue;
+    final text = Theme.of(context).textTheme;
+    return Column(
+      crossAxisAlignment: alignEnd ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+      children: [
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (dot) _barDot(context, AppColors.expense),
+            Flexible(child: Text('Billed', style: text.labelMedium)),
+          ],
+        ),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            summary == null ? '—' : CurrencyFormatter.format(summary.billed / 100, currency),
+            style: text.titleLarge,
+          ),
+        ),
+        if (due != null)
+          Text(
+            'Due ${DateFormat.yMMMMd().format(due)}',
+            textAlign: alignEnd ? TextAlign.end : TextAlign.start,
+            style: text.bodySmall,
+          ),
+      ],
     );
   }
 }
@@ -240,13 +299,7 @@ class _BilledCreditDetails extends ConsumerWidget {
     Widget part(Color color, String line, TextStyle? style) => Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            if (limit != null)
-              Container(
-                width: 8,
-                height: MediaQuery.textScalerOf(context).scale(16), // the line's own height
-                margin: const EdgeInsets.only(right: 8),
-                decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-              ),
+            if (limit != null) _barDot(context, color),
             Expanded(child: Text(line, style: style)),
           ],
         );
@@ -254,6 +307,12 @@ class _BilledCreditDetails extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        part(
+          Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.16), // the unused part of the bar
+          'Remaining limit: ${limit == null ? 'Unavailable' : money(account.availableCreditMinorUnits)}',
+          text.bodySmall,
+        ),
+        const SizedBox(height: 4),
         summary.when(
           skipLoadingOnReload: false,
           loading: () => Text('Updating billing amounts…', style: text.bodySmall),
@@ -261,14 +320,9 @@ class _BilledCreditDetails extends ConsumerWidget {
               'Billing amounts unavailable. Open the card for details.',
               style: text.bodySmall?.copyWith(color: palette.expense)),
           data: (value) {
-            final due = value.oldestDue;
-            final dueLabel =
-                due == null ? '' : ' — Due ${DateFormat.yMMMMd().format(due)}';
             return Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                part(AppColors.expense, 'Billed: ${money(value.billed)}$dueLabel', lead),
-                const SizedBox(height: 4),
                 part(AppColors.gold, 'Unbilled: ${money(value.unbilled)}', text.bodySmall),
                 if (value.credit > 0) ...[
                   const SizedBox(height: 4),

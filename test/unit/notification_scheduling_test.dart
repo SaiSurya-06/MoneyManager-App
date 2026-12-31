@@ -153,6 +153,19 @@ void main() {
     }
   });
 
+  test('the month-end leftover shows its amount at the given time; nothing left removes it', () async {
+    final at = DateTime.now().add(const Duration(days: 3));
+    await service.scheduleBudgetLeftover(120050, at);
+    final reminder = plugin.scheduled.single;
+    expect(plugin.cancelled, [3200], reason: 'an older amount is replaced');
+    expect(reminder.title, '₹1,200.50 left in your budget');
+    expect(reminder.at.isAtSameMomentAs(at), isTrue);
+
+    await service.scheduleBudgetLeftover(0, at);
+    expect(plugin.cancelled, [3200, 3200]);
+    expect(plugin.scheduled, hasLength(1));
+  });
+
   group('permission and reminder setting after sign-in', () {
     var asked = 0;
     setUp(() {

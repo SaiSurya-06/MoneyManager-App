@@ -1067,7 +1067,7 @@ class _PartnersPageState extends ConsumerState<PartnersPage> with SingleTickerPr
           
           const SizedBox(height: 16),
           Text(
-            '• You choose what is sent: only accounts with "Share with partner" switched on, and their transactions that are not marked Private. A shared account\'s balance still includes its private transactions.',
+            '• You choose what is sent: only accounts with "Share with partner" switched on, and their transactions. Records you marked Private in an earlier version stay unsent, though a shared account\'s balance includes them.',
             style: text.bodySmall,
           ),
           const SizedBox(height: 8),

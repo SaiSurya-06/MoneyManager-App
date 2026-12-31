@@ -28,6 +28,10 @@ import '../../analytics/widgets/overview_tab.dart' show safeTodayNote;
   return (label: 'Critical', color: AppColors.expense);
 }
 
+/// Whether the exact net worth may be read on the Dashboard: only after the PIN or biometric check behind the eye
+/// button. It is forgotten when the Dashboard closes.
+final netWorthVisibleProvider = StateProvider.autoDispose<bool>((ref) => false);
+
 class SummaryCards extends ConsumerStatefulWidget {
   final double totalBalance;
 
@@ -61,20 +65,14 @@ class SummaryCards extends ConsumerStatefulWidget {
 }
 
 class _SummaryCardsState extends ConsumerState<SummaryCards> {
-  bool _isNetWorthVisible = false;
-
   Future<void> _toggleNetWorthVisibility() async {
-    if (_isNetWorthVisible) {
-      setState(() {
-        _isNetWorthVisible = false;
-      });
+    if (ref.read(netWorthVisibleProvider)) {
+      ref.read(netWorthVisibleProvider.notifier).state = false;
       return;
     }
 
     if (ref.read(authProvider).netWorthRevealed) {
-      setState(() {
-        _isNetWorthVisible = true;
-      });
+      ref.read(netWorthVisibleProvider.notifier).state = true;
       return;
     }
 
@@ -106,9 +104,7 @@ class _SummaryCardsState extends ConsumerState<SummaryCards> {
     if (authenticated) {
       authNotifier.revealNetWorth();
       if (!mounted) return;
-      setState(() {
-        _isNetWorthVisible = true;
-      });
+      ref.read(netWorthVisibleProvider.notifier).state = true;
     }
   }
 
@@ -227,6 +223,8 @@ class _SummaryCardsState extends ConsumerState<SummaryCards> {
     final surplus = widget.netSavings >= 0;
     final divider = SizedBox(height: 32, child: VerticalDivider(width: 1, color: palette.line));
 
+    final netWorthVisible = ref.watch(netWorthVisibleProvider);
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -253,7 +251,7 @@ class _SummaryCardsState extends ConsumerState<SummaryCards> {
                             child: FittedBox(
                               fit: BoxFit.scaleDown,
                               alignment: Alignment.centerLeft,
-                              child: _isNetWorthVisible
+                              child: netWorthVisible
                                   ? AnimatedCounter(
                                       value: widget.totalBalance,
                                       style: text.headlineMedium!,
@@ -263,9 +261,9 @@ class _SummaryCardsState extends ConsumerState<SummaryCards> {
                             ),
                           ),
                           IconButton(
-                            tooltip: _isNetWorthVisible ? 'Hide net worth' : 'Show net worth',
+                            tooltip: netWorthVisible ? 'Hide net worth' : 'Show net worth',
                             icon: Icon(
-                              _isNetWorthVisible ? Icons.visibility_off : Icons.visibility,
+                              netWorthVisible ? Icons.visibility_off : Icons.visibility,
                               color: palette.muted,
                               size: 20,
                             ),
@@ -274,7 +272,7 @@ class _SummaryCardsState extends ConsumerState<SummaryCards> {
                         ],
                       ),
                     ),
-                    if (_isNetWorthVisible && widget.cardBalance < 0) ...[
+                    if (netWorthVisible && widget.cardBalance < 0) ...[
                       const SizedBox(height: 4),
                       Text(
                         'After card dues: ${CurrencyFormatter.format(widget.totalBalance + widget.cardBalance, widget.currency)}',

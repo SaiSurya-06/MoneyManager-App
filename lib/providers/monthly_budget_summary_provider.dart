@@ -10,12 +10,12 @@ import 'planning_state_provider.dart';
 import 'transactions_provider.dart';
 
 /// Plan groups whose budgets are money set aside, not money to spend (#31).
-const savingsBudgetGroups = {'Savings', 'Investments'};
+const savingsBudgetGroups = {'Savings', 'Investments', 'Emergency'};
 
 /// The month's spending limit on the Money Map, also used by Trend Analytics (AN-07). With a saved plan
 /// ([planIncomeMinor] above zero) that is completed, or with no budget set, it is the plan's Needs and Wants
 /// share, so the figure does not jump when one category budget is saved (#31); otherwise the [budgets]
-/// outside the Savings and Investments groups.
+/// outside [savingsBudgetGroups].
 int moneyMapLimitMinor(List<Budget> budgets,
     {int planIncomeMinor = 0, double needsPct = 0, double wantsPct = 0, bool planCompleted = false}) {
   if (planIncomeMinor > 0 && (planCompleted || budgets.isEmpty)) {
@@ -25,7 +25,7 @@ int moneyMapLimitMinor(List<Budget> budgets,
   return budgets.fold<int>(0, (sum, b) => savingsBudgetGroups.contains(b.groupName) ? sum : sum + b.limitAmountMinor);
 }
 
-/// [transactions] without those in a category budgeted in the Savings or Investments group: an SIP set
+/// [transactions] without those in a category budgeted in one of [savingsBudgetGroups]: an SIP set
 /// aside there is not spending against a limit that leaves those budgets out (VER-1).
 List<Transaction> moneyMapSpending(List<Budget> budgets, List<Transaction> transactions) {
   final setAside = {for (final b in budgets) if (savingsBudgetGroups.contains(b.groupName)) b.categoryId};
