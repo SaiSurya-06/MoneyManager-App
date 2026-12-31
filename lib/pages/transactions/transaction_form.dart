@@ -598,6 +598,7 @@ class _TransactionFormState extends ConsumerState<TransactionForm> {
     }
     if (!mounted) return false;
     if (categoryIds.every(budgeted.contains)) return true;
+    FocusScope.of(context).unfocus(); // or No would bring the keyboard back over the form
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(

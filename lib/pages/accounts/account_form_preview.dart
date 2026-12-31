@@ -24,7 +24,7 @@ class AccountFormPreview extends StatelessWidget {
     final limit = account.limitAmount ?? 0;
     final credit = account.type == 'Credit Card' && limit > 0;
     final used = credit ? account.pendingPayment / limit : 0.0;
-    final amount = credit ? limit - account.pendingPayment : account.balance;
+    final amount = credit ? account.pendingPayment : account.balance;
 
     return GlassmorphismCard(
       child: Column(
@@ -48,7 +48,7 @@ class AccountFormPreview extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 16),
-          if (credit) Text('Remaining Limit', style: text.labelMedium),
+          if (credit) Text('Pending payment', style: text.labelMedium),
           FittedBox(
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
@@ -60,7 +60,7 @@ class AccountFormPreview extends StatelessWidget {
           if (credit) ...[
             const SizedBox(height: 8),
             Text(
-              'Pending Payment: ${CurrencyFormatter.format(account.pendingPayment, currency)}',
+              'Remaining limit: ${CurrencyFormatter.format(limit - account.pendingPayment, currency)}',
               style: text.bodySmall,
             ),
             const SizedBox(height: 8),
