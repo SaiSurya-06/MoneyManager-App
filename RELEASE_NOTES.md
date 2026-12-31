@@ -8,6 +8,7 @@
 - **Quick add** has a new look.
 - **Dashboard charts** are animated and more detailed. Touch a day, a month or a category to see its figures.
 - **Money Map planning** shows, as you type, how much of each cap is allocated and how much is left or over. The Emergency share now has its own categories.
+- **Money left at month end.** On the last day of the month at 7 pm a notification tells you how much of your budget is left. The app then offers to move all or part of it to your emergency fund, savings or investment account. This records the transfer; move the real money in your bank app.
 - **Unlocking** the app with your PIN or fingerprint has a new animation.
 
 **Updating:** install over your current app. Do not uninstall it.

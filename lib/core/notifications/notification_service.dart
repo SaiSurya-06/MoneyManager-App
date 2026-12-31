@@ -484,6 +484,36 @@ class NotificationService {
     }
   }
 
+  static const _leftoverId = 3200;
+
+  /// The month-end notification with what is left of the budget. Replaces the one set before;
+  /// nothing left removes it.
+  Future<void> scheduleBudgetLeftover(int leftMinor, DateTime at) async {
+    await initialize();
+    await _localNotificationsPlugin.cancel(_leftoverId);
+    if (leftMinor <= 0) return;
+    await _useDeviceZone();
+    final amount = CurrencyFormatter.format(leftMinor / 100, CurrencyFormatter.displayCurrency);
+    await _localNotificationsPlugin.zonedSchedule(
+      _leftoverId,
+      '$amount left in your budget',
+      'Send it to your emergency fund, savings or investment account? Tap to choose.',
+      tz.TZDateTime.from(at, tz.local),
+      const NotificationDetails(
+        android: AndroidNotificationDetails(
+          'month_end_reminders',
+          'Month End Reminders',
+          channelDescription: 'Reminders to plan your monthly budget',
+          importance: Importance.high,
+          priority: Priority.high,
+          visibility: NotificationVisibility.private,
+        ),
+      ),
+      androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+      uiLocalNotificationDateInterpretation: UILocalNotificationDateInterpretation.absoluteTime,
+    );
+  }
+
   Future<void> showMonthlyReportAlert(String monthStr) async {
     try {
       const AndroidNotificationDetails androidDetails = AndroidNotificationDetails(

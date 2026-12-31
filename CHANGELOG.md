@@ -15,6 +15,7 @@ Entries are newest first. Headings use the application version from `pubspec.yam
 - **Added**: a new expense that is deducted from the budget asks first when its category has no budget, or a budget of 0, in the month of the entry.
 - **Changed**: the Dashboard charts draw in when they are scrolled into view and show more: net worth with its change, highest and lowest day; each month's income, expenses and savings against the month before; categories with their amounts in a list under the ring. Touch a day, month or category to read it.
 - **Added**: while planning a budget, every group shows what is allocated, what is left of its cap or how far over it is, and the total stays in view. The Plan tab shows the same.
+- **Added**: when a month's budget has money left, a notification at 7 pm on its last day names the amount, and the app asks whether to send it to an emergency fund, savings or investment account. Yes records a transfer of all or part of it. A missed question is asked in the first 7 days of the next month.
 - **Fixed**: an Emergency share had no place to enter categories, so that part of the income always counted as unallocated. It now has its own group.
 - **Added**: an animation after a PIN or biometric unlock. It is skipped when the phone asks for reduced motion.
 - **Removed**: the Private option of a transaction. Records marked Private earlier keep their mark and are still not sent to a partner.
