@@ -41,6 +41,7 @@ class _PlanningWizardState extends ConsumerState<PlanningWizard> {
 
   final Map<String, List<String>> _groupCategories = {};
   final Set<String> _deletedCategories = {};
+  String? _typedGroup; // the group whose limit was entered last
 
   void _initializeCategories() {
     // Rebuilt on every build, so categories that load late still appear (#57).
@@ -666,6 +667,7 @@ class _PlanningWizardState extends ConsumerState<PlanningWizard> {
       ),
       onChanged: (val) {
         final valDouble = double.tryParse(val) ?? 0.0;
+        _typedGroup = groupKey;
         notifier.updateCategoryBudget(item, valDouble);
       },
     );
@@ -819,6 +821,7 @@ class _PlanningWizardState extends ConsumerState<PlanningWizard> {
     PlanningState state,
     PlanningStateNotifier notifier,
   ) {
+    FocusScope.of(context).unfocus(); // or closing the dialog scrolls back to the field typed in last
     final nameController = TextEditingController();
     showDialog<void>(
       context: context,
@@ -968,6 +971,7 @@ class _PlanningWizardState extends ConsumerState<PlanningWizard> {
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               // Stays in view above the keyboard while the limits are typed.
               if (state.currentStep == 3) ...[
@@ -977,6 +981,14 @@ class _PlanningWizardState extends ConsumerState<PlanningWizard> {
                   allocatedMinor: state.allocatedMinor(),
                   capMinor: (state.income * 100).round(),
                 ),
+                // Its own bar may have scrolled away.
+                if (_typedGroup case final group?) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    '$group: ${allocationStatus(state.capMinor(group) - state.allocatedMinor(group))}',
+                    style: Theme.of(context).textTheme.labelMedium,
+                  ),
+                ],
                 const SizedBox(height: 12),
               ],
               Row(

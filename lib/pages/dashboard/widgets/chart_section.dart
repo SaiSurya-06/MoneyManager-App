@@ -363,7 +363,7 @@ class _ChartSectionState extends ConsumerState<ChartSection> with SingleTickerPr
         _headline(
           'Account net worth',
           data[shown].amount,
-          _day == null ? 'since ${day.format(data.first.date)}' : 'on ${day.format(data[shown].date)}',
+          _day == null ? 'since ${day.format(data.first.date)}' : 'on ${day.format(data[shown].date)}, since ${day.format(data.first.date)}',
           format: _worth,
           pill: change == 0
               ? const StatusPill('No change')
