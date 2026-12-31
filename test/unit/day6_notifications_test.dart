@@ -86,7 +86,7 @@ void main() {
 
     test('financial alerts are private and errors go through the logger', () {
       final source = File('lib/core/notifications/notification_service.dart').readAsStringSync();
-      expect('visibility: NotificationVisibility.private'.allMatches(source).length, 4);
+      expect('visibility: NotificationVisibility.private'.allMatches(source).length, 5);
       expect(source, isNot(contains('print(')));
       expect(source, isNot(contains('.hashCode')));
     });
