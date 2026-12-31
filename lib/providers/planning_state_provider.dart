@@ -22,7 +22,28 @@ bool isPlannableCategory(Category c) =>
     c.type != 'transfer' &&
     c.name != CategoryRules.cardPaymentName;
 
+/// The group of a category nobody has put in one yet, guessed from its name.
+String _groupByName(String categoryName) {
+  final name = categoryName.toLowerCase();
+  if (name.contains('rent') || name.contains('bill') || name.contains('utility') || name.contains('utilities') || name.contains('electricity') || name.contains('internet') || name.contains('water') || name.contains('insurance')) {
+    return 'Needs';
+  }
+  if (name.contains('food') || name.contains('shopping') || name.contains('entertainment') || name.contains('dining') || name.contains('movie') || name.contains('travel')) {
+    return 'Wants';
+  }
+  if (name.contains('saving') || name.contains('emergency')) {
+    return 'Savings';
+  }
+  if (name.contains('invest') || name.contains('stock') || name.contains('mutual')) {
+    return 'Investments';
+  }
+  return 'Wants';
+}
+
 class PlanningState {
+  /// The parts the income is split into. Each has a share and its own categories.
+  static const groups = ['Needs', 'Wants', 'Savings', 'Investments', 'Emergency'];
+
   final int currentStep; // 0: income, 1: strategy, 2: group slider percentages, 3: category drill-down, 4: summary & confirm
   final double salary;
   final double otherIncome;
@@ -38,7 +59,7 @@ class PlanningState {
   // Category Budgets: Category Name -> budget amount
   final Map<String, double> categoryBudgets;
   
-  // Custom Category Groups: Category Name -> Group Name ('Needs', 'Wants', 'Savings', 'Investments')
+  // Custom Category Groups: Category Name -> Group Name (one of [groups])
   final Map<String, String> customCategoryGroups;
 
   /// Plan row name -> id of the category it belongs to. The id is what a saved
@@ -96,6 +117,27 @@ class PlanningState {
         shares.every((share) => share == shares.first) &&
         shares.first == (10000 / shares.length).round();
   }
+
+  double get income => salary + otherIncome;
+
+  double shareOf(String group) => switch (group) {
+        'Needs' => needsPct,
+        'Wants' => wantsPct,
+        'Savings' => savingsPct,
+        'Investments' => investmentsPct,
+        'Emergency' => emergencyPct,
+        _ => 0,
+      };
+
+  /// The part of the income [group] may use, in hundredths.
+  int capMinor(String group) => (income * shareOf(group)).round();
+
+  String groupOf(String category) => customCategoryGroups[category] ?? _groupByName(category);
+
+  /// What the limits entered so far add up to, in hundredths: of one [group], or of the whole plan.
+  int allocatedMinor([String? group]) => categoryBudgets.entries
+      .where((e) => group == null || groupOf(e.key) == group)
+      .fold(0, (sum, e) => sum + Money.fromMajorUnits(e.value).minorUnits);
 
   PlanningState copyWith({
     int? currentStep,
@@ -488,8 +530,7 @@ class PlanningStateNotifier extends StateNotifier<PlanningState> {
               month: month,
               limitMinor: Money.fromMajorUnits(entry.value).minorUnits,
               recurrence: 'monthly',
-              groupName: plan.customCategoryGroups[entry.key] ??
-                  _classifyToGroup(entry.key));
+              groupName: plan.groupOf(entry.key));
         }
       });
     } catch (e, stack) {
@@ -509,23 +550,6 @@ class PlanningStateNotifier extends StateNotifier<PlanningState> {
     await _ref.read(categoriesProvider.notifier).loadCategories();
     await _ref.read(budgetsProvider.notifier).loadBudgetsForCurrentMonth();
     return true;
-  }
-
-  String _classifyToGroup(String categoryName) {
-    final name = categoryName.toLowerCase();
-    if (name.contains('rent') || name.contains('bill') || name.contains('utility') || name.contains('utilities') || name.contains('electricity') || name.contains('internet') || name.contains('water') || name.contains('insurance')) {
-      return 'Needs';
-    }
-    if (name.contains('food') || name.contains('shopping') || name.contains('entertainment') || name.contains('dining') || name.contains('movie') || name.contains('travel')) {
-      return 'Wants';
-    }
-    if (name.contains('saving') || name.contains('emergency')) {
-      return 'Savings';
-    }
-    if (name.contains('invest') || name.contains('stock') || name.contains('mutual')) {
-      return 'Investments';
-    }
-    return 'Wants';
   }
 
   /// False when the check-in was not stored; the entries stay with the user (#29).

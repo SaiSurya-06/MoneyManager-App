@@ -6,6 +6,8 @@
 - **Budget check.** When you add an expense that counts towards the budget and its category has no budget that month, the app asks before saving.
 - **Adding a transaction** is cleaner: a smaller amount in a calmer colour, and no Private option. Records you marked Private before are still not sent to your partner.
 - **Quick add** has a new look.
+- **Dashboard charts** are animated and more detailed. Touch a day, a month or a category to see its figures.
+- **Money Map planning** shows, as you type, how much of each cap is allocated and how much is left or over. The Emergency share now has its own categories.
 - **Unlocking** the app with your PIN or fingerprint has a new animation.
 
 **Updating:** install over your current app. Do not uninstall it.

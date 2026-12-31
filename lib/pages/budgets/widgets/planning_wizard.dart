@@ -1,6 +1,7 @@
 import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
+import 'allocation_meter.dart';
 import 'budget_guide.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../providers/planning_state_provider.dart';
@@ -46,10 +47,7 @@ class _PlanningWizardState extends ConsumerState<PlanningWizard> {
     final state = ref.read(planningStateProvider);
     final dbCategories = ref.watch(categoriesProvider).selectableCategories;
 
-    final Set<String> allNeeds = {};
-    final Set<String> allWants = {};
-    final Set<String> allSavings = {};
-    final Set<String> allInvestments = {};
+    final byGroup = {for (final group in PlanningState.groups) group: <String>{}};
 
     // 1. Add categories from DB (Categories module)
     for (var cat in dbCategories) {
@@ -57,43 +55,17 @@ class _PlanningWizardState extends ConsumerState<PlanningWizard> {
       // A rename chosen here shows at once; the category changes on save (#33).
       final name = state.pendingRenames[cat.id] ?? cat.name;
       if (_deletedCategories.contains(name.toLowerCase())) continue;
-      final group = state.customCategoryGroups[name] ?? _classifyCategory(name);
-      if (group == 'Needs') allNeeds.add(name);
-      if (group == 'Wants') allWants.add(name);
-      if (group == 'Savings') allSavings.add(name);
-      if (group == 'Investments') allInvestments.add(name);
+      byGroup[state.groupOf(name)]?.add(name);
     }
 
     // 2. Add categories from state.categoryBudgets (active/historical planning budgets)
     for (var catName in state.categoryBudgets.keys) {
-      final group = state.customCategoryGroups[catName] ?? _classifyCategory(catName);
-      if (group == 'Needs') allNeeds.add(catName);
-      if (group == 'Wants') allWants.add(catName);
-      if (group == 'Savings') allSavings.add(catName);
-      if (group == 'Investments') allInvestments.add(catName);
+      byGroup[state.groupOf(catName)]?.add(catName);
     }
 
-    _groupCategories['Needs'] = allNeeds.toList();
-    _groupCategories['Wants'] = allWants.toList();
-    _groupCategories['Savings'] = allSavings.toList();
-    _groupCategories['Investments'] = allInvestments.toList();
-  }
-
-  String _classifyCategory(String categoryName) {
-    final name = categoryName.toLowerCase();
-    if (name.contains('rent') || name.contains('bill') || name.contains('utility') || name.contains('utilities') || name.contains('electricity') || name.contains('internet') || name.contains('water') || name.contains('insurance')) {
-      return 'Needs';
+    for (final MapEntry(key: group, value: names) in byGroup.entries) {
+      _groupCategories[group] = names.toList();
     }
-    if (name.contains('food') || name.contains('shopping') || name.contains('entertainment') || name.contains('dining') || name.contains('movie') || name.contains('travel')) {
-      return 'Wants';
-    }
-    if (name.contains('saving') || name.contains('emergency')) {
-      return 'Savings';
-    }
-    if (name.contains('invest') || name.contains('stock') || name.contains('mutual')) {
-      return 'Investments';
-    }
-    return 'Wants';
   }
 
   @override
@@ -513,59 +485,41 @@ class _PlanningWizardState extends ConsumerState<PlanningWizard> {
     );
   }
 
+  static const _groupLook = {
+    'Needs': ('Essentials', Icons.home_outlined),
+    'Wants': ('Lifestyle', Icons.shopping_bag_outlined),
+    'Savings': ('Savings', Icons.savings_outlined),
+    'Investments': ('Investments', Icons.trending_up),
+    'Emergency': ('Emergency Fund', Icons.health_and_safety_outlined),
+  };
+
+  /// The groups with a share, and any other whose categories hold money: it counts in the total too.
+  Iterable<String> _shownGroups(PlanningState state) =>
+      PlanningState.groups.where((group) => state.shareOf(group) > 0 || state.allocatedMinor(group) > 0);
+
+  Widget _buildGroupMeter(String group, PlanningState state) {
+    final (title, icon) = _groupLook[group]!;
+    return AllocationMeter(
+      title: title,
+      icon: icon,
+      capLabel: '$group cap',
+      allocatedMinor: state.allocatedMinor(group),
+      capMinor: state.capMinor(group),
+    );
+  }
+
   Widget _buildCategoryStep(PlanningState state, PlanningStateNotifier notifier) {
-    final totalIncome = state.salary + state.otherIncome;
-
-    final double needsLimit = (state.needsPct / 100) * totalIncome;
-    final double wantsLimit = (state.wantsPct / 100) * totalIncome;
-    final double savingsLimit = (state.savingsPct / 100) * totalIncome;
-    final double investmentsLimit = (state.investmentsPct / 100) * totalIncome;
-
     return _buildStep(
       'Category Details',
-      'Estimate planned limits for specific expenses.',
+      'Give every part of your income a category. The bars show what is still left.',
       controls: [
-        if (state.needsPct > 0)
-          _buildCategoryGroupInput(
-            'Essentials (Needs cap: ${CurrencyFormatter.format(needsLimit, CurrencyFormatter.displayCurrency)})',
-            'Needs',
-            _groupCategories['Needs'] ?? [],
-            state,
-            notifier,
-          ),
-        
-        if (state.wantsPct > 0)
-          _buildCategoryGroupInput(
-            'Lifestyle (Wants cap: ${CurrencyFormatter.format(wantsLimit, CurrencyFormatter.displayCurrency)})',
-            'Wants',
-            _groupCategories['Wants'] ?? [],
-            state,
-            notifier,
-          ),
-
-        if (state.savingsPct > 0)
-          _buildCategoryGroupInput(
-            'Savings (Savings cap: ${CurrencyFormatter.format(savingsLimit, CurrencyFormatter.displayCurrency)})',
-            'Savings',
-            _groupCategories['Savings'] ?? [],
-            state,
-            notifier,
-          ),
-
-        if (state.investmentsPct > 0)
-          _buildCategoryGroupInput(
-            'Investments (Investments cap: ${CurrencyFormatter.format(investmentsLimit, CurrencyFormatter.displayCurrency)})',
-            'Investments',
-            _groupCategories['Investments'] ?? [],
-            state,
-            notifier,
-          ),
+        for (final group in _shownGroups(state))
+          _buildCategoryGroupInput(group, _groupCategories[group] ?? [], state, notifier),
       ],
     );
   }
 
   Widget _buildCategoryGroupInput(
-    String groupTitle,
     String groupKey,
     List<String> items,
     PlanningState state,
@@ -598,8 +552,6 @@ class _PlanningWizardState extends ConsumerState<PlanningWizard> {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(groupTitle, style: text.titleMedium),
-            const SizedBox(height: 8),
             AnimatedContainer(
               duration: const Duration(milliseconds: 200),
               foregroundDecoration: BoxDecoration(
@@ -613,6 +565,8 @@ class _PlanningWizardState extends ConsumerState<PlanningWizard> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    _buildGroupMeter(groupKey, state),
+                    const Divider(height: 24),
                     if (items.isEmpty)
                       Padding(
                         padding: const EdgeInsets.symmetric(vertical: 24),
@@ -667,7 +621,7 @@ class _PlanningWizardState extends ConsumerState<PlanningWizard> {
                 ),
               ),
             ),
-            const SizedBox(height: 24),
+            const SizedBox(height: 16),
           ],
         );
       },
@@ -925,9 +879,10 @@ class _PlanningWizardState extends ConsumerState<PlanningWizard> {
   }
 
   Widget _buildSummaryStep(PlanningState state, PlanningStateNotifier notifier) {
-    final totalIncome = state.salary + state.otherIncome;
-    final totalPlannedCategories = state.categoryBudgets.values.fold(0.0, (sum, val) => sum + val);
-    final leftOver = totalIncome - totalPlannedCategories;
+    final leftMinor = (state.income * 100).round() - state.allocatedMinor();
+    final short = {
+      for (final group in _shownGroups(state)) group: state.capMinor(group) - state.allocatedMinor(group),
+    }..removeWhere((_, left) => left < 100);
 
     final text = Theme.of(context).textTheme;
     final palette = AppPalette.of(context);
@@ -938,29 +893,30 @@ class _PlanningWizardState extends ConsumerState<PlanningWizard> {
       result: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('Unallocated Leftover', style: text.labelMedium),
+          Text(leftMinor < 0 ? 'Over your income by' : 'Unallocated Leftover', style: text.labelMedium),
           const SizedBox(height: 4),
           FittedBox(
             fit: BoxFit.scaleDown,
             child: Text(
-              CurrencyFormatter.format(leftOver, CurrencyFormatter.displayCurrency),
-              style: text.displaySmall?.copyWith(color: leftOver >= 0 ? null : palette.expense),
+              planAmount(leftMinor.abs()),
+              style: text.displaySmall?.copyWith(color: leftMinor >= 0 ? null : palette.expense),
             ),
           ),
         ],
       ),
       controls: [
         GlassmorphismCard(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
           child: Column(
+            spacing: 16,
             children: [
-              _buildSummaryRow('Estimated Income', totalIncome),
-              const Divider(height: 16),
-              _buildSummaryRow('Needs Allocation', (state.needsPct / 100) * totalIncome),
-              _buildSummaryRow('Wants Allocation', (state.wantsPct / 100) * totalIncome),
-              _buildSummaryRow('Savings Allocation', (state.savingsPct / 100) * totalIncome),
-              _buildSummaryRow('Investments Allocation', (state.investmentsPct / 100) * totalIncome),
-              _buildSummaryRow('Emergency Fund', (state.emergencyPct / 100) * totalIncome),
+              AllocationMeter(
+                title: 'Planned income',
+                capLabel: 'Total',
+                allocatedMinor: state.allocatedMinor(),
+                capMinor: (state.income * 100).round(),
+              ),
+              const Divider(height: 1),
+              for (final group in _shownGroups(state)) _buildGroupMeter(group, state),
             ],
           ),
         ),
@@ -968,31 +924,22 @@ class _PlanningWizardState extends ConsumerState<PlanningWizard> {
           const SizedBox(height: 16),
           Notice(icon: Icons.error_outline, color: palette.expense, child: Text(state.saveError!)),
         ],
-        if (leftOver > 0) ...[
+        if (leftMinor.abs() >= 100) ...[
           const SizedBox(height: 16),
           Notice(
-            icon: Icons.lightbulb_outline,
+            icon: leftMinor > 0 ? Icons.lightbulb_outline : Icons.error_outline,
+            color: leftMinor > 0 ? null : palette.expense,
             child: Text(
-              'AI Suggestion: You still have ${CurrencyFormatter.symbol}${leftOver.toStringAsFixed(0)} left over. '
-              'Would you like to allocate it to your Emergency Fund or Mutual Investments?',
+              leftMinor > 0
+                  ? '${planAmount(leftMinor)} of your income is not in any category yet. Still to fill: '
+                      '${short.entries.map((e) => '${e.key} ${planAmount(e.value)}').join(', ')}. '
+                      'Go back to add it, or save and leave it unallocated.'
+                  : 'Your category limits add up to ${planAmount(-leftMinor)} more than your income. '
+                      'Go back to lower them, or save them as they are.',
             ),
           ),
         ],
       ],
-    );
-  }
-
-  Widget _buildSummaryRow(String label, double value) {
-    final text = Theme.of(context).textTheme;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 8.0),
-      child: Row(
-        children: [
-          Expanded(child: Text(label, style: text.labelLarge?.copyWith(color: AppPalette.of(context).muted))),
-          const SizedBox(width: 8),
-          Text(CurrencyFormatter.format(value, CurrencyFormatter.displayCurrency), style: text.titleSmall),
-        ],
-      ),
     );
   }
 
@@ -1019,39 +966,54 @@ class _PlanningWizardState extends ConsumerState<PlanningWizard> {
             color: palette.canvas.withValues(alpha: 0.72),
             border: Border(top: BorderSide(color: palette.line)),
           ),
-          child: Row(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              if (state.currentStep > 0)
-                Expanded(
-                  child: OutlinedButton(
-                    onPressed: () => notifier.setStep(state.currentStep - 1),
-                    child: const Text('Back'),
-                  ),
+              // Stays in view above the keyboard while the limits are typed.
+              if (state.currentStep == 3) ...[
+                AllocationMeter(
+                  title: 'Planned income',
+                  capLabel: 'Total',
+                  allocatedMinor: state.allocatedMinor(),
+                  capMinor: (state.income * 100).round(),
                 ),
-              if (state.currentStep > 0) const SizedBox(width: 8),
-              Expanded(
-                flex: 2,
-                child: ElevatedButton(
-                  onPressed: canProceed
-                      ? () async {
-                          if (isLastStep) {
-                            final messenger = ScaffoldMessenger.of(context);
-                            if (await notifier.commitPlanToDatabase()) {
-                              widget.onCompleted();
-                            } else {
-                              messenger.showSnackBar(const SnackBar(
-                                content: Text('The plan could not be saved. Nothing was changed; your entries are still here.'),
-                                backgroundColor: AppColors.expenseDark,
-                              ));
+                const SizedBox(height: 12),
+              ],
+              Row(
+                children: [
+                  if (state.currentStep > 0)
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: () => notifier.setStep(state.currentStep - 1),
+                        child: const Text('Back'),
+                      ),
+                    ),
+                  if (state.currentStep > 0) const SizedBox(width: 8),
+                  Expanded(
+                    flex: 2,
+                    child: ElevatedButton(
+                      onPressed: canProceed
+                          ? () async {
+                              if (isLastStep) {
+                                final messenger = ScaffoldMessenger.of(context);
+                                if (await notifier.commitPlanToDatabase()) {
+                                  widget.onCompleted();
+                                } else {
+                                  messenger.showSnackBar(const SnackBar(
+                                    content: Text('The plan could not be saved. Nothing was changed; your entries are still here.'),
+                                    backgroundColor: AppColors.expenseDark,
+                                  ));
+                                }
+                              } else {
+                                notifier.setStep(state.currentStep + 1);
+                              }
                             }
-                          } else {
-                            notifier.setStep(state.currentStep + 1);
-                          }
-                        }
-                      : null,
-                  style: ElevatedButton.styleFrom(padding: const EdgeInsets.all(12)),
-                  child: Text(isLastStep ? 'Save and Create Plan' : 'Continue'),
-                ),
+                          : null,
+                      style: ElevatedButton.styleFrom(padding: const EdgeInsets.all(12)),
+                      child: Text(isLastStep ? 'Save and Create Plan' : 'Continue'),
+                    ),
+                  ),
+                ],
               ),
             ],
           ),

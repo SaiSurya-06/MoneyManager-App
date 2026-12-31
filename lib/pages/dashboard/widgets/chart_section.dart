@@ -1,14 +1,18 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fl_chart/fl_chart.dart';
+import 'package:intl/intl.dart' show DateFormat;
 import '../../../widgets/common/empty_state.dart';
 import '../../../widgets/common/glassmorphism_card.dart';
 import '../../../widgets/common/segment_track.dart';
 import '../../../widgets/common/skeleton_loader.dart';
+import '../../../widgets/common/status_pill.dart';
 import '../../../providers/analytics_provider.dart';
 import '../../../providers/auth_provider.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/money.dart';
+import '../../../core/utils/motion.dart';
 import '../../../theme/app_theme.dart';
 
 /// Axis limits that always contain the whole line, also when every value is negative (#106).
@@ -80,19 +84,73 @@ class ChartSection extends ConsumerStatefulWidget {
   ConsumerState<ChartSection> createState() => _ChartSectionState();
 }
 
-class _ChartSectionState extends ConsumerState<ChartSection> {
+class _ChartSectionState extends ConsumerState<ChartSection> with SingleTickerProviderStateMixin {
   int _activeTab = 0; // 0: Net Worth, 1: Income vs Exp, 2: Categories
   bool _isIncomePie = false;
   bool _showDataList = false;
+  int? _day; // the day under the finger on the net worth line
+  int? _month; // the month tapped on the bars; the running one until then
   final _tableScroll = ScrollController();
   final _personsScroll = ScrollController();
 
+  /// Draws the active chart in: the line runs, the bars rise, the ring closes.
+  late final _reveal = AnimationController(vsync: this, duration: const Duration(milliseconds: 1100));
+  bool _seen = false;
+  ScrollPosition? _page;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _page?.removeListener(_revealOnceSeen);
+    _page = Scrollable.maybeOf(context)?.position;
+    if (!_seen) {
+      _page?.addListener(_revealOnceSeen);
+      WidgetsBinding.instance.addPostFrameCallback((_) => _revealOnceSeen());
+    }
+  }
+
+  @override
+  void didUpdateWidget(ChartSection oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!_seen) WidgetsBinding.instance.addPostFrameCallback((_) => _revealOnceSeen());
+  }
+
+  /// The charts stand below the first screen, so they wait until they are scrolled into view.
+  void _revealOnceSeen() {
+    if (_seen || !mounted || widget.isLoading) return;
+    final box = context.findRenderObject();
+    if (box is! RenderBox || !box.hasSize) return;
+    if (box.localToGlobal(Offset.zero).dy > MediaQuery.sizeOf(context).height * 0.75) return;
+    _seen = true;
+    _page?.removeListener(_revealOnceSeen);
+    _play();
+  }
+
+  void _play() => MediaQuery.disableAnimationsOf(context) ? _reveal.value = 1 : _reveal.forward(from: 0);
+
+  /// How far the part of the entrance between [begin] and [end] has come.
+  double _drawn([double begin = 0, double end = 1]) =>
+      Interval(begin, end, curve: Curves.easeOutCubic).transform(_reveal.value);
+
+  /// fl_chart's own easing between two sets of figures; off while the entrance sets every frame itself.
+  Duration get _settle => _reveal.isCompleted ? const Duration(milliseconds: 200) : Duration.zero;
+
   @override
   void dispose() {
+    _page?.removeListener(_revealOnceSeen);
+    _reveal.dispose();
     _tableScroll.dispose();
     _personsScroll.dispose();
     super.dispose();
   }
+
+  String get _currency => ref.read(authProvider).profile?.preferredCurrency ?? 'USD';
+
+  String _money(double v) =>
+      CurrencyFormatter.format(v, _currency, locale: _currency == 'INR' ? 'en_IN' : null);
+
+  String _compact(double v) =>
+      CurrencyFormatter.formatCompactMinorUnits(Money.fromMajorUnits(v, _currency).minorUnits, _currency);
 
   @override
   Widget build(BuildContext context) {
@@ -127,18 +185,22 @@ class _ChartSectionState extends ConsumerState<ChartSection> {
                   color: AppPalette.of(context).muted,
                   size: 20,
                 ),
-                onPressed: () => setState(() => _showDataList = !_showDataList),
+                onPressed: () {
+                  setState(() => _showDataList = !_showDataList);
+                  if (!_showDataList) _play();
+                },
                 tooltip: _showDataList ? 'Show Chart' : 'Show Data Table (Accessible)',
               ),
             ],
           ),
-          
           const SizedBox(height: 16),
-          
-          // Chart / Data Table Container
-          AspectRatio(
-            aspectRatio: 1.5,
-            child: _showDataList ? _buildAccessibleDataList() : _buildActiveChart(),
+          AnimatedSize(
+            duration: entranceDuration(context),
+            curve: Curves.easeOutCubic,
+            alignment: Alignment.topCenter,
+            child: _showDataList
+                ? AspectRatio(aspectRatio: 1.5, child: _buildAccessibleDataList())
+                : AnimatedBuilder(animation: _reveal, builder: (context, _) => _buildActiveChart()),
           ),
         ],
       ),
@@ -149,7 +211,14 @@ class _ChartSectionState extends ConsumerState<ChartSection> {
         label: Text(label),
         showCheckmark: false,
         selected: _activeTab == index,
-        onSelected: (_) => setState(() => _activeTab = index),
+        onSelected: (_) {
+          if (_activeTab == index) return;
+          setState(() {
+            _activeTab = index;
+            _day = _month = null;
+          });
+          _play();
+        },
       );
 
   /// Axis text, an axis name and a legend entry.
@@ -169,127 +238,186 @@ class _ChartSectionState extends ConsumerState<ChartSection> {
         border: Border(bottom: BorderSide(color: AppPalette.of(context).muted.withValues(alpha: 0.5))),
       );
 
-  Widget _buildActiveChart() {
-    switch (_activeTab) {
-      case 0:
-        return _buildLineChart();
-      case 1:
-        return _buildBarChart();
-      case 2:
-        return _buildPieChart();
-      default:
-        return const SizedBox();
-    }
+  static const _noTitles = AxisTitles(sideTitles: SideTitles(showTitles: false));
+
+  AxisTitles _amountTitles(double interval) => AxisTitles(
+        sideTitles: SideTitles(
+          showTitles: true,
+          reservedSize: _room(52),
+          interval: interval,
+          getTitlesWidget: (value, meta) {
+            final bounds = (min: meta.min, max: meta.max);
+            if (axisEndIsCrowded(value, bounds, meta.appliedInterval)) return const SizedBox();
+            return SideTitleWidget(
+              axisSide: meta.axisSide,
+              child: Text(chartAxisLabel(value, bounds, meta.appliedInterval, _currency), style: _axisStyle),
+            );
+          },
+        ),
+      );
+
+  Widget _buildActiveChart() => switch (_activeTab) {
+        0 => _buildLineChart(),
+        1 => _buildBarChart(),
+        _ => _buildPieChart(),
+      };
+
+  /// The figure a chart is about, above it: it follows the finger, and counts up on the entrance.
+  Widget _headline(String label, double amount, String caption, {Widget? pill}) {
+    final text = Theme.of(context).textTheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(label, style: text.labelMedium),
+        const SizedBox(height: 4),
+        Semantics(
+          label: _money(amount),
+          excludeSemantics: true,
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(_money(amount * _drawn(0, 0.8)), style: text.headlineMedium),
+          ),
+        ),
+        const SizedBox(height: 4),
+        Wrap(
+          spacing: 8,
+          runSpacing: 4,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [if (pill != null) pill, Text(caption, style: text.bodySmall)],
+        ),
+      ],
+    );
   }
+
+  /// A named figure under or over a chart, with the mark that stands for it there.
+  Widget _figure(String label, String value, {Color? mark, String? note}) {
+    final text = Theme.of(context).textTheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            if (mark != null) ...[
+              Container(width: 8, height: 8, decoration: BoxDecoration(color: mark, shape: BoxShape.circle)),
+              const SizedBox(width: 4),
+            ],
+            Expanded(child: Text(label, style: text.labelMedium)),
+          ],
+        ),
+        const SizedBox(height: 4),
+        FittedBox(fit: BoxFit.scaleDown, child: Text(value, style: text.titleSmall)),
+        if (note != null) Text(note, style: text.bodySmall),
+      ],
+    );
+  }
+
+  Widget _figures(List<Widget> figures) => Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 12,
+        children: [for (final figure in figures) Expanded(child: figure)],
+      );
 
   // 1. Net Worth Trend (Line Chart)
   Widget _buildLineChart() {
-    if (widget.netWorthData.isEmpty) {
+    final data = widget.netWorthData;
+    if (data.isEmpty) {
       return const EmptyState('No transaction history available.');
     }
 
     final palette = AppPalette.of(context);
-    final authState = ref.read(authProvider);
-    final currency = authState.profile?.preferredCurrency ?? 'USD';
-    
-    // Map data points
-    final List<FlSpot> spots = [];
-    double minY = double.infinity;
-    double maxY = -double.infinity;
-    for (int i = 0; i < widget.netWorthData.length; i++) {
-      final amt = widget.netWorthData[i].amount;
-      if (amt < minY) minY = amt;
-      if (amt > maxY) maxY = amt;
-      spots.add(FlSpot(i.toDouble(), amt));
+    var high = 0, low = 0;
+    for (var i = 1; i < data.length; i++) {
+      if (data[i].amount > data[high].amount) high = i;
+      if (data[i].amount < data[low].amount) low = i;
     }
-    if (minY == double.infinity) minY = 0;
-    if (maxY == -double.infinity) maxY = 100;
-    final bounds = netWorthChartBounds(minY, maxY);
-
+    final last = data.length - 1;
+    final bounds = netWorthChartBounds(data[low].amount, data[high].amount);
     final yInterval = netWorthChartInterval(bounds);
 
+    // The line up to where the entrance has come, its tip between two days.
+    final tip = last * _drawn();
+    final spots = [
+      for (var i = 0; i <= tip.floor(); i++) FlSpot(i.toDouble(), data[i].amount),
+      if (tip % 1 > 0)
+        FlSpot(tip, data[tip.floor()].amount + (data[tip.ceil()].amount - data[tip.floor()].amount) * (tip % 1)),
+    ];
+
+    final shown = (_day ?? last).clamp(0, last);
+    final change = data[shown].amount - data.first.amount;
+    final share = data.first.amount == 0 ? '' : ' (${(change / data.first.amount.abs() * 100).abs().toStringAsFixed(1)}%)';
+    final day = DateFormat('d MMM');
+
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Expanded(
+        _headline(
+          'Account net worth',
+          data[shown].amount,
+          _day == null ? 'since ${day.format(data.first.date)}' : 'on ${day.format(data[shown].date)}',
+          pill: change == 0
+              ? const StatusPill('No change')
+              : StatusPill(
+                  '${change > 0 ? '+' : ''}${_compact(change)}$share',
+                  icon: change > 0 ? Icons.arrow_upward : Icons.arrow_downward,
+                  color: change > 0 ? palette.income : palette.expense,
+                ),
+        ),
+        const SizedBox(height: 16),
+        SizedBox(
+          height: 200,
           child: Padding(
             padding: const EdgeInsets.only(right: 8), // half of the last date
             child: LineChart(
+              duration: _settle,
               LineChartData(
+                minX: 0,
+                maxX: mathMax(1, last.toDouble()),
                 minY: bounds.min,
                 maxY: bounds.max + yInterval * 0.02, // past the top label, or it gets no gridline
                 gridData: _grid(yInterval),
                 titlesData: FlTitlesData(
-                  show: true,
-                  topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-                  rightTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-                  leftTitles: AxisTitles(
-                    axisNameWidget: Text(
-                      'Account net worth',
-                      style: _axisStyle,
-                    ),
-                    axisNameSize: _room(16),
-                    sideTitles: SideTitles(
-                      showTitles: true,
-                      reservedSize: _room(56),
-                      interval: yInterval,
-                      getTitlesWidget: (value, meta) {
-                        final bounds = (min: meta.min, max: meta.max);
-                        if (axisEndIsCrowded(value, bounds, meta.appliedInterval)) return const SizedBox();
-                        return SideTitleWidget(
-                          axisSide: meta.axisSide,
-                          child: Text(
-                            chartAxisLabel(value, bounds, meta.appliedInterval, currency),
-                            style: _axisStyle,
-                          ),
-                        );
-                      },
-                    ),
-                  ),
+                  topTitles: _noTitles,
+                  rightTitles: _noTitles,
+                  leftTitles: _amountTitles(yInterval),
                   bottomTitles: AxisTitles(
-                    axisNameWidget: Padding(
-                      padding: const EdgeInsets.only(top: 4),
-                      child: Text(
-                        'Timeline (Date)',
-                        style: _axisStyle,
-                      ),
-                    ),
-                    axisNameSize: _room(20),
                     sideTitles: SideTitles(
                       showTitles: true,
                       reservedSize: _room(24),
-                      interval: mathMax(1.0, (spots.length / 5 * _room(1)).floorToDouble()),
+                      interval: mathMax(1.0, (data.length / 5 * _room(1)).floorToDouble()),
                       getTitlesWidget: (value, meta) {
                         final idx = value.toInt();
                         if (idx < 0 ||
-                            idx >= widget.netWorthData.length ||
+                            idx > last ||
                             axisEndIsCrowded(value, (min: meta.min, max: meta.max), meta.appliedInterval)) {
                           return const SizedBox();
                         }
-                        final date = widget.netWorthData[idx].date;
                         return Padding(
                           padding: const EdgeInsets.only(top: 4),
-                          child: Text(
-                            '${date.day}/${date.month}',
-                            style: _axisStyle,
-                          ),
+                          child: Text(day.format(data[idx].date), style: _axisStyle),
                         );
                       },
                     ),
                   ),
                 ),
                 borderData: _baseline,
+                extraLinesData: ExtraLinesData(horizontalLines: [
+                  if (bounds.min < 0 && bounds.max > 0)
+                    HorizontalLine(y: 0, color: palette.muted.withValues(alpha: 0.5), strokeWidth: 1),
+                ]),
                 lineBarsData: [
                   LineChartBarData(
                     spots: spots,
                     isCurved: true,
                     preventCurveOverShooting: true, // the line must not show a balance that never was
-                    color: palette.gold,
-                    barWidth: 2,
+                    gradient: LinearGradient(colors: [palette.gold.withValues(alpha: 0.6), palette.gold]),
+                    barWidth: 2.5,
                     isStrokeCapRound: true,
+                    shadow: Shadow(color: AppColors.gold.withValues(alpha: 0.4), blurRadius: 8),
                     dotData: FlDotData(
-                      show: spots.length <= 15,
+                      // Only the days the figures below name, and today at the end of the line.
+                      checkToShowDot: (spot, _) => spot.x == high || spot.x == low || spot.x == last,
                       getDotPainter: (spot, percent, barData, index) => FlDotCirclePainter(
-                        radius: 4,
+                        radius: spot.x == last ? 5 : 4,
                         color: palette.gold,
                         strokeWidth: 2,
                         strokeColor: palette.raised,
@@ -299,7 +427,7 @@ class _ChartSectionState extends ConsumerState<ChartSection> {
                       show: true,
                       gradient: LinearGradient(
                         colors: [
-                          AppColors.gold.withValues(alpha: 0.2),
+                          AppColors.gold.withValues(alpha: 0.28),
                           AppColors.gold.withValues(alpha: 0),
                         ],
                         begin: Alignment.topCenter,
@@ -309,145 +437,151 @@ class _ChartSectionState extends ConsumerState<ChartSection> {
                   ),
                 ],
                 lineTouchData: LineTouchData(
-                  touchTooltipData: LineTouchTooltipData(
-                    getTooltipColor: (_) => palette.raised,
-                    tooltipBorder: BorderSide(color: palette.line),
-                    getTooltipItems: (touchedSpots) {
-                      return touchedSpots.map((spot) {
-                        final amount = spot.y;
-                        final date = widget.netWorthData[spot.x.toInt()].date;
-                        final dateStr = '${date.day}/${date.month}/${date.year}';
-                        return LineTooltipItem(
-                          'Account net worth\n$dateStr\n${CurrencyFormatter.format(amount, currency)}',
-                          Theme.of(context).textTheme.labelMedium!.copyWith(color: palette.ink),
-                        );
-                      }).toList();
-                    },
-                  ),
+                  touchSpotThreshold: 40,
+                  touchCallback: (event, response) {
+                    final spot = event.isInterestedForInteractions ? response?.lineBarSpots?.firstOrNull : null;
+                    final touched = spot?.x.round();
+                    if (touched == _day) return;
+                    if (touched != null) HapticFeedback.selectionClick();
+                    setState(() => _day = touched);
+                  },
+                  getTouchedSpotIndicator: (_, indexes) => [
+                    for (final _ in indexes)
+                      TouchedSpotIndicatorData(
+                        FlLine(color: palette.muted, strokeWidth: 1),
+                        FlDotData(
+                          getDotPainter: (spot, percent, barData, index) => FlDotCirclePainter(
+                            radius: 6,
+                            color: palette.gold,
+                            strokeWidth: 3,
+                            strokeColor: palette.raised,
+                          ),
+                        ),
+                      ),
+                  ],
+                  // The headline above reads out the day, where the finger does not cover it.
+                  touchTooltipData: LineTouchTooltipData(getTooltipItems: (spots) => [for (final _ in spots) null]),
                 ),
               ),
             ),
           ),
         ),
+        const SizedBox(height: 16),
+        _figures([
+          _figure('Highest', _money(data[high].amount), note: day.format(data[high].date)),
+          _figure('Lowest', _money(data[low].amount), note: day.format(data[low].date)),
+        ]),
       ],
     );
   }
 
   // 2. Monthly Income vs Expenses (Bar Chart)
   Widget _buildBarChart() {
-    if (widget.monthlyData.isEmpty) {
+    final data = widget.monthlyData;
+    if (data.isEmpty) {
       return const EmptyState('No comparison data.');
     }
 
     final palette = AppPalette.of(context);
-    final authState = ref.read(authProvider);
-    final currency = authState.profile?.preferredCurrency ?? 'USD';
-
-    final incomeColor = palette.incomeMark;
-    final expenseColor = palette.expenseMark;
 
     double maxVal = 0.0;
-    for (var d in widget.monthlyData) {
+    for (var d in data) {
       if (d.income > maxVal) maxVal = d.income;
       if (d.expense > maxVal) maxVal = d.expense;
     }
     if (maxVal == 0) maxVal = 100;
     final yInterval = mathMax(1.0, (maxVal / 4).roundToDouble());
+    final top = maxVal * 1.15;
 
-    final barGroups = List.generate(widget.monthlyData.length, (i) {
-      final data = widget.monthlyData[i];
-      return BarChartGroupData(
-        x: i,
-        barRods: [
-          BarChartRodData(
-            toY: data.income,
-            color: incomeColor,
-            width: 8,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(4)),
-          ),
-          BarChartRodData(
-            toY: data.expense,
-            color: expenseColor,
-            width: 8,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(4)),
-          ),
-        ],
-      );
-    });
+    final shown = (_month ?? data.length - 1).clamp(0, data.length - 1);
+    final month = data[shown];
+    final saved = month.income - month.expense;
+
+    // Finished months only: the running one would pull the average down.
+    final past = [for (final d in data.take(data.length - 1)) if (d.expense > 0) d.expense];
+    final average = past.isEmpty ? null : past.reduce((a, b) => a + b) / past.length;
+
+    String? against(double now, double before, String name) {
+      if (before <= 0) return null;
+      final percent = ((now - before) / before * 100).round();
+      return percent == 0 ? 'Same as $name' : '${percent.abs()}% ${percent > 0 ? 'more' : 'less'} than $name';
+    }
+
+    final before = shown > 0 ? data[shown - 1] : null;
 
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // Legend Header Row
-        Padding(
-          padding: const EdgeInsets.only(bottom: 8),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Container(width: 8, height: 8, decoration: BoxDecoration(color: incomeColor, shape: BoxShape.circle)),
-              const SizedBox(width: 4),
-              Text('Income', style: _axisStyle),
-              const SizedBox(width: 16),
-              Container(width: 8, height: 8, decoration: BoxDecoration(color: expenseColor, shape: BoxShape.circle)),
-              const SizedBox(width: 4),
-              Text('Expenses', style: _axisStyle),
-            ],
-          ),
+        _headline(
+          '${saved < 0 ? 'Overspent' : 'Saved'} in ${month.month}',
+          saved.abs(),
+          'Tap a month to see its figures',
+          pill: month.income > 0
+              ? StatusPill(
+                  '${(saved.abs() / month.income * 100).round()}% of income',
+                  icon: saved < 0 ? Icons.arrow_downward : Icons.arrow_upward,
+                  color: saved < 0 ? palette.expense : palette.income,
+                )
+              : null,
         ),
-        Expanded(
+        const SizedBox(height: 16),
+        _figures([
+          _figure('Income', _money(month.income),
+              mark: palette.incomeMark, note: before == null ? null : against(month.income, before.income, before.month)),
+          _figure('Expenses', _money(month.expense),
+              mark: palette.expenseMark,
+              note: before == null ? null : against(month.expense, before.expense, before.month)),
+        ]),
+        const SizedBox(height: 16),
+        SizedBox(
+          height: 200,
           child: BarChart(
+            swapAnimationDuration: _settle,
             BarChartData(
-              maxY: maxVal * 1.15,
-              barGroups: barGroups,
+              maxY: top,
+              barGroups: [
+                for (final (i, d) in data.indexed)
+                  BarChartGroupData(
+                    x: i,
+                    barsSpace: 2,
+                    barRods: [
+                      for (final (amount, color) in [(d.income, palette.incomeMark), (d.expense, palette.expenseMark)])
+                        BarChartRodData(
+                          // One month after the other.
+                          toY: amount * _drawn(0.4 * i / data.length, 0.6 + 0.4 * (i + 1) / data.length),
+                          color: color.withValues(alpha: i == shown ? 1 : 0.5),
+                          width: 12,
+                          borderRadius: const BorderRadius.vertical(top: Radius.circular(4)),
+                          backDrawRodData: BackgroundBarChartRodData(
+                            show: true,
+                            toY: top,
+                            color: i == shown ? palette.goldTint.withValues(alpha: 0.12) : Colors.transparent,
+                          ),
+                        ),
+                    ],
+                  ),
+              ],
               gridData: _grid(yInterval),
               titlesData: FlTitlesData(
-                show: true,
-                topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-                rightTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-                leftTitles: AxisTitles(
-                  axisNameWidget: Text(
-                    'Amount',
-                    style: _axisStyle,
-                  ),
-                  axisNameSize: _room(16),
-                  sideTitles: SideTitles(
-                    showTitles: true,
-                    reservedSize: _room(56),
-                    interval: yInterval,
-                    getTitlesWidget: (value, meta) {
-                      final bounds = (min: meta.min, max: meta.max);
-                      if (axisEndIsCrowded(value, bounds, meta.appliedInterval)) return const SizedBox();
-                      return SideTitleWidget(
-                        axisSide: meta.axisSide,
-                        child: Text(
-                          chartAxisLabel(value, bounds, meta.appliedInterval, currency),
-                          style: _axisStyle,
-                        ),
-                      );
-                    },
-                  ),
-                ),
+                topTitles: _noTitles,
+                rightTitles: _noTitles,
+                leftTitles: _amountTitles(yInterval),
                 bottomTitles: AxisTitles(
-                  axisNameWidget: Padding(
-                    padding: const EdgeInsets.only(top: 4),
-                    child: Text(
-                      'Month',
-                      style: _axisStyle,
-                    ),
-                  ),
-                  axisNameSize: _room(20),
                   sideTitles: SideTitles(
                     showTitles: true,
                     reservedSize: _room(24),
                     getTitlesWidget: (value, meta) {
                       final idx = value.toInt();
-                      if (idx < 0 || idx >= widget.monthlyData.length) {
+                      if (idx < 0 || idx >= data.length) {
                         return const SizedBox();
                       }
                       return Padding(
                         padding: const EdgeInsets.only(top: 4),
                         child: Text(
-                          widget.monthlyData[idx].month,
-                          style: _axisStyle,
+                          data[idx].month,
+                          style: idx == shown
+                              ? _axisStyle?.copyWith(color: palette.gold, fontWeight: FontWeight.w600)
+                              : _axisStyle,
                         ),
                       );
                     },
@@ -455,22 +589,29 @@ class _ChartSectionState extends ConsumerState<ChartSection> {
                 ),
               ),
               borderData: _baseline,
+              extraLinesData: ExtraLinesData(horizontalLines: [
+                if (average != null)
+                  HorizontalLine(y: average, color: palette.muted, strokeWidth: 1.5, dashArray: const [6, 4]),
+              ]),
               barTouchData: BarTouchData(
-                touchTooltipData: BarTouchTooltipData(
-                  getTooltipColor: (_) => palette.raised,
-                  tooltipBorder: BorderSide(color: palette.line),
-                  getTooltipItem: (group, groupIndex, rod, rodIndex) {
-                    final valType = rodIndex == 0 ? 'Income' : 'Expense';
-                    return BarTooltipItem(
-                      '$valType\n${CurrencyFormatter.format(rod.toY, currency)}',
-                      Theme.of(context).textTheme.labelMedium!.copyWith(color: palette.ink),
-                    );
-                  },
-                ),
+                allowTouchBarBackDraw: true, // anywhere in the month's column
+                touchExtraThreshold: const EdgeInsets.symmetric(horizontal: 8),
+                touchCallback: (event, response) {
+                  final touched = response?.spot?.touchedBarGroupIndex;
+                  if (touched == null || touched == shown) return;
+                  HapticFeedback.selectionClick();
+                  setState(() => _month = touched);
+                },
+                touchTooltipData: BarTouchTooltipData(getTooltipItem: (_, __, ___, ____) => null),
               ),
             ),
           ),
         ),
+        if (average != null) ...[
+          const SizedBox(height: 8),
+          Text('- - -  Average spending of past months: ${_money(average)}',
+              textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodySmall),
+        ],
       ],
     );
   }
@@ -478,53 +619,43 @@ class _ChartSectionState extends ConsumerState<ChartSection> {
   // 3. Category Spending (Donut Chart)
   Widget _buildPieChart() {
     final palette = AppPalette.of(context);
-    final activeCategories = _isIncomePie ? widget.incomeCategoryData : widget.categoryData;
-    final activePersons = _isIncomePie ? widget.personIncomeCategoryData : widget.personCategoryData;
-    // An empty half only needs room for its sentence.
-    int share(List<Object> own, List<Object> other) => own.isNotEmpty && other.isEmpty ? 2 : 1;
+    final parts = [
+      ('Categories', _isIncomePie ? widget.incomeCategoryData : widget.categoryData),
+      ('Persons', _isIncomePie ? widget.personIncomeCategoryData : widget.personCategoryData),
+    ].where((part) => part.$2.isNotEmpty).toList();
+
+    void show(bool income) {
+      if (_isIncomePie == income) return;
+      setState(() => _isIncomePie = income);
+      _play();
+    }
 
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         // Income vs Expense Segmented Control for Categories
         SegmentTrack([
-          (
-            label: 'Expenses',
-            selected: !_isIncomePie,
-            color: palette.expense,
-            onTap: () => setState(() => _isIncomePie = false),
-          ),
-          (
-            label: 'Income',
-            selected: _isIncomePie,
-            color: palette.income,
-            onTap: () => setState(() => _isIncomePie = true),
-          ),
+          (label: 'Expenses', selected: !_isIncomePie, color: palette.expense, onTap: () => show(false)),
+          (label: 'Income', selected: _isIncomePie, color: palette.income, onTap: () => show(true)),
         ]),
         const SizedBox(height: 16),
-
-        // The two pie charts side by side
-        Expanded(
-          child: Row(
-            children: [
-              // 1. Categories Pie Chart
-              Expanded(
-                flex: share(activeCategories, activePersons),
-                child: _half('Categories', activeCategories, 'No data', _buildSinglePie),
-              ),
-              const VerticalDivider(width: 16),
-              // 2. Persons Pie Chart
-              Expanded(
-                flex: share(activePersons, activeCategories),
-                child: _half('Persons', activePersons, 'No P2P data', _buildSinglePie),
-              ),
-            ],
+        if (parts.isEmpty) EmptyState(_isIncomePie ? 'No income this month.' : 'No expenses this month.'),
+        for (final (i, (title, data)) in parts.indexed) ...[
+          if (i > 0) const Divider(height: 32),
+          _Breakdown(
+            key: ValueKey('$title $_isIncomePie'),
+            title: title,
+            data: data,
+            drawn: _drawn(),
+            settle: _settle,
+            money: _money,
           ),
-        ),
+        ],
       ],
     );
   }
 
-  /// One titled half of the categories tab.
+  /// One titled half of the categories tab's data table.
   Widget _half(String title, List<CategorySpending> data, String empty, Widget Function(List<CategorySpending>) build) {
     final text = Theme.of(context).textTheme;
     return Column(
@@ -532,71 +663,6 @@ class _ChartSectionState extends ConsumerState<ChartSection> {
         Text(title, style: text.labelMedium),
         const SizedBox(height: 4),
         Expanded(child: data.isEmpty ? Center(child: Text(empty, style: text.bodySmall)) : build(data)),
-      ],
-    );
-  }
-
-  Color _sliceColor(CategorySpending item) =>
-      Color(int.tryParse('0xFF${item.colorHex.replaceAll("#", "")}') ?? 0xFF757575);
-
-  Widget _buildSinglePie(List<CategorySpending> data) {
-    return Row(
-      children: [
-        // Pie Chart Circle
-        SizedBox(
-          width: 64,
-          child: PieChart(
-            PieChartData(
-              sections: List.generate(data.length, (i) {
-                final item = data[i];
-                final showTitle = item.percentage > 15.0;
-                return PieChartSectionData(
-                  color: _sliceColor(item),
-                  value: item.amount,
-                  title: showTitle ? '${item.percentage.toStringAsFixed(0)}%' : '',
-                  radius: 20,
-                  titleStyle: _axisStyle?.copyWith(fontWeight: FontWeight.w600, color: Colors.white),
-                );
-              }),
-              sectionsSpace: 2,
-              centerSpaceRadius: 12,
-              borderData: FlBorderData(show: false),
-            ),
-          ),
-        ),
-        const SizedBox(width: 8),
-        // Legends with a scroll view to prevent overflow
-        Expanded(
-          child: SingleChildScrollView(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                for (final item in data.take(4))
-                  Row(
-                    children: [
-                      Container(
-                        width: 8,
-                        height: 8,
-                        decoration: BoxDecoration(color: _sliceColor(item), shape: BoxShape.circle),
-                      ),
-                      const SizedBox(width: 4),
-                      Expanded(
-                        child: Text(
-                          item.categoryName,
-                          overflow: TextOverflow.ellipsis,
-                          style: _axisStyle?.copyWith(color: AppPalette.of(context).ink),
-                        ),
-                      ),
-                      const SizedBox(width: 4),
-                      Text('${item.percentage.toStringAsFixed(0)}%', style: _axisStyle),
-                    ],
-                  ),
-                if (data.length > 4) Text('+ ${data.length - 4} more', style: _axisStyle),
-              ],
-            ),
-          ),
-        ),
       ],
     );
   }
@@ -687,4 +753,185 @@ class _ChartSectionState extends ConsumerState<ChartSection> {
 
   // Math utils
   double mathMax(double a, double b) => a > b ? a : b;
+}
+
+/// A ring of shares with its total in the middle, and under it every share by name, amount and percentage.
+/// Touching a share, on the ring or in the list, lifts it and reads it out in the middle.
+class _Breakdown extends StatefulWidget {
+  const _Breakdown({
+    super.key,
+    required this.title,
+    required this.data,
+    required this.drawn,
+    required this.settle,
+    required this.money,
+  });
+
+  final String title;
+  final List<CategorySpending> data;
+  final double drawn;
+  final Duration settle;
+  final String Function(double) money;
+
+  @override
+  State<_Breakdown> createState() => _BreakdownState();
+}
+
+class _BreakdownState extends State<_Breakdown> {
+  int? _picked;
+  bool _all = false;
+
+  static Color _color(CategorySpending item) =>
+      Color(int.tryParse('0xFF${item.colorHex.replaceAll("#", "")}') ?? 0xFF757575);
+
+  void _pick(int? index) {
+    if (index == _picked) return;
+    HapticFeedback.selectionClick();
+    setState(() => _picked = index);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final palette = AppPalette.of(context);
+    final data = widget.data;
+    final drawn = widget.drawn;
+    final total = data.fold(0.0, (sum, item) => sum + item.amount);
+
+    // More than eight slices cannot be told apart, so the smallest share one.
+    final rest = data.length > 8 ? data.sublist(7) : const <CategorySpending>[];
+    final slices = rest.isEmpty
+        ? data
+        : [
+            ...data.take(7),
+            CategorySpending(
+              categoryName: '${rest.length} others',
+              amount: rest.fold(0.0, (sum, item) => sum + item.amount),
+              percentage: rest.fold(0.0, (sum, item) => sum + item.percentage),
+              colorHex: '757575',
+            ),
+          ];
+    final rows = _all ? data : slices;
+    final picked = _picked == null || _picked! >= slices.length ? null : slices[_picked!];
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(widget.title, style: text.titleSmall),
+        const SizedBox(height: 8),
+        SizedBox(
+          height: 184,
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              PieChart(
+                swapAnimationDuration: widget.settle,
+                PieChartData(
+                  startDegreeOffset: -90,
+                  centerSpaceRadius: 60,
+                  sectionsSpace: slices.length > 1 ? 2 : 0,
+                  borderData: FlBorderData(show: false),
+                  sections: [
+                    for (final (i, item) in slices.indexed)
+                      PieChartSectionData(
+                        value: item.amount * drawn,
+                        color: _color(item).withValues(alpha: picked == null || i == _picked ? 1 : 0.35),
+                        radius: i == _picked ? 30 : 22,
+                        showTitle: false,
+                      ),
+                    // The part of the ring that is still to be drawn.
+                    if (drawn < 1)
+                      PieChartSectionData(
+                          value: total * (1 - drawn), color: Colors.transparent, radius: 22, showTitle: false),
+                  ],
+                  pieTouchData: PieTouchData(
+                    touchCallback: (event, response) {
+                      if (event is! FlTapUpEvent) return;
+                      final index = response?.touchedSection?.touchedSectionIndex ?? -1;
+                      _pick(index < 0 || index >= slices.length || index == _picked ? null : index);
+                    },
+                  ),
+                ),
+              ),
+              IgnorePointer(
+                child: SizedBox(
+                  width: 104,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(picked?.categoryName ?? 'Total',
+                          maxLines: 1, overflow: TextOverflow.ellipsis, style: text.labelMedium),
+                      Semantics(
+                        label: widget.money(picked?.amount ?? total),
+                        excludeSemantics: true,
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(widget.money((picked?.amount ?? total) * drawn), style: text.titleMedium),
+                        ),
+                      ),
+                      if (picked != null) Text('${picked.percentage.toStringAsFixed(1)}%', style: text.labelMedium),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 8),
+        for (final (i, item) in rows.indexed)
+          _row(item, mathMin(i, slices.length - 1), palette, text),
+        if (rest.isNotEmpty)
+          TextButton(
+            onPressed: () => setState(() => _all = !_all),
+            child: Text(_all ? 'Show less' : 'Show all ${data.length}'),
+          ),
+      ],
+    );
+  }
+
+  static int mathMin(int a, int b) => a < b ? a : b;
+
+  Widget _row(CategorySpending item, int slice, AppPalette palette, TextTheme text) => InkWell(
+        borderRadius: BorderRadius.circular(8),
+        onTap: () => _pick(slice == _picked ? null : slice),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          child: Column(
+            children: [
+              Row(
+                children: [
+                  Container(
+                    width: 10,
+                    height: 10,
+                    decoration: BoxDecoration(color: _color(item), shape: BoxShape.circle),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      item.categoryName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: slice == _picked ? text.titleSmall : text.bodyMedium,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Text(widget.money(item.amount), style: text.titleSmall),
+                  SizedBox(
+                    width: MediaQuery.textScalerOf(context).scale(40),
+                    child: Text('${item.percentage.toStringAsFixed(0)}%', textAlign: TextAlign.end, style: text.bodySmall),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              ExcludeSemantics(
+                child: LinearProgressIndicator(
+                  value: (item.percentage / 100 * widget.drawn).clamp(0.0, 1.0),
+                  color: _color(item),
+                  borderRadius: BorderRadius.circular(4),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
 }

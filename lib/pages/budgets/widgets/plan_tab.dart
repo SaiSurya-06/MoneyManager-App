@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'allocation_meter.dart';
 import 'budget_guide.dart';
 import 'financial_info.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -107,6 +108,34 @@ class _PlanTabState extends ConsumerState<PlanTab> {
                   ),
                 ),
                 const SizedBox(height: 12), // 24 with the empty space around the info button
+
+                if (state.income > 0) ...[
+                  Text('Allocation', style: text.titleMedium),
+                  const SizedBox(height: 8),
+                  GlassmorphismCard(
+                    child: Column(
+                      spacing: 16,
+                      children: [
+                        AllocationMeter(
+                          title: 'Planned income',
+                          capLabel: 'Total',
+                          allocatedMinor: state.allocatedMinor(),
+                          capMinor: (state.income * 100).round(),
+                        ),
+                        const Divider(height: 1),
+                        for (final group in PlanningState.groups)
+                          if (state.shareOf(group) > 0 || state.allocatedMinor(group) > 0)
+                            AllocationMeter(
+                              title: group,
+                              capLabel: 'Cap',
+                              allocatedMinor: state.allocatedMinor(group),
+                              capMinor: state.capMinor(group),
+                            ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                ],
 
                 // 3. Category Budgets Inputs
                 FinancialLabel(FinancialMetric.category, label: 'Category limits', style: text.titleMedium),
@@ -243,7 +272,13 @@ class _PlanTabState extends ConsumerState<PlanTab> {
                 text: val > 0 ? val.toStringAsFixed(0) : '',
               );
             }
-            final name = Text(item.name, style: text.titleSmall, maxLines: 2, overflow: TextOverflow.ellipsis);
+            final name = Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(item.name, style: text.titleSmall, maxLines: 2, overflow: TextOverflow.ellipsis),
+                Text(state.groupOf(item.name), style: text.bodySmall),
+              ],
+            );
             final actions = [
               IconButton(
                 icon: const Icon(Icons.edit, size: 20),
@@ -461,7 +496,7 @@ class _PlanTabState extends ConsumerState<PlanTab> {
                     value: selectedGroup,
                     style: Theme.of(context).textTheme.dropdown,
                     decoration: const InputDecoration(labelText: 'Group / Allocation'),
-                    items: ['Needs', 'Wants', 'Savings', 'Investments']
+                    items: PlanningState.groups
                         .map((grp) => DropdownMenuItem(value: grp, child: MenuText(grp)))
                         .toList(),
                     onChanged: (val) {

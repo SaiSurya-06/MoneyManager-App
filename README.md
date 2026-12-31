@@ -8,7 +8,7 @@ A personal finance app for Android that keeps your money records on your phone a
 
 ## New in version 1.1.5
 
-- Credit cards show the billed amount first, a budget check before saving, a new Quick add and an unlock animation.
+- Credit cards show the billed amount first, a budget check before saving, a new Quick add, an unlock animation, animated Dashboard charts and a budget planner that shows what is left to allocate.
 
 ## New in version 1.1.4
 
