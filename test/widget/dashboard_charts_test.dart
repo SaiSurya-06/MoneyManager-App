@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:money_manager/pages/dashboard/widgets/chart_section.dart';
+import 'package:money_manager/pages/dashboard/widgets/summary_cards.dart';
 import 'package:money_manager/providers/analytics_provider.dart';
 import 'package:money_manager/providers/auth_provider.dart';
 
@@ -60,6 +61,17 @@ void main() {
     await tester.pumpAndSettle();
     expect(spots(tester), 3);
     expect(find.textContaining('100.0%'), findsOneWidget, reason: '1000 to 2000');
+  });
+
+  testWidgets('an exact net worth stays covered until the PIN check', (tester) async {
+    await pump(tester);
+    expect(find.text('••••••'), findsNWidgets(3));
+    expect(find.textContaining('2,000.00'), findsNothing);
+    ProviderScope.containerOf(tester.element(find.byType(ChartSection))).read(netWorthVisibleProvider.notifier).state =
+        true;
+    await tester.pumpAndSettle();
+    expect(find.text('••••••'), findsNothing);
+    expect(find.textContaining('2,000.00'), findsOneWidget);
   });
 
   testWidgets('Monthly opens on the running month and shows what was saved', (tester) async {

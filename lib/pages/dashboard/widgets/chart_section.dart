@@ -14,6 +14,7 @@ import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/money.dart';
 import '../../../core/utils/motion.dart';
 import '../../../theme/app_theme.dart';
+import 'summary_cards.dart' show netWorthVisibleProvider;
 
 /// Axis limits that always contain the whole line, also when every value is negative (#106).
 @visibleForTesting
@@ -149,11 +150,16 @@ class _ChartSectionState extends ConsumerState<ChartSection> with SingleTickerPr
   String _money(double v) =>
       CurrencyFormatter.format(v, _currency, locale: _currency == 'INR' ? 'en_IN' : null);
 
+  /// An exact net worth stays covered until the eye button above has checked the PIN.
+  bool _worthVisible = false;
+  String _worth(double v) => _worthVisible ? _money(v) : '••••••';
+
   String _compact(double v) =>
       CurrencyFormatter.formatCompactMinorUnits(Money.fromMajorUnits(v, _currency).minorUnits, _currency);
 
   @override
   Widget build(BuildContext context) {
+    _worthVisible = ref.watch(netWorthVisibleProvider);
     if (widget.isLoading) {
       return const GlassmorphismCard(
         child: SkeletonLoader(height: 224, borderRadius: 12),
@@ -263,19 +269,20 @@ class _ChartSectionState extends ConsumerState<ChartSection> with SingleTickerPr
       };
 
   /// The figure a chart is about, above it: it follows the finger, and counts up on the entrance.
-  Widget _headline(String label, double amount, String caption, {Widget? pill}) {
+  Widget _headline(String label, double amount, String caption, {Widget? pill, String Function(double)? format}) {
     final text = Theme.of(context).textTheme;
+    final show = format ?? _money;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(label, style: text.labelMedium),
         const SizedBox(height: 4),
         Semantics(
-          label: _money(amount),
+          label: show(amount),
           excludeSemantics: true,
           child: FittedBox(
             fit: BoxFit.scaleDown,
-            child: Text(_money(amount * _drawn(0, 0.8)), style: text.headlineMedium),
+            child: Text(show(amount * _drawn(0, 0.8)), style: text.headlineMedium),
           ),
         ),
         const SizedBox(height: 4),
@@ -344,7 +351,10 @@ class _ChartSectionState extends ConsumerState<ChartSection> with SingleTickerPr
 
     final shown = (_day ?? last).clamp(0, last);
     final change = data[shown].amount - data.first.amount;
-    final share = data.first.amount == 0 ? '' : ' (${(change / data.first.amount.abs() * 100).abs().toStringAsFixed(1)}%)';
+    final share = [
+      if (_worthVisible) '${change > 0 ? '+' : ''}${_compact(change)}',
+      if (data.first.amount != 0) '${(change / data.first.amount.abs() * 100).abs().toStringAsFixed(1)}%',
+    ].join(' · ');
     final day = DateFormat('d MMM');
 
     return Column(
@@ -354,10 +364,11 @@ class _ChartSectionState extends ConsumerState<ChartSection> with SingleTickerPr
           'Account net worth',
           data[shown].amount,
           _day == null ? 'since ${day.format(data.first.date)}' : 'on ${day.format(data[shown].date)}',
+          format: _worth,
           pill: change == 0
               ? const StatusPill('No change')
               : StatusPill(
-                  '${change > 0 ? '+' : ''}${_compact(change)}$share',
+                  share.isEmpty ? (change > 0 ? 'Up' : 'Down') : share,
                   icon: change > 0 ? Icons.arrow_upward : Icons.arrow_downward,
                   color: change > 0 ? palette.income : palette.expense,
                 ),
@@ -468,8 +479,8 @@ class _ChartSectionState extends ConsumerState<ChartSection> with SingleTickerPr
         ),
         const SizedBox(height: 16),
         _figures([
-          _figure('Highest', _money(data[high].amount), note: day.format(data[high].date)),
-          _figure('Lowest', _money(data[low].amount), note: day.format(data[low].date)),
+          _figure('Highest', _worth(data[high].amount), note: day.format(data[high].date)),
+          _figure('Lowest', _worth(data[low].amount), note: day.format(data[low].date)),
         ]),
       ],
     );
@@ -696,7 +707,7 @@ class _ChartSectionState extends ConsumerState<ChartSection> with SingleTickerPr
           dense: true,
           contentPadding: EdgeInsets.zero,
           title: Text('Date: $dateStr', style: text.bodyMedium),
-          trailing: Text(CurrencyFormatter.format(point.amount, currency), style: text.titleSmall),
+          trailing: Text(_worth(point.amount), style: text.titleSmall),
         );
       });
     } else if (_activeTab == 1) {
