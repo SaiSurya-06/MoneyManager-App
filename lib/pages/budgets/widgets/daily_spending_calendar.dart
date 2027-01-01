@@ -248,7 +248,8 @@ class _DailySpendingCalendarState extends ConsumerState<DailySpendingCalendar> {
   ) {
     final text = Theme.of(context).textTheme;
     final palette = AppPalette.of(context);
-    final remaining = summary.remainingMinor;
+    final everyday = summary.essentialsBudgetMinor > 0;
+    final remaining = summary.everydayLeftMinor; // the whole month's figures when no Essentials are kept aside
     String format(int minor) => CurrencyFormatter.format(
           minor / 100,
           currency,
@@ -270,23 +271,33 @@ class _DailySpendingCalendarState extends ConsumerState<DailySpendingCalendar> {
           const SizedBox(height: 8),
           FinancialGrid([
             if (hasBudget)
-              FinancialValue(FinancialMetric.monthlyBudget, format(summary.totalBudgetMinor)),
-            FinancialValue(FinancialMetric.eligibleSpending, format(summary.totalSpentMinor)),
+              FinancialValue(everyday ? FinancialMetric.everydayBudget : FinancialMetric.monthlyBudget,
+                  format(summary.everydayBudgetMinor)),
+            FinancialValue(everyday ? FinancialMetric.everydaySpending : FinancialMetric.eligibleSpending,
+                format(summary.everydaySpentMinor)),
             if (hasBudget)
               FinancialValue(
-                remaining < 0 ? FinancialMetric.exceeded : FinancialMetric.remainingBudget,
+                remaining < 0
+                    ? FinancialMetric.exceeded
+                    : everyday
+                        ? FinancialMetric.everydayLeft
+                        : FinancialMetric.remainingBudget,
                 format(remaining.abs()),
                 style: remaining < 0 ? text.titleMedium?.copyWith(color: palette.expense) : null,
               ),
+            if (everyday) ...[
+              FinancialValue(FinancialMetric.essentialsBudget, format(summary.essentialsBudgetMinor)),
+              FinancialValue(FinancialMetric.monthlyBudget, format(summary.totalBudgetMinor)),
+            ],
           ]),
           if (hasBudget) ...[
             const SizedBox(height: 4),
             LinearProgressIndicator(
-              value: (summary.totalSpentMinor / summary.totalBudgetMinor)
+              value: (summary.everydaySpentMinor / summary.everydayBudgetMinor)
                   .clamp(0.0, 1.0),
               semanticsLabel: 'Monthly spending progress',
               semanticsValue:
-                  '${format(summary.totalSpentMinor)} spent of ${format(summary.totalBudgetMinor)}',
+                  '${format(summary.everydaySpentMinor)} spent of ${format(summary.everydayBudgetMinor)}',
               color: remaining < 0 ? palette.expense : null,
               borderRadius: BorderRadius.circular(4),
             ),
@@ -537,8 +548,7 @@ class _DailySpendingCalendarState extends ConsumerState<DailySpendingCalendar> {
                 if (!day.isFuture && hasBudget) ...[
                   FinancialValue(
                     FinancialMetric.remainingDay,
-                    CurrencyFormatter.format(
-                        day.available - day.actualSpent, currency),
+                    CurrencyFormatter.format(day.remainingMinor / 100, currency),
                     style: text.displaySmall?.copyWith(color: day.isOverBudget ? palette.expense : null),
                   ),
                   const SizedBox(height: 8),
@@ -576,6 +586,10 @@ class _DailySpendingCalendarState extends ConsumerState<DailySpendingCalendar> {
                               : null,
                           CurrencyFormatter.format(day.actualSpent, currency),
                           color: palette.expense),
+                      if (day.essentialsSpentMinor > 0)
+                        _buildBreakdownRow(
+                            FinancialMetric.essentials,
+                            CurrencyFormatter.format(day.essentialsSpent, currency)),
                       if (!day.isFuture &&
                           hasBudget &&
                           day.date.day <

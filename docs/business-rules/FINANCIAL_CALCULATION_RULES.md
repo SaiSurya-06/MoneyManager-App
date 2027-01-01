@@ -33,6 +33,9 @@ $$\text{availableCreditMinor} = \text{limitAmountMinor} - \max(0, -\text{balance
 
 ### 2.4 Money Map Daily Budget & Rollover
 For month with $D$ total days and total monthly budget $B_{\text{minor}}$:
+
+Essentials (Needs) category budgets are kept aside for bills such as rent. In the overall view $B_{\text{minor}}$ below is the monthly budget minus those budgets, and spending within an Essentials budget is left out of $\text{spent}(d)$; only the part above it counts. Monthly totals still include every bill. When nothing but Essentials is budgeted, the whole budget is spread.
+
 1. Base daily allowance for day $d \in [1, D]$:
    $$\text{baseDaily} = B_{\text{minor}} \mathbin{/\!\!/} D$$
    $$\text{remainder} = B_{\text{minor}} \pmod D$$

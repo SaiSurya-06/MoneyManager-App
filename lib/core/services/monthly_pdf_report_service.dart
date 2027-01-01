@@ -114,7 +114,7 @@ class BudgetReportFigures {
   /// What one day spent above what it still had. A deficit carried in from earlier days is
   /// not that day's overspend.
   static int ownOverspendMinor(DailyBudgetDay day) =>
-      day.actualSpentMinor - (day.availableMinor > 0 ? day.availableMinor : 0);
+      day.actualSpentMinor - day.essentialsSpentMinor - (day.availableMinor > 0 ? day.availableMinor : 0);
 
   static BudgetReportFigures compute({
     required List<Transaction> transactions,
@@ -836,6 +836,7 @@ class MonthlyPdfReportService {
       month: month,
       monthlyBudgetMinor: totalPlannedMinor,
       transactions: figures.comparedRows, // the spending the summary compares, nothing else
+      essentials: DailySpendingCalculator.essentialsOf(budgets), // as on the Money Map
     );
 
     int underDays = 0;

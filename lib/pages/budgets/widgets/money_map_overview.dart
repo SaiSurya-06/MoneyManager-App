@@ -54,13 +54,14 @@ class MoneyMapOverview extends StatelessWidget {
             ? 'Planned spending'
             : 'Month-end balance';
     final displayAmount = futureMonth ? summary.totalBudgetMinor : headline;
-    final exceeded = summary.remainingMinor < 0;
+    final everyday = summary.essentialsBudgetMinor > 0;
+    final exceeded = summary.everydayLeftMinor < 0; // the whole month's figures when no Essentials are kept aside
     // A capped headline is the month's deficit, not today's, so no daily recovery.
     final recovery = today != null && overspent && !capped
         ? BudgetRecoveryProjection.project(summary)
         : null;
     final progress = hasBudget
-        ? (summary.totalSpentMinor / summary.totalBudgetMinor).clamp(0.0, 1.0)
+        ? (summary.everydaySpentMinor / summary.everydayBudgetMinor).clamp(0.0, 1.0)
         : null;
 
     final lead = hasBudget ? _format(displayAmount) : 'No spending budget';
@@ -141,9 +142,11 @@ class MoneyMapOverview extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     FinancialGrid([
-                      FinancialValue(FinancialMetric.eligibleSpending, _format(summary.totalSpentMinor),
+                      FinancialValue(everyday ? FinancialMetric.everydaySpending : FinancialMetric.eligibleSpending,
+                          _format(summary.everydaySpentMinor),
                           style: text.titleLarge),
-                      FinancialValue(FinancialMetric.monthlyBudget, _format(summary.totalBudgetMinor),
+                      FinancialValue(everyday ? FinancialMetric.everydayBudget : FinancialMetric.monthlyBudget,
+                          _format(summary.everydayBudgetMinor),
                           style: text.titleLarge),
                     ]),
                     if (progress != null) ...[
@@ -154,21 +157,29 @@ class MoneyMapOverview extends StatelessWidget {
                         borderRadius: BorderRadius.circular(4),
                         semanticsLabel: 'Monthly spending progress',
                         semanticsValue:
-                            '${_format(summary.totalSpentMinor)} spent of ${_format(summary.totalBudgetMinor)}',
+                            '${_format(summary.everydaySpentMinor)} spent of ${_format(summary.everydayBudgetMinor)}',
                       ),
                       const SizedBox(height: 8),
                     ],
                     FinancialGrid([
                       if (progress != null)
                         FinancialValue(
-                          exceeded ? FinancialMetric.exceeded : FinancialMetric.remainingBudget,
-                          _format(summary.remainingMinor.abs()),
+                          exceeded
+                              ? FinancialMetric.exceeded
+                              : everyday
+                                  ? FinancialMetric.everydayLeft
+                                  : FinancialMetric.remainingBudget,
+                          _format(summary.everydayLeftMinor.abs()),
                           style: exceeded ? text.titleMedium?.copyWith(color: palette.expense) : null,
                         ),
+                      if (everyday) ...[
+                        FinancialValue(FinancialMetric.essentialsBudget, _format(summary.essentialsBudgetMinor)),
+                        FinancialValue(FinancialMetric.monthlyBudget, _format(summary.totalBudgetMinor)),
+                      ],
                       FinancialValue(FinancialMetric.plannedIncome, _format(incomeMinor)),
                       FinancialValue(FinancialMetric.allocatedIncome, _format(allocatedMinor)),
                       FinancialValue(FinancialMetric.unallocatedIncome, _format(incomeMinor - allocatedMinor)),
-                      if (!currentMonth && !futureMonth && hasBudget && !exceeded)
+                      if (!currentMonth && !futureMonth && hasBudget && summary.remainingMinor >= 0)
                         FinancialValue(FinancialMetric.savings, _format(summary.remainingMinor)),
                     ]),
                   ],
