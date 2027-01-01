@@ -101,7 +101,7 @@ class _PinSetupPageState extends ConsumerState<PinSetupPage> {
                     const SizedBox(height: 8),
                     Text(
                       authState.profiles.isEmpty
-                          ? 'Set up your secure offline profile to begin tracking your finances on-device.\n\n'
+                          ? 'Offline first: your money data stays on your phone. No internet needed.\n\n'
                               'New phone? After this step, connect Google Drive in Settings to bring your data back.'
                           : 'This adds another PIN. All profiles share the same accounts and transactions.',
                       style: text.bodyMedium?.copyWith(color: muted),

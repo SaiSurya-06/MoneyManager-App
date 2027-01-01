@@ -1068,6 +1068,14 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                       padding: EdgeInsets.zero,
                       child: Column(
                         children: [
+                          const ListTile(
+                            leading: IconTile(Icons.phone_android),
+                            title: Text('Works offline'),
+                            subtitle: Text(
+                              'Internet is used only for Google Drive backup, partner sync and the AI assistant, if you turn them on.',
+                            ),
+                          ),
+                          const Divider(height: 1, indent: 72),
                           ListTile(
                             leading: const IconTile(Icons.upload),
                             title: Text('backup_database'.tr(ref)),
