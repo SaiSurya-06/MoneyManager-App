@@ -71,12 +71,13 @@ void main() {
               .value,
           1);
 
-      await show(3850000, 1900000, essentials: 1850000); // all of it paid
+      await show(3950000, 1900000, essentials: 1850000); // all of it paid
       expect(find.text('Everyday budget'), findsOneWidget);
-      expect(find.text('₹20,000.00'), findsOneWidget);
-      expect(find.text('₹19,500.00'), findsOneWidget);
+      expect(find.text('₹21,000.00'), findsOneWidget);
+      expect(find.text('₹20,500.00'), findsOneWidget);
       expect(find.text('Essentials budget'), findsOneWidget);
-      expect(find.text('₹38,500.00'), findsOneWidget);
+      expect(find.text('₹18,500.00'), findsOneWidget);
+      expect(find.text('Monthly spending budget'), findsOneWidget);
 
       await show(0, 0);
       expect(find.text('No spending budget'), findsOneWidget);
