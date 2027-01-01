@@ -13,7 +13,7 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
 
-      Future<void> show(int budget, int spent) async {
+      Future<void> show(int budget, int spent, {int essentials = 0}) async {
         await tester.pumpWidget(MaterialApp(
           theme: dark ? AppTheme.darkTheme : AppTheme.lightTheme,
           builder: (context, child) => MediaQuery(
@@ -34,6 +34,7 @@ void main() {
                   totalBudgetMinor: budget,
                   totalSpentMinor: spent,
                   netRolloverBalanceMinor: -100,
+                  essentialsBudgetMinor: essentials,
                   totalDays: 1,
                   currentDay: 1,
                   days: [
@@ -69,6 +70,14 @@ void main() {
               )
               .value,
           1);
+
+      await show(3950000, 1900000, essentials: 1850000); // all of it paid
+      expect(find.text('Everyday budget'), findsOneWidget);
+      expect(find.text('₹21,000.00'), findsOneWidget);
+      expect(find.text('₹20,500.00'), findsOneWidget);
+      expect(find.text('Essentials budget'), findsOneWidget);
+      expect(find.text('₹18,500.00'), findsOneWidget);
+      expect(find.text('Monthly spending budget'), findsOneWidget);
 
       await show(0, 0);
       expect(find.text('No spending budget'), findsOneWidget);

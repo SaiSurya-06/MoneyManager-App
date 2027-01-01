@@ -521,6 +521,11 @@ void main() {
       expect(limit(income: 10000000), 3300000, reason: 'a plan not completed leaves the budgets in charge');
       expect(limit(), 3300000, reason: 'the SIP budget is money set aside, not a spending limit');
       expect(moneyMapLimitMinor(const [], planIncomeMinor: 10000000, needsPct: 50, wantsPct: 30), 8000000);
+      expect(
+          moneyMapLimitMinor(const [],
+              planIncomeMinor: 8965000, needsPct: 18500 / 89650 * 100, wantsPct: 20000 / 89650 * 100),
+          3850000,
+          reason: 'typed amounts come back to the paisa');
     });
 
     test('an SIP booked in a set-aside category is not spending against that limit', () {

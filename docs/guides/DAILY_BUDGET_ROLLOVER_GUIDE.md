@@ -9,6 +9,7 @@ The Money Map Daily Spending Calendar provides daily budget tracking with chrono
 
 1. **Base Daily Allowance**:
    $$\text{Base Allowance} = \frac{\text{Monthly Budget}}{\text{Total Days in Month}}$$
+   In the overall view, Essentials (Needs) category budgets are first taken out of the monthly budget, and bills paid from them do not use the allowance. Only spending above an Essentials budget does.
    Remainder minor units are distributed to earlier days so that $\sum \text{Base Allowance} = \text{Monthly Budget}$ exactly.
 
 2. **Daily Rollover Accumulation**:

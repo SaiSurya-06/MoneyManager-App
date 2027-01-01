@@ -19,8 +19,7 @@ const savingsBudgetGroups = {'Savings', 'Investments', 'Emergency'};
 int moneyMapLimitMinor(List<Budget> budgets,
     {int planIncomeMinor = 0, double needsPct = 0, double wantsPct = 0, bool planCompleted = false}) {
   if (planIncomeMinor > 0 && (planCompleted || budgets.isEmpty)) {
-    final basisPoints = ((needsPct + wantsPct) * 100).round();
-    return (planIncomeMinor * basisPoints + 5000) ~/ 10000;
+    return (planIncomeMinor * (needsPct + wantsPct) / 100).round();
   }
   return budgets.fold<int>(0, (sum, b) => savingsBudgetGroups.contains(b.groupName) ? sum : sum + b.limitAmountMinor);
 }
@@ -58,6 +57,7 @@ final monthlyBudgetSummaryProvider =
     monthlyBudgetMinor: limit,
     transactions: categoryId == null ? moneyMapSpending(configured, transactions) : transactions,
     categoryId: categoryId,
+    essentials: DailySpendingCalculator.essentialsOf(configured),
   );
 });
 

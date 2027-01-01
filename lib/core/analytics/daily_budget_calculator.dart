@@ -1,3 +1,4 @@
+import '../../models/budget.dart';
 import '../../models/transaction.dart';
 import '../finance/ledger_rules.dart';
 
@@ -9,6 +10,9 @@ class DailyBudgetDay {
   final int carriedInMinor;
   final int availableMinor;
   final int actualSpentMinor;
+
+  /// The part of [actualSpentMinor] paid from an Essentials budget, which the daily allowance leaves out.
+  final int essentialsSpentMinor;
   final int carriedOutMinor;
   final String status; // 'under', 'at', 'over', 'future'
   final List<Transaction> transactions;
@@ -20,6 +24,7 @@ class DailyBudgetDay {
     required this.carriedInMinor,
     required this.availableMinor,
     required this.actualSpentMinor,
+    this.essentialsSpentMinor = 0,
     required this.carriedOutMinor,
     required this.status,
     required this.transactions,
@@ -29,9 +34,10 @@ class DailyBudgetDay {
   double get carriedIn => carriedInMinor / 100.0;
   double get available => availableMinor / 100.0;
   double get actualSpent => actualSpentMinor / 100.0;
+  double get essentialsSpent => essentialsSpentMinor / 100.0;
   double get carriedOut => carriedOutMinor / 100.0;
 
-  int get remainingMinor => availableMinor - actualSpentMinor;
+  int get remainingMinor => availableMinor - (actualSpentMinor - essentialsSpentMinor);
 
   bool get isUnderBudget => status == 'under';
   bool get isOverBudget => status == 'over';
@@ -44,6 +50,12 @@ class DailyBudgetMonthSummary {
   final int totalBudgetMinor;
   final int totalSpentMinor;
   final int netRolloverBalanceMinor;
+
+  /// The Essentials budgets kept out of the daily allowance; zero when nothing is kept aside.
+  final int essentialsBudgetMinor;
+
+  /// What the Essentials budgets still hold for bills not paid yet.
+  final int essentialsLeftMinor;
   final int totalDays;
   final int currentDay;
   final List<DailyBudgetDay> days;
@@ -52,6 +64,8 @@ class DailyBudgetMonthSummary {
     required this.totalBudgetMinor,
     required this.totalSpentMinor,
     required this.netRolloverBalanceMinor,
+    this.essentialsBudgetMinor = 0,
+    this.essentialsLeftMinor = 0,
     required this.totalDays,
     required this.currentDay,
     required this.days,
@@ -61,13 +75,19 @@ class DailyBudgetMonthSummary {
   double get totalSpent => totalSpentMinor / 100.0;
   double get netRolloverBalance => netRolloverBalanceMinor / 100.0;
   int get remainingMinor => totalBudgetMinor - totalSpentMinor;
+
+  /// The month without the Essentials budgets and the bills they paid: what is the user's to spend day by day.
+  int get everydayBudgetMinor => totalBudgetMinor - essentialsBudgetMinor;
+  int get everydaySpentMinor => totalSpentMinor - (essentialsBudgetMinor - essentialsLeftMinor);
+  int get everydayLeftMinor => everydayBudgetMinor - everydaySpentMinor;
   DailyBudgetDay? get today => currentDay == 0 ? null : days[currentDay - 1];
 
   /// What can be spent today: today's allowance left, but never more than the
-  /// month has left once spending recorded for later this month is counted.
+  /// month has left once spending recorded for later this month is counted and
+  /// the Essentials bills still to come are kept aside.
   int? get safeTodayMinor {
     final left = today?.remainingMinor;
-    return left == null || left <= remainingMinor ? left : remainingMinor;
+    return left == null || left <= everydayLeftMinor ? left : everydayLeftMinor;
   }
   String get status => remainingMinor == 0
       ? 'Exactly on budget'
@@ -77,12 +97,21 @@ class DailyBudgetMonthSummary {
 /// Computes daily allowances, daily spending, and chronological rollovers
 /// using exact integer minor units (paise/cents).
 class DailySpendingCalculator {
+  /// The Essentials (Needs) budgets by category: money kept for bills such as rent.
+  static Map<int, int> essentialsOf(List<Budget> budgets) => {
+        for (final b in budgets)
+          if (b.groupName == 'Needs') b.categoryId: b.limitAmountMinor,
+      };
+
+  /// The [essentials] budgets are left out of the daily allowance, and spending within them does not use it:
+  /// rent paid on the 1st is not a day's overspending. Spending above such a budget does count.
   static DailyBudgetMonthSummary calculate({
     required int year,
     required int month,
     required int monthlyBudgetMinor,
     required List<Transaction> transactions,
     int? categoryId,
+    Map<int, int> essentials = const {},
     DateTime? referenceDate,
   }) {
     final ref = referenceDate ?? DateTime.now();
@@ -98,8 +127,12 @@ class DailySpendingCalculator {
     }
 
     // Distribute monthly budget into base daily allowances deterministically
-    final baseDailyMinor = monthlyBudgetMinor ~/ totalDays;
-    final remainderMinor = monthlyBudgetMinor % totalDays;
+    final everydayMinor = monthlyBudgetMinor - essentials.values.fold<int>(0, (sum, minor) => sum + minor);
+    // With only Essentials budgeted there is no other money to spread, so the whole budget is spread as before.
+    final essentialsLeft = categoryId == null && everydayMinor > 0 ? {...essentials} : <int, int>{};
+    final spreadMinor = essentialsLeft.isEmpty ? monthlyBudgetMinor : everydayMinor;
+    final baseDailyMinor = spreadMinor ~/ totalDays;
+    final remainderMinor = spreadMinor % totalDays;
 
     // Filter eligible expense transactions (where type == 'expense' and isBudgetIncluded == true)
     // Shared ledger rules: a card payment is an internal move; a total counts
@@ -113,15 +146,28 @@ class DailySpendingCalculator {
       if (categoryId != null && tx.categoryId != categoryId) return false;
       return tx.date.year == year && tx.date.month == month;
     }).toList();
+    if (essentialsLeft.isNotEmpty) eligibleTxs.sort((a, b) => a.date.compareTo(b.date)); // the first bills use the budget
 
     // Group transactions by day
     final Map<int, List<Transaction>> txsByDay = {};
     final Map<int, int> spendByDay = {};
+    final Map<int, int> essentialsByDay = {};
+    final Map<int, List<Transaction>> partsOf = {};
+    for (final tx in transactions) {
+      if (tx.parentId case final parent?) (partsOf[parent] ??= []).add(tx);
+    }
 
     for (var tx in eligibleTxs) {
       final day = tx.date.day;
       txsByDay.putIfAbsent(day, () => []).add(tx);
       spendByDay[day] = (spendByDay[day] ?? 0) + tx.amountMinorUnits;
+      for (final part in partsOf[tx.id] ?? [tx]) {
+        final left = essentialsLeft[part.categoryId];
+        if (left == null) continue;
+        final paid = part.amountMinorUnits < left ? part.amountMinorUnits : left;
+        essentialsLeft[part.categoryId] = left - paid;
+        essentialsByDay[day] = (essentialsByDay[day] ?? 0) + paid;
+      }
     }
 
     final List<DailyBudgetDay> days = [];
@@ -136,13 +182,15 @@ class DailySpendingCalculator {
       if (day <= effectiveToday) {
         final available = baseAllowance + carriedIn;
         final spent = spendByDay[day] ?? 0;
-        remainingThroughToday = available - spent;
+        final essentialsSpent = essentialsByDay[day] ?? 0;
+        final charged = spent - essentialsSpent;
+        remainingThroughToday = available - charged;
         final carriedOut = day < totalDays ? remainingThroughToday : 0;
 
         final String dayStatus;
-        if (spent < available) {
+        if (charged < available) {
           dayStatus = 'under';
-        } else if (spent == available) {
+        } else if (charged == available) {
           dayStatus = 'at';
         } else {
           dayStatus = 'over';
@@ -155,6 +203,7 @@ class DailySpendingCalculator {
           carriedInMinor: carriedIn,
           availableMinor: available,
           actualSpentMinor: spent,
+          essentialsSpentMinor: essentialsSpent,
           carriedOutMinor: carriedOut,
           status: dayStatus,
           transactions: dayTxs,
@@ -170,6 +219,7 @@ class DailySpendingCalculator {
           carriedInMinor: 0,
           availableMinor: baseAllowance,
           actualSpentMinor: spendByDay[day] ?? 0,
+          essentialsSpentMinor: essentialsByDay[day] ?? 0,
           carriedOutMinor: 0,
           status: 'future',
           transactions: dayTxs,
@@ -181,6 +231,8 @@ class DailySpendingCalculator {
       totalBudgetMinor: monthlyBudgetMinor,
       totalSpentMinor: spendByDay.values.fold(0, (total, spent) => total + spent),
       netRolloverBalanceMinor: remainingThroughToday,
+      essentialsBudgetMinor: monthlyBudgetMinor - spreadMinor,
+      essentialsLeftMinor: essentialsLeft.values.fold(0, (sum, left) => sum + left),
       totalDays: totalDays,
       currentDay: effectiveToday,
       days: days,

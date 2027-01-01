@@ -181,6 +181,7 @@ final safeToSpendTodayProvider = Provider<({double amount, bool hasLimit, bool c
     month: now.month,
     monthlyBudgetMinor: limitMinor,
     transactions: moneyMapSpending(thisMonth?.budgets ?? const <Budget>[], transactions),
+    essentials: DailySpendingCalculator.essentialsOf(thisMonth?.budgets ?? const <Budget>[]),
   );
   return (
     amount: day.today == null || limitMinor <= 0 ? 0.0 : day.safeTodayMinor! / 100,
