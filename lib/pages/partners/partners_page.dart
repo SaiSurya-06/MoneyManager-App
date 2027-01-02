@@ -1,5 +1,6 @@
 import 'widgets/invite_secret_gate.dart';
 import 'widgets/join_consent.dart';
+import 'widgets/partner_drive.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -11,6 +12,7 @@ import 'package:permission_handler/permission_handler.dart';
 import 'package:intl/intl.dart';
 import '../../core/utils/motion.dart';
 
+import '../../core/backup/drive_backup.dart';
 import '../../core/finance/partner_filter.dart';
 import '../../providers/partner_sync_provider.dart';
 import '../../widgets/common/glassmorphism_card.dart';
@@ -59,6 +61,7 @@ class _PartnersPageState extends ConsumerState<PartnersPage> with SingleTickerPr
   @override
   void initState() {
     super.initState();
+    DriveBackup.instance.refreshStatus();
     _syncIconController = AnimationController(
       vsync: this,
       duration: const Duration(seconds: 1),
@@ -459,6 +462,18 @@ class _PartnersPageState extends ConsumerState<PartnersPage> with SingleTickerPr
           onPressed: _joinCodeController.text.isNotEmpty ? _joinRoom : null,
           child: const Text('Connect & Sync'),
         ),
+        ValueListenableBuilder(
+          valueListenable: DriveBackup.instance.status,
+          builder: (context, drive, _) => !drive.connected || drive.signInNeeded
+              ? const SizedBox.shrink()
+              : Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: OutlinedButton(
+                    onPressed: () => loadPartnerFromDrive(context),
+                    child: const Text('Bring back from Google Drive'),
+                  ),
+                ),
+        ),
       ],
     );
   }
@@ -682,9 +697,18 @@ class _PartnersPageState extends ConsumerState<PartnersPage> with SingleTickerPr
                     _syncError(syncState),
                     const SizedBox(height: 16),
                   ],
+                  if (syncState.restoredFromDrive) ...[
+                    const Notice(
+                      icon: Icons.phone_android,
+                      child: Text('This connection came from your Google Drive. Tap Sync to load your partner\'s data.\n\n'
+                          'Still using your old phone? Disconnect Partner Sharing there. If both phones sync, '
+                          'your partner sees the data of whichever synced last.'),
+                    ),
+                    const SizedBox(height: 16),
+                  ],
                   ElevatedButton(
                     onPressed: syncState.isSyncing ? null : _manualSync,
-                    child: const Text('Retry Sync'),
+                    child: Text(syncState.restoredFromDrive ? 'Sync' : 'Retry Sync'),
                   ),
                   const SizedBox(height: 24),
                   Center(child: _disconnectRoomButton(syncState)),
@@ -1067,12 +1091,12 @@ class _PartnersPageState extends ConsumerState<PartnersPage> with SingleTickerPr
           
           const SizedBox(height: 16),
           Text(
-            '• You choose what is sent: only accounts with "Share with partner" switched on, and their transactions. Records you marked Private in an earlier version stay unsent, though a shared account\'s balance includes them.',
+            '• You choose what is sent: only accounts with "Share with partner" switched on, and their transactions. While connected, it starts switched on for accounts you add. Records you marked Private in an earlier version stay unsent, though a shared account\'s balance includes them.',
             style: text.bodySmall,
           ),
           const SizedBox(height: 8),
           Text(
-            '• Secure Encryption: Sync credentials, keys, and connection details are stored using secure storage.',
+            '• Secure Encryption: Sync credentials, keys, and connection details are stored using secure storage. If Google Drive backup is on, a copy is kept in your own Drive, encrypted with your backup password, so that a new phone can connect again.',
             style: text.bodySmall,
           ),
         ],

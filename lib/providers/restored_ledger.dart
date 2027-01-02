@@ -9,6 +9,7 @@ import 'debts_provider.dart';
 import 'diagnostic_provider.dart';
 import 'money_intelligence_provider.dart';
 import 'money_map_view_model.dart';
+import 'partner_sync_provider.dart';
 import 'planning_state_provider.dart';
 import 'savings_goals_provider.dart';
 import 'transaction_templates_provider.dart';
@@ -31,6 +32,8 @@ void reloadRestoredLedger(ProviderContainer container) {
   container.read(debtsProvider.notifier).loadDebts();
   container.read(savingsGoalsProvider.notifier).loadGoals();
   container.read(transactionTemplatesProvider.notifier).loadTemplates();
+  // A Drive backup can bring the partner connection, which is read once.
+  container.invalidate(partnerSyncProvider);
   for (final provider in ledgerDerivedProviders) {
     container.invalidate(provider);
   }

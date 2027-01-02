@@ -52,6 +52,7 @@ void main() {
     expect(find.text('Join this room?'), findsOneWidget);
     expect(find.text('sync.example.test'), findsOneWidget);
     expect(find.textContaining('accounts you have marked as shared'), findsOneWidget);
+    expect(find.textContaining('accounts you add are shared too'), findsOneWidget);
     expect(partners.joined, isEmpty, reason: 'nothing is sent before the answer');
 
     await tester.tap(find.text('Cancel'));

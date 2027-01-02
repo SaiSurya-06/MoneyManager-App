@@ -12,6 +12,8 @@ import '../../core/credit_cards/card_billing.dart';
 import '../../core/finance/input_rules.dart';
 import '../../core/utils/currency_formatter.dart';
 import '../../core/utils/money.dart';
+import '../../providers/partner_sync_provider.dart';
+import '../partners/widgets/join_consent.dart';
 import '../../providers/transactions_provider.dart' show transactionsProvider;
 import '../budgets/widgets/financial_info.dart';
 import 'account_form_preview.dart';
@@ -44,7 +46,9 @@ class _AccountFormState extends ConsumerState<AccountForm> {
   late String _selectedType;
   late String _selectedIcon;
   late String _selectedColor;
-  late bool _isShared;
+  /// Null on a new account until the user chooses: it then follows the partner connection.
+  bool? _sharedChoice;
+  bool get _isShared => _sharedChoice ?? ref.read(partnerSyncProvider).isConnected;
 
   final List<String> _types = [
     'Bank',
@@ -109,7 +113,7 @@ class _AccountFormState extends ConsumerState<AccountForm> {
     _selectedType = acc?.type ?? 'Bank';
     _selectedIcon = acc?.icon ?? 'account_balance';
     _selectedColor = acc?.color ?? '#1E88E5';
-    _isShared = acc?.isShared ?? false;
+    _sharedChoice = acc?.isShared;
 
     _nameController.addListener(() => setState(() {}));
     _balanceController.addListener(() => setState(() {}));
@@ -214,6 +218,13 @@ class _AccountFormState extends ConsumerState<AccountForm> {
         ? double.tryParse(_minimumDueController.text.trim())
         : null;
     setState(() => _saving = true);
+    var shared = _isShared;
+    if (original == null && _sharedChoice == null && shared) {
+      final answer = await confirmDefaultShare(context, ref.read(partnerSyncProvider));
+      if (!mounted) return;
+      if (answer == null) return setState(() => _saving = false);
+      shared = answer;
+    }
     final accounts = ref.read(accountsProvider.notifier);
     final bool success;
     if (original == null) {
@@ -223,7 +234,7 @@ class _AccountFormState extends ConsumerState<AccountForm> {
           balance,
           _selectedIcon,
           _selectedColor,
-          _isShared,
+          shared,
           limit,
           null,
           null,
@@ -237,7 +248,7 @@ class _AccountFormState extends ConsumerState<AccountForm> {
         balance: balance,
         icon: _selectedIcon,
         color: _selectedColor,
-        isShared: _isShared,
+        isShared: shared,
         limitAmount: limit,
         minimumDue: minimumDue,
         billingConfiguration: encoded,
@@ -489,6 +500,8 @@ class _AccountFormState extends ConsumerState<AccountForm> {
     final palette = AppPalette.of(context);
     final currency =
         ref.watch(authProvider).profile?.preferredCurrency ?? 'USD';
+    // The saved connection can finish loading after the form opens.
+    ref.watch(partnerSyncProvider.select((s) => s.isConnected));
 
     // Mock an account for live preview
     final previewAccount = Account(
@@ -703,7 +716,7 @@ class _AccountFormState extends ConsumerState<AccountForm> {
                   'Sends this account, its balance and its transactions to a connected partner.',
                 ),
                 value: _isShared,
-                onChanged: (val) => setState(() => _isShared = val),
+                onChanged: (val) => setState(() => _sharedChoice = val),
               ),
               const SizedBox(height: 16),
 

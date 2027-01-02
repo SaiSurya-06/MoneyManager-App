@@ -6,7 +6,6 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart' hide Category;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
-import 'package:path_provider/path_provider.dart';
 
 import '../models/account.dart';
 import '../models/transaction.dart';
@@ -20,6 +19,7 @@ import 'accounts_provider.dart';
 import 'transactions_provider.dart';
 import 'categories_provider.dart';
 import 'auth_provider.dart';
+import '../core/sync/partner_connection.dart';
 import '../core/sync/snapshot_transport.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import '../core/utils/app_logger.dart';
@@ -136,6 +136,9 @@ class PartnerSyncState {
   final double syncProgress; // 0.0 to 1.0
   final String? syncStatusMessage;
 
+  /// The link came with the Google Drive backup of another phone, and this one has not synced yet.
+  final bool restoredFromDrive;
+
   PartnerSyncState({
     required this.isConnected,
     required this.roomCode,
@@ -156,6 +159,7 @@ class PartnerSyncState {
     this.partnerSnapshotStamp,
     this.syncProgress = 0.0,
     this.syncStatusMessage,
+    this.restoredFromDrive = false,
   });
 
   PartnerSyncState copyWith({
@@ -178,6 +182,7 @@ class PartnerSyncState {
     String? partnerSnapshotStamp,
     double? syncProgress,
     String? syncStatusMessage,
+    bool? restoredFromDrive,
   }) {
     return PartnerSyncState(
       isConnected: isConnected ?? this.isConnected,
@@ -199,6 +204,7 @@ class PartnerSyncState {
       partnerSnapshotStamp: partnerSnapshotStamp ?? this.partnerSnapshotStamp,
       syncProgress: syncProgress ?? this.syncProgress,
       syncStatusMessage: syncStatusMessage ?? this.syncStatusMessage,
+      restoredFromDrive: restoredFromDrive ?? this.restoredFromDrive,
     );
   }
 }
@@ -324,10 +330,7 @@ class PartnerSyncNotifier extends StateNotifier<PartnerSyncState> {
     _loadStateLocally();
   }
 
-  Future<File> get _stateFile async {
-    final directory = await getApplicationDocumentsDirectory();
-    return File('${directory.path}/partner_sync_state.json');
-  }
+  Future<File> get _stateFile => PartnerConnection.file();
 
   Future<void> _saveStateLocally() async {
     try {
@@ -346,9 +349,10 @@ class PartnerSyncNotifier extends StateNotifier<PartnerSyncState> {
         'partnerAuthenticated': state.partnerAuthenticated,
         'partnerVersion': state.partnerVersion,
         'partnerSnapshotStamp': state.partnerSnapshotStamp,
+        'restoredFromDrive': state.restoredFromDrive,
       });
       if (state.syncPassword != null && state.syncPassword!.isNotEmpty) {
-        await _credentials.write(key: 'partner-room-${state.roomCode}',
+        await _credentials.write(key: PartnerConnection.secretKey(state.roomCode),
           value: jsonEncode([state.syncPassword, state.syncSalt]));
       }
       final pending = await File('${file.path}.tmp').writeAsString(jsonStr, flush: true);
@@ -374,7 +378,7 @@ class PartnerSyncNotifier extends StateNotifier<PartnerSyncState> {
             .toList();
 
         final room = data['roomCode'] as String? ?? '';
-        final stored = room.isEmpty ? null : await _credentials.read(key: 'partner-room-$room');
+        final stored = room.isEmpty ? null : await _credentials.read(key: PartnerConnection.secretKey(room));
         final credentials = stored == null ? null : jsonDecode(stored) as List<dynamic>;
         if (!mounted || state.isConnected || state.isSyncing) return;
         state = PartnerSyncState(
@@ -395,6 +399,7 @@ class PartnerSyncNotifier extends StateNotifier<PartnerSyncState> {
           partnerAuthenticated: data['partnerAuthenticated'] == true,
           partnerVersion: data['partnerVersion'] as int? ?? 0,
           partnerSnapshotStamp: data['partnerSnapshotStamp'] as String?,
+          restoredFromDrive: data['restoredFromDrive'] == true,
         );
 
         if (state.isConnected) {
@@ -754,6 +759,7 @@ class PartnerSyncNotifier extends StateNotifier<PartnerSyncState> {
           partnerAuthenticated: signature != null,
           syncProgress: 1.0,
           syncStatusMessage: 'Sync completed successfully!',
+          restoredFromDrive: false,
         );
         if (state.partnerName != 'Waiting...') {
           _stopSyncTimer();
@@ -781,7 +787,8 @@ class PartnerSyncNotifier extends StateNotifier<PartnerSyncState> {
   Future<String> _generateLocalPayload() async {
     final payloadMap = buildPartnerPayload(
       profile: _ref.read(authProvider).profile,
-      accounts: _ref.read(accountsProvider).accounts,
+      // The partner lists accounts as they arrive, so send the owner's own order.
+      accounts: _ref.read(accountsProvider).orderedActiveAccounts,
       transactions: _ref.read(transactionsProvider).transactions,
       categories: _ref.read(categoriesProvider).categories,
       sentAt: DateTime.now(),
@@ -792,7 +799,7 @@ class PartnerSyncNotifier extends StateNotifier<PartnerSyncState> {
     final password = state.syncPassword;
     final salt = state.syncSalt ?? 'default_salt';
     if (password == null || password.isEmpty) {
-      throw StateError('This room has obsolete credentials. Reconnect with a current encrypted invitation.');
+      throw StateError('This connection is from an old app version and has no encryption key, so it cannot sync or be saved to Google Drive. Disconnect, then connect again with a new invitation.');
     }
 
     final sender = '${state.roomCode}__${state.mySlot}_data';
@@ -1067,7 +1074,7 @@ class PartnerSyncNotifier extends StateNotifier<PartnerSyncState> {
       if (await file.exists()) {
         await file.delete();
       }
-      await _credentials.delete(key: 'partner-room-$room');
+      await _credentials.delete(key: PartnerConnection.secretKey(room));
     } catch (_) {}
   }
 

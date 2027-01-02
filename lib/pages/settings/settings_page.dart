@@ -27,10 +27,12 @@ import '../../widgets/common/toast_notification.dart';
 import '../../core/backup/backup_service.dart';
 import '../../core/backup/drive_backup.dart';
 import '../../providers/restored_ledger.dart';
+import '../../widgets/common/backup_password.dart';
 import '../../widgets/common/drive_outcome.dart';
 import '../../core/services/data_eraser.dart';
 import '../../providers/partner_sync_provider.dart';
 import '../../core/localization/app_localizations.dart';
+import '../partners/widgets/partner_drive.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/common/glass_sheet.dart';
 
@@ -563,6 +565,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
           if (mounted) await showDriveOutcome(this.context, outcome);
           return;
         }
+        if (!BackupService.instance.isSimulatedMode && (!mounted || !await ensureBackupPassword(this.context))) return;
         success = await BackupService.instance.backupToGoogleDrive(format);
       }
 
@@ -591,7 +594,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
 
   static String _driveText(DriveBackupStatus drive) {
     if (!drive.connected) {
-      return 'Connect once. Your data is then backed up to your Google Drive every day, and comes back when you connect on a new phone.';
+      return 'Connect once. Your data and your partner connection are then backed up to your Google Drive every day, encrypted with your own password, and come back when you connect on a new phone.';
     }
     final last = drive.lastBackup;
     return [
@@ -599,8 +602,12 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
         'Backup has stopped. Tap to sign in to Google again.'
       else if (drive.failed)
         'The last backup did not work. The app tries again when you next open it.'
+      else if (!drive.encrypted && last == null)
+        'Nothing is backed up yet. Tap to set a backup password.'
       else
-        'Daily backup is on.',
+        drive.encrypted
+            ? 'Daily backup is on, encrypted with your password.'
+            : 'Daily backup is on, but not encrypted. Tap to set a backup password.',
       if (drive.email != null) 'Google account: ${drive.email}',
       if (last != null) 'Last backup: ${DateFormat('d MMM y, h:mm a').format(last)}',
     ].join('\n');
@@ -617,24 +624,36 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       return;
     }
     if (drive.status.value.connected && !drive.status.value.signInNeeded) {
-      final backUp = await showDialog<bool>(
+      final encrypted = drive.status.value.encrypted;
+      final choice = await showDialog<String>(
         context: context,
         builder: (context) => AlertDialog(
           title: const Text('Google Drive'),
-          content: const Text('Your data is backed up when you open or leave the app, if it changed. '
-              'If you disconnect, the daily backup stops. The backups on your Drive stay there.'),
+          content: Text('Your data is backed up when you open or leave the app, if it changed. '
+              'If you disconnect, the daily backup stops. The backups and the saved partner connection stay on your Drive.\n\n'
+              '${encrypted ? 'They are encrypted with your backup password.' : 'They are not encrypted until you set a backup password.'}'),
+          scrollable: true,
           actions: [
             TextButton(
               style: TextButton.styleFrom(foregroundColor: AppPalette.of(context).expense),
-              onPressed: () => Navigator.pop(context, false),
+              onPressed: () => Navigator.pop(context, 'disconnect'),
               child: const Text('Disconnect'),
             ),
-            ElevatedButton(onPressed: () => Navigator.pop(context, true), child: const Text('Back up now')),
+            TextButton(
+              onPressed: () => Navigator.pop(context, 'password'),
+              child: Text(encrypted ? 'Change password' : 'Set password'),
+            ),
+            ElevatedButton(onPressed: () => Navigator.pop(context, 'backup'), child: const Text('Back up now')),
           ],
         ),
       );
-      if (backUp == null || !mounted) return;
-      if (backUp) {
+      if (choice == null || !mounted) return;
+      if (choice == 'password') {
+        final outcome = await chooseBackupPassword(context);
+        if (outcome == null || !mounted) return;
+        if (outcome == DriveOutcome.newerOnDrive) return showDriveOutcome(context, outcome);
+        tellPasswordSet(context, outcome);
+      } else if (choice == 'backup') {
         ToastNotification.show(context, 'Starting backup...');
         final outcome = await drive.run(force: true);
         if (mounted) await showDriveOutcome(context, outcome);
@@ -819,9 +838,17 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
             return;
           }
         }
-        result = format == 'sqlite' && !BackupService.instance.isSimulatedMode
-            ? await DriveBackup.instance.restoreNewest()
-            : await BackupService.instance.restoreFromGoogleDriveWithResult(format, confirmNewAccounts: _confirmNewAccounts);
+        if (!mounted) return;
+        final daily = format == 'sqlite' && !BackupService.instance.isSimulatedMode;
+        final restored = await restoreWithPassword(
+            context,
+            daily
+                ? DriveBackup.instance.restoreNewest
+                : () => BackupService.instance
+                    .restoreFromGoogleDriveWithResult(format, confirmNewAccounts: _confirmNewAccounts),
+            name: daily ? null : 'money_manager_backup.$format');
+        if (restored == null) return;
+        result = restored;
       }
 
       if (mounted) {
@@ -834,6 +861,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                 ? 'Restored from the copy kept on this device. ${result.restoredAccounts} accounts & ${result.restoredTransactions} transactions reconciled.'
                 : 'Restored successfully! ${result.restoredAccounts} accounts & ${result.restoredTransactions} transactions reconciled.',
           );
+          await tellPartnerRestored(context);
         } else {
           ToastNotification.show(
             context,

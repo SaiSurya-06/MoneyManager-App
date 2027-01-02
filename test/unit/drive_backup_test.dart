@@ -2,13 +2,17 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:googleapis/drive/v3.dart' as drive;
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:money_manager/core/backup/backup_key.dart';
 import 'package:money_manager/core/backup/drive_backup.dart';
 import 'package:money_manager/core/database/database.dart';
+import 'package:money_manager/core/sync/partner_connection.dart';
+import 'package:money_manager/providers/partner_sync_provider.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 /// The daily Google Drive backup, with two phones and a Drive that lives in memory.
@@ -21,18 +25,23 @@ void main() {
   late Map<String, Map<String, String>> secrets;
   var phone = '';
 
-  setUpAll(() {
+  const password = 'correct horse';
+  late String keyOfPassword;
+
+  setUpAll(() async {
+    keyOfPassword = (await BackupKey.create(password)).toJson();
     sqfliteFfiInit();
     databaseFactory = databaseFactoryFfiNoIsolate;
   });
 
   /// Continues on [name], as the app would after a start there: its own files, and nothing in memory.
-  Future<void> use(String name) async {
+  /// [hasPassword]: the user has given the backup password on this phone before.
+  Future<void> use(String name, {bool hasPassword = true}) async {
     if (phone.isNotEmpty) secrets[phone] = await const FlutterSecureStorage().readAll();
     await AppDatabase.instance.close();
     phone = name;
     await Directory('${root.path}/$name').create();
-    FlutterSecureStorage.setMockInitialValues({...?secrets[name]});
+    FlutterSecureStorage.setMockInitialValues({if (hasPassword) 'drive_backup_key': keyOfPassword, ...?secrets[name]});
     backup = DriveBackup(
         api: () async => google.signedIn ? drive.DriveApi(MockClient(google.answer)) : null,
         signIn: () async => google.signedIn = true,
@@ -207,13 +216,255 @@ void main() {
     expect(google.calls, isEmpty);
     expect(backup.status.value.connected, isFalse);
   });
+
+  group('the backup password', () {
+    bool allLocked() => google.files.every((f) => BackupKey.isLocked(f.bytes));
+
+    /// A phone that was connected before there was a backup password.
+    Future<void> useOlderPhone() async {
+      await use('older', hasPassword: false);
+      await backup.connect();
+      const storage = FlutterSecureStorage();
+      final saved = jsonDecode((await storage.read(key: 'drive_auto_backup'))!) as Map<String, dynamic>;
+      await storage.write(
+          key: 'drive_auto_backup', value: jsonEncode({...saved, 'at': '2026-12-27T09:00:00.000'}));
+    }
+
+    test('nothing is stored before it is set, and then only encrypted', () async {
+      await use('first', hasPassword: false);
+      await spend('Tea', 2050);
+      expect(await backup.connect(), DriveOutcome.passwordToSet);
+      expect(await backup.run(), DriveOutcome.passwordToSet);
+      google.calls.clear();
+      expect(await backup.run(leaving: true), DriveOutcome.nothing);
+      expect(google.calls, isEmpty);
+      expect(google.files, isEmpty);
+      expect((backup.takePasswordQuestion(), backup.takePasswordQuestion()), (true, false));
+
+      expect(await backup.setPassword(password), DriveOutcome.uploaded);
+      expect(backup.status.value.encrypted, isTrue);
+      expect(google.files, hasLength(1));
+      expect(allLocked(), isTrue);
+      expect(latin1.decode(google.files.single.bytes), isNot(contains('SQLite format 3')));
+      google.calls.clear();
+      expect(await backup.run(leaving: true), DriveOutcome.nothing);
+      expect(google.calls, isEmpty);
+    });
+
+    test('a new phone asks for it, and gets the data only with the right one', () async {
+      await spend('Tea', 2050);
+      await backup.connect();
+      await use('new', hasPassword: false);
+      expect(await backup.connect(), DriveOutcome.locked);
+      expect(await backup.unlock('wrong horse'), isFalse);
+      expect(await backup.continueConnecting(), DriveOutcome.locked);
+      expect(await titles(), isEmpty);
+      google.offline = true;
+      expect(await backup.unlock(password), isNull);
+      google.offline = false;
+      expect(await backup.unlock(password), isTrue);
+      expect(await backup.continueConnecting(), DriveOutcome.restored);
+      expect(await titles(), ['Tea']);
+      expect(await backup.run(leaving: true), DriveOutcome.nothing, reason: 'loading stores nothing');
+    });
+
+    test('a phone connected before keeps its daily backup until it is set', () async {
+      await useOlderPhone();
+      await spend('Tea', 2050);
+      expect(await backup.run(), DriveOutcome.uploaded);
+      expect(allLocked(), isFalse);
+      expect(backup.status.value.encrypted, isFalse);
+      expect(backup.takePasswordQuestion(), isTrue);
+    });
+
+    test('setting it also encrypts what was stored before, with its date', () async {
+      await useOlderPhone();
+      await spend('Tea', 2050);
+      await backup.run();
+      final firstDay = google.files.single.modified;
+      google.files.add(_File('json', 'money_manager_backup.json', null, utf8.encode('{"account":[]}'), firstDay));
+      now = now.add(const Duration(days: 1));
+      google.now = google.now.add(const Duration(days: 1));
+      await spend('Lunch', 9900);
+      await backup.run();
+      expect(google.files, hasLength(3));
+
+      expect(await backup.setPassword(password), DriveOutcome.uploaded);
+      expect(google.files, hasLength(3));
+      expect(allLocked(), isTrue);
+      expect(google.files.where((f) => f.modified == firstDay), hasLength(2));
+
+      await use('new');
+      expect(await backup.connect(), DriveOutcome.locked, reason: 'the same word gives each phone its own key');
+      expect(await backup.unlock(password), isTrue);
+      expect(await backup.continueConnecting(), DriveOutcome.restored);
+      expect(await titles(), ['Tea', 'Lunch']);
+    });
+
+    test('a new password replaces the old one, also when it was set without internet', () async {
+      await spend('Tea', 2050);
+      await backup.connect();
+      google.offline = true;
+      expect(await backup.setPassword('another one'), DriveOutcome.failed);
+      google.offline = false;
+      expect(await backup.run(leaving: true), DriveOutcome.uploaded);
+      await use('new', hasPassword: false);
+      await backup.connect();
+      expect(await backup.unlock(password), isFalse);
+      expect(await backup.unlock('another one'), isTrue);
+    });
+
+    test('a changed backup is refused and leaves the phone as it was', () async {
+      await spend('Tea', 2050);
+      await backup.connect();
+      google.files.single.bytes = [...google.files.single.bytes]..[60] ^= 1;
+      expect((await backup.restoreNewest()).success, isFalse);
+      expect(await titles(), ['Tea']);
+    });
+  });
+
+  group('the partner connection', () {
+    const room = 'Ab12Cd34Ef56Gh78Ij90Kl12';
+    Future<void> connectPartner({String inRoom = room, String slot = 'B'}) async {
+      await const FlutterSecureStorage()
+          .write(key: PartnerConnection.secretKey(inRoom), value: jsonEncode(['secret-of-$inRoom', 'salt']));
+      await (await PartnerConnection.file()).writeAsString(jsonEncode({
+        'isConnected': true, 'roomCode': inRoom, 'mySlot': slot, 'webAppUrl': 'https://sync.example.test/exec',
+        'partnerName': 'Asha', 'partnerAccounts': <Object?>[], 'partnerTransactions': <Object?>[],
+        'lastSyncTime': '2026-12-28T09:00:00',
+      }));
+    }
+
+    // As PartnerSyncNotifier.disconnect leaves the phone.
+    Future<void> disconnectPartner() async {
+      await (await PartnerConnection.file()).delete();
+      await const FlutterSecureStorage().delete(key: PartnerConnection.secretKey(room));
+    }
+
+    _File? onDrive() => google.files.where((f) => f.name == 'partner_connection.json').firstOrNull;
+
+    test('comes back with the backup, and can be read by the app', () async {
+      await spend('Tea', 2050);
+      await connectPartner();
+      await backup.connect();
+      final link = await PartnerConnection.read();
+      expect(BackupKey.isLocked(onDrive()!.bytes), isTrue);
+
+      await use('new');
+      expect(await backup.connect(), DriveOutcome.restored);
+      expect(await PartnerConnection.read(), link);
+      expect((backup.takePartner(), backup.takePartner()), (PartnerLoad.connected, null));
+
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+      container.read(partnerSyncProvider);
+      while (!container.read(partnerSyncProvider).isConnected) {
+        await Future<void>.delayed(const Duration(milliseconds: 5));
+      }
+      final state = container.read(partnerSyncProvider);
+      expect((state.roomCode, state.mySlot, state.syncPassword, state.partnerName),
+          (room, 'B', 'secret-of-$room', 'Asha'));
+      expect((state.restoredFromDrive, state.lastSyncTime, state.isSyncing), (true, null, false));
+    });
+
+    test('is stored when it is new, without a change to the money data', () async {
+      await spend('Tea', 2050);
+      await backup.connect();
+      expect(onDrive(), isNull);
+      await connectPartner();
+      expect(await backup.run(leaving: true), DriveOutcome.uploaded);
+      expect(onDrive(), isNotNull);
+      google.calls.clear();
+      expect(await backup.run(leaving: true), DriveOutcome.nothing);
+      expect(google.calls, isEmpty);
+    });
+
+    test('leaves Drive after a disconnect, also when the phone was offline then', () async {
+      await spend('Tea', 2050);
+      await connectPartner();
+      await backup.connect();
+      await disconnectPartner();
+      google.offline = true;
+      expect(await backup.run(leaving: true), DriveOutcome.failed);
+      google.offline = false;
+      await backup.run();
+      expect(onDrive(), isNull);
+      expect(await backup.loadPartner(), PartnerLoad.nothingSaved);
+    });
+
+    test('a restore on the same phone does not bring back a partner who was disconnected', () async {
+      await spend('Tea', 2050);
+      await connectPartner();
+      await backup.connect();
+      await disconnectPartner();
+      expect((await backup.restoreNewest()).success, isTrue);
+      expect(await PartnerConnection.read(), isNull);
+      expect(backup.takePartner(), isNull);
+      expect(onDrive(), isNull);
+    });
+
+    test('disconnecting the old phone keeps the link of the new one', () async {
+      await spend('Tea', 2050);
+      await connectPartner();
+      await backup.connect();
+      await use('new');
+      await backup.connect();
+      await use('old');
+      await disconnectPartner();
+      await backup.restoreNewest();
+      expect(onDrive(), isNotNull);
+    });
+
+    test('a phone with its own partner keeps that one', () async {
+      await spend('Tea', 2050);
+      await connectPartner();
+      await backup.connect();
+      await use('new');
+      const own = 'Zz98Yy';
+      await connectPartner(inRoom: own, slot: 'A');
+      expect(await backup.connect(), DriveOutcome.restored);
+      expect(backup.takePartner(), isNull);
+      expect(await backup.loadPartner(), PartnerLoad.failed);
+      expect((await PartnerConnection.read())!['room'], own);
+    });
+
+    test('a changed or unencrypted file is refused, and the money data still comes back', () async {
+      await spend('Tea', 2050);
+      await connectPartner();
+      await backup.connect();
+      final link = await PartnerConnection.read();
+      final good = onDrive()!.bytes;
+      for (final bytes in [[...good]..[60] ^= 1, utf8.encode(jsonEncode(link))]) {
+        onDrive()!.bytes = bytes;
+        await use('new ${bytes.length}');
+        expect(await backup.connect(), DriveOutcome.restored);
+        expect(await titles(), ['Tea']);
+        expect(backup.takePartner(), PartnerLoad.failed);
+        expect(await PartnerConnection.read(), isNull);
+      }
+    });
+
+    test('when it could not be loaded after a restore that is told, and can be tried again', () async {
+      await spend('Tea', 2050);
+      await connectPartner();
+      await backup.connect();
+      await use('new');
+      google.offlineAfterDownload = true;
+      expect(await backup.connect(), DriveOutcome.restored);
+      expect(backup.takePartner(), PartnerLoad.failed);
+      google
+        ..offline = false
+        ..offlineAfterDownload = false;
+      expect(await backup.loadPartner(), PartnerLoad.connected);
+    });
+  });
 }
 
 class _File {
   _File(this.id, this.name, this.properties, this.bytes, this.modified);
   final String id;
   final String? name;
-  final Object? properties;
+  Object? properties;
   List<int> bytes;
   DateTime modified;
 }
@@ -224,6 +475,7 @@ class _Drive {
   final calls = <String>[];
   bool signedIn = false;
   bool offline = false;
+  bool offlineAfterDownload = false;
   DateTime now = DateTime.utc(2026, 12, 28, 4);
   int _ids = 0;
 
@@ -246,6 +498,7 @@ class _Drive {
           ],
         });
       case 'GET':
+        offline = offlineAfterDownload;
         return http.Response.bytes(files.firstWhere((f) => f.id == id).bytes, 200,
             headers: {'content-type': 'application/octet-stream'});
       case 'DELETE':
@@ -259,12 +512,14 @@ class _Drive {
         final bytes = base64.decode(body(parts[1]));
         if (request.method == 'POST') {
           expect(about['parents'], ['appDataFolder']);
-          files.add(_File('f${_ids++}', about['name'] as String?, about['appProperties'], bytes, now));
+          files.add(_File('f${_ids++}', about['name'] as String?, about['appProperties'], bytes,
+              DateTime.tryParse(about['modifiedTime'] as String? ?? '') ?? now));
           return _json({'id': files.last.id});
         }
         final file = files.firstWhere((f) => f.id == id);
         file
           ..bytes = bytes
+          ..properties = about['appProperties'] ?? file.properties
           ..modified = now;
         return _json({'id': id});
     }
