@@ -33,10 +33,12 @@ void main() {
     await tester.pump();
   }
 
-  testWidgets('a new password must be long enough and typed twice', (tester) async {
+  testWidgets('a new password must be hard to guess and typed twice', (tester) async {
     await open(tester, choosing: true);
     await submit(tester, 'short', 'short');
-    expect(find.text('Use at least 8 characters.'), findsOneWidget);
+    expect(find.text('Use at least 10 characters.'), findsOneWidget);
+    await submit(tester, 'password1234', 'password1234');
+    expect(find.textContaining('too easy to guess'), findsOneWidget);
     await submit(tester, 'long enough', 'long enouhg');
     expect(find.text('The two passwords are not the same.'), findsOneWidget);
     expect(sent, isEmpty);

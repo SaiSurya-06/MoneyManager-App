@@ -33,6 +33,18 @@ void main() {
     expect(() => other.open(file), throwsA(isA<BackupLockedException>()));
   });
 
+  test('a password that is easy to guess is not taken for a new backup', () {
+    for (final weak in [
+      'short', '12345678', '1234567890', '2580258025', '9876543210', 'password12', 'Password@2026',
+      'aaaaaaaaaaaa', 'abcabcabcabc', 'qwertyuiop12', 'MoneyManager1', 'iloveyou1234',
+    ]) {
+      expect(backupPasswordProblem(weak), isNotNull, reason: weak);
+    }
+    for (final good in ['correct horse', 'blue rice 7 tigers', 'mK4-vq8Zt_2x', 'నా ఇల్లు చాలా బాగుంది']) {
+      expect(backupPasswordProblem(good), isNull, reason: good);
+    }
+  });
+
   test('a changed, cut or unencrypted file is refused', () async {
     for (final at in [30, file.length ~/ 2, file.length - 1]) {
       await expectLater(key.open(Uint8List.fromList(file)..[at] ^= 1), throwsFormatException);

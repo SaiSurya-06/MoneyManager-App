@@ -97,8 +97,6 @@ class BackupPasswordDialog extends StatefulWidget {
   final bool choosing;
   final Future<String?> Function(String password) onSubmit;
 
-  static const minLength = 8;
-
   @override
   State<BackupPasswordDialog> createState() => _BackupPasswordDialogState();
 }
@@ -124,11 +122,8 @@ class _BackupPasswordDialogState extends State<BackupPasswordDialog> {
         ? 'Enter the password.'
         : !widget.choosing
             ? null
-            : password.length < BackupPasswordDialog.minLength
-                ? 'Use at least ${BackupPasswordDialog.minLength} characters.'
-                : password != _repeat.text
-                    ? 'The two passwords are not the same.'
-                    : null;
+            : backupPasswordProblem(password) ??
+                (password != _repeat.text ? 'The two passwords are not the same.' : null);
     setState(() {
       _error = problem;
       _busy = problem == null;
@@ -143,14 +138,16 @@ class _BackupPasswordDialogState extends State<BackupPasswordDialog> {
     });
   }
 
-  Widget _field(TextEditingController controller, String label, {String? error, Widget? suffix}) => TextField(
+  Widget _field(TextEditingController controller, String label, {String? error, String? help, Widget? suffix}) =>
+      TextField(
         controller: controller,
         obscureText: _hidden,
         enabled: !_busy,
         autocorrect: false,
         enableSuggestions: false,
         onSubmitted: (_) => _submit(),
-        decoration: InputDecoration(labelText: label, errorText: error, errorMaxLines: 3, suffixIcon: suffix),
+        decoration: InputDecoration(
+            labelText: label, helperText: help, helperMaxLines: 3, errorText: error, errorMaxLines: 3, suffixIcon: suffix),
       );
 
   @override
@@ -169,6 +166,7 @@ class _BackupPasswordDialogState extends State<BackupPasswordDialog> {
                 _password,
                 'Password',
                 error: _error,
+                help: widget.choosing ? 'At least 10 characters, for example a few words.' : null,
                 suffix: IconButton(
                   tooltip: _hidden ? 'Show password' : 'Hide password',
                   icon: Icon(_hidden ? Icons.visibility_outlined : Icons.visibility_off_outlined),

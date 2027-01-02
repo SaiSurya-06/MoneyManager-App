@@ -56,8 +56,8 @@ void main() {
   late RecordingAccounts accounts;
   late TestTransactions txs;
 
-  // Already told that sharing starts switched on, unless a test says otherwise.
-  setUp(() => FlutterSecureStorage.setMockInitialValues({'partner_share_default_told': 'Ab12Cd'}));
+  // Already answered "Share" for this partner, unless a test says otherwise.
+  setUp(() => FlutterSecureStorage.setMockInitialValues({'partner_share_default': 'share:Ab12Cd'}));
 
   Future<void> open(WidgetTester tester, Widget form) async {
     tester.view.devicePixelRatio = 1;
@@ -153,9 +153,13 @@ void main() {
     await drain(tester);
   });
 
-  for (final (answer, saved) in [('Share', [true]), ('Keep private', [false]), (null, <bool>[])]) {
+  for (final (answer, saved, kept) in [
+    ('Share', [true], 'share:Ab12Cd'),
+    ('Keep private', [false], 'private:Ab12Cd'),
+    (null, <bool>[], 'private:another partner'),
+  ]) {
     testWidgets('the first account shared by default is asked about (answer: $answer)', (tester) async {
-      FlutterSecureStorage.setMockInitialValues({'partner_share_default_told': 'another partner'});
+      FlutterSecureStorage.setMockInitialValues({'partner_share_default': 'private:another partner'});
       await open(tester, const AccountForm());
       await fillNewAccount(tester);
       partner.connect();
@@ -171,11 +175,41 @@ void main() {
       }
       await tester.pumpAndSettle();
       expect(accounts.addedShared, saved);
-      expect(await const FlutterSecureStorage().read(key: 'partner_share_default_told'),
-          answer == null ? 'another partner' : 'Ab12Cd');
+      expect(await const FlutterSecureStorage().read(key: 'partner_share_default'), kept);
       await drain(tester);
     });
   }
+
+  for (final shareThisOne in [false, true]) {
+    testWidgets('after "Keep private" later accounts start private (this one switched on: $shareThisOne)',
+        (tester) async {
+      FlutterSecureStorage.setMockInitialValues({'partner_share_default': 'private:Ab12Cd'});
+      await open(tester, const AccountForm());
+      await fillNewAccount(tester);
+      partner.connect();
+      await tester.pumpAndSettle();
+      expect(tester.widget<SwitchListTile>(sharedSwitch).value, isFalse);
+      if (shareThisOne) await tap(tester, sharedSwitch);
+      await tap(tester, find.text('Create Account').last);
+      expect(find.text('Share this account?'), findsNothing);
+      expect(accounts.addedShared, [shareThisOne]);
+      await drain(tester);
+    });
+  }
+
+  testWidgets('after "Keep private" an account added from the transaction form starts private',
+      (tester) async {
+    FlutterSecureStorage.setMockInitialValues({'partner_share_default': 'private:Ab12Cd'});
+    await open(tester, const TransactionForm());
+    partner.connect();
+    await tap(tester, find.byTooltip('Quick Add Account'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(TextField, 'Account Name'), 'UAT_Quick');
+    expect(tester.widget<SwitchListTile>(find.byKey(const Key('quick-account-shared-switch'))).value, isFalse);
+    await tap(tester, find.text('Add').last);
+    expect(accounts.addedShared, [false]);
+    await drain(tester);
+  });
 
   testWidgets('with a partner connected a new account can still be kept private', (tester) async {
     await open(tester, const AccountForm());

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import '../../../core/utils/app_logger.dart';
@@ -80,16 +81,34 @@ Future<bool> confirmJoin(BuildContext context, InviteDisclosure disclosure) asyn
   return answer == true;
 }
 
-/// Asked once for each partner, before an account is shared only because "Share with partner" starts
-/// switched on. Gives whether to share this account, or null when the user went back.
-Future<bool?> confirmDefaultShare(BuildContext context, PartnerSyncState partner) async {
-  const storage = FlutterSecureStorage();
-  const key = 'partner_share_default_told';
+const _defaultShareKey = 'partner_share_default';
+
+/// What the user answered for the partner in [room]. Null when not asked yet.
+Future<bool?> _defaultShareAnswer(String room) async {
   try {
-    if (await storage.read(key: key) == partner.roomCode) return true;
+    final saved = await const FlutterSecureStorage().read(key: _defaultShareKey);
+    return saved == 'share:$room' ? true : saved == 'private:$room' ? false : null;
   } catch (e) {
-    AppLogger.w('Sharing notice not read (${e.runtimeType})', tag: 'PartnerSync');
+    AppLogger.w('Sharing answer not read (${e.runtimeType})', tag: 'PartnerSync');
+    return null;
   }
+}
+
+final _defaultShareProvider =
+    FutureProvider.autoDispose.family<bool?, String>((ref, room) => _defaultShareAnswer(room));
+
+/// How "Share with partner" starts on a new account: on while a partner is connected, unless the
+/// user answered "Keep private" for this partner.
+bool watchDefaultShare(WidgetRef ref) {
+  final (connected, room) = ref.watch(partnerSyncProvider.select((s) => (s.isConnected, s.roomCode)));
+  return connected && (ref.watch(_defaultShareProvider(room)).valueOrNull ?? true);
+}
+
+/// Whether to share a new account when the user did not touch its switch. Asked once for each
+/// partner, then the answer is used. Null when the user went back.
+Future<bool?> confirmDefaultShare(BuildContext context, PartnerSyncState partner) async {
+  final answered = await _defaultShareAnswer(partner.roomCode);
+  if (answered != null) return answered;
   if (!context.mounted) return null;
   final share = await showDialog<bool>(
     context: context,
@@ -97,10 +116,10 @@ Future<bool?> confirmDefaultShare(BuildContext context, PartnerSyncState partner
       scrollable: true,
       title: const Text('Share this account?'),
       content: const Text(
-        'You are connected to a partner. After your next sync they can see this account, '
-        'its balance and its transactions.\n\n'
-        'From now on "Share with partner" starts switched on for accounts you add. '
-        'You can switch it off for any account.',
+        'You are connected to a partner. If you share this account, they can see it, '
+        'its balance and its transactions after your next sync.\n\n'
+        'Your answer is also used for accounts you add later. '
+        'You can change "Share with partner" for any account.',
       ),
       actions: [
         TextButton(
@@ -116,9 +135,10 @@ Future<bool?> confirmDefaultShare(BuildContext context, PartnerSyncState partner
   );
   if (share == null) return null;
   try {
-    await storage.write(key: key, value: partner.roomCode);
+    await const FlutterSecureStorage()
+        .write(key: _defaultShareKey, value: '${share ? 'share' : 'private'}:${partner.roomCode}');
   } catch (e) {
-    AppLogger.w('Sharing notice not noted (${e.runtimeType})', tag: 'PartnerSync');
+    AppLogger.w('Sharing answer not saved (${e.runtimeType})', tag: 'PartnerSync');
   }
   return share;
 }

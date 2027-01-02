@@ -1852,7 +1852,7 @@ class _TransactionFormState extends ConsumerState<TransactionForm> {
                         key: const Key('quick-account-shared-switch'),
                         contentPadding: EdgeInsets.zero,
                         title: const Text('Share with partner'),
-                        value: sharedChoice ?? ref.watch(partnerSyncProvider.select((s) => s.isConnected)),
+                        value: sharedChoice ?? watchDefaultShare(ref),
                         onChanged: (val) => setDialogState(() => sharedChoice = val),
                       ),
                     ),
@@ -1875,11 +1875,12 @@ class _TransactionFormState extends ConsumerState<TransactionForm> {
                       return;
                     }
                     final balance = double.parse(balanceController.text.trim());
-                    var isShared = sharedChoice ?? ref.read(partnerSyncProvider).isConnected;
-                    if (sharedChoice == null && isShared) {
+                    var isShared = sharedChoice ?? false;
+                    if (sharedChoice == null && ref.read(partnerSyncProvider).isConnected) {
                       final answer = await confirmDefaultShare(context, ref.read(partnerSyncProvider));
                       if (answer == null || !mounted) return;
                       isShared = answer;
+                      sharedChoice = answer;
                     }
 
                     final newId = await ref.read(accountsProvider.notifier).addAccount(

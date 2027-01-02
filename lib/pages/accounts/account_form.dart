@@ -48,7 +48,6 @@ class _AccountFormState extends ConsumerState<AccountForm> {
   late String _selectedColor;
   /// Null on a new account until the user chooses: it then follows the partner connection.
   bool? _sharedChoice;
-  bool get _isShared => _sharedChoice ?? ref.read(partnerSyncProvider).isConnected;
 
   final List<String> _types = [
     'Bank',
@@ -218,12 +217,13 @@ class _AccountFormState extends ConsumerState<AccountForm> {
         ? double.tryParse(_minimumDueController.text.trim())
         : null;
     setState(() => _saving = true);
-    var shared = _isShared;
-    if (original == null && _sharedChoice == null && shared) {
+    var shared = _sharedChoice ?? false;
+    if (_sharedChoice == null && ref.read(partnerSyncProvider).isConnected) {
       final answer = await confirmDefaultShare(context, ref.read(partnerSyncProvider));
       if (!mounted) return;
       if (answer == null) return setState(() => _saving = false);
       shared = answer;
+      _sharedChoice = answer; // shown if saving fails
     }
     final accounts = ref.read(accountsProvider.notifier);
     final bool success;
@@ -501,7 +501,7 @@ class _AccountFormState extends ConsumerState<AccountForm> {
     final currency =
         ref.watch(authProvider).profile?.preferredCurrency ?? 'USD';
     // The saved connection can finish loading after the form opens.
-    ref.watch(partnerSyncProvider.select((s) => s.isConnected));
+    final shared = _sharedChoice ?? watchDefaultShare(ref);
 
     // Mock an account for live preview
     final previewAccount = Account(
@@ -513,7 +513,7 @@ class _AccountFormState extends ConsumerState<AccountForm> {
       balance: double.tryParse(_balanceController.text) ?? 0.0,
       icon: _selectedIcon,
       color: _selectedColor,
-      isShared: _isShared,
+      isShared: shared,
       createdAt: widget.account?.createdAt ?? DateTime.now(),
       limitAmount: double.tryParse(_limitController.text),
       isArchived: widget.account?.isArchived ?? false,
@@ -715,7 +715,7 @@ class _AccountFormState extends ConsumerState<AccountForm> {
                 subtitle: const Text(
                   'Sends this account, its balance and its transactions to a connected partner.',
                 ),
-                value: _isShared,
+                value: shared,
                 onChanged: (val) => setState(() => _sharedChoice = val),
               ),
               const SizedBox(height: 16),

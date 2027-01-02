@@ -15,6 +15,33 @@ class BackupLockedException implements Exception {
   String toString() => 'The backup needs its password.';
 }
 
+const _runs = ['abcdefghijklmnopqrstuvwxyz', '01234567890', 'qwertyuiop', 'asdfghjkl', 'zxcvbnm'];
+final _easyParts = [
+  ..._runs,
+  for (final run in _runs) run.split('').reversed.join(),
+];
+final _easyWords = RegExp('passw[o0]rd|pass|welcome|iloveyou|love|admin|login|letmein|secret|'
+    'money|manager|backup|google|drive|india');
+
+/// Why [password] is too weak for a file that others can try to open for years, or null when it is
+/// good enough. Words, rows of keys and repeats that everybody tries first do not count.
+String? backupPasswordProblem(String password) {
+  if (password.length < 10) return 'Use at least 10 characters.';
+  if (!password.contains(RegExp(r'\p{L}', unicode: true))) return 'Use letters too, not only numbers.';
+  final text = password.toLowerCase().replaceAll(_easyWords, ' ');
+  final counted = <String>{};
+  for (var at = 0; at < text.length;) {
+    var end = at + 1;
+    while (end < text.length && _easyParts.any((part) => part.contains(text.substring(at, end + 1)))) {
+      end++;
+    }
+    if (end - at < 3) end = at + 1;
+    if (end == at + 1 && text[at] != ' ') counted.add(text[at]);
+    at = end;
+  }
+  return counted.length < 5 ? 'This password is too easy to guess. Try a few words that only you would put together.' : null;
+}
+
 /// Encrypts what the app keeps on Google Drive. It is made from the user's backup password, which
 /// is not kept: losing it means that the files cannot be opened on another phone.
 ///
