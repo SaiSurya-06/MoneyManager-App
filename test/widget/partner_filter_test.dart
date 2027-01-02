@@ -8,6 +8,7 @@ import 'package:money_manager/providers/partner_sync_provider.dart';
 
 class _Partner extends PartnerSyncNotifier {
   _Partner(super.ref);
+  void comeFromDrive() => state = state.copyWith(isConnected: true, mySlot: 'B', partnerName: 'UAT_Partner', restoredFromDrive: true);
   void show(List<PartnerTransaction> rows) => state = state.copyWith(
       isConnected: true, lastSyncTime: DateTime.now(), partnerName: 'UAT_Partner', partnerCurrency: 'INR', partnerAccounts: [_bank], partnerTransactions: rows);
 }
@@ -41,6 +42,20 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     return partner;
   }
+
+  testWidgets('a connection from the Drive backup says what to do, and waits for the user', (tester) async {
+    late _Partner partner;
+    await tester.pumpWidget(ProviderScope(
+      overrides: [partnerSyncProvider.overrideWith((ref) => partner = _Partner(ref))],
+      child: const MaterialApp(home: PartnersPage()),
+    ));
+    await tester.pump(const Duration(seconds: 1));
+    partner.comeFromDrive();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.textContaining('Disconnect Partner Sharing there'), findsOneWidget);
+    expect(find.widgetWithText(ElevatedButton, 'Sync'), findsOneWidget);
+    expect(partner.state.isSyncing, isFalse);
+  });
 
   Finder button() => find.byWidgetPredicate((w) => w is IconButton && (w.tooltip ?? '').startsWith('Filters'));
   Future<void> choose(WidgetTester tester, List<String> labels) async {

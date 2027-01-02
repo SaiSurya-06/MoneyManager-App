@@ -108,6 +108,15 @@ void main() {
       final transactions = shared['transactions'] as List;
       expect(transactions.single['t'], transaction.title);
 
+      // The partner's list follows the owner's saved order; an account added since comes last.
+      accounts.setAccounts([
+        for (final id in [1, 3, 4]) account.copyWith(id: id, isShared: true),
+        archived,
+      ], order: [3, 1]);
+      expect(await host.syncNow(), isTrue);
+      expect([for (final a in readSnapshot(uploads.last)['accounts'] as List) a['id']], [3, 1, 4]);
+      accounts.setAccounts([account.copyWith(isShared: true), archived]);
+
       final legacyCount = legacyUploads;
       supportsPost = true;
       expect(await host.syncNow(), isTrue);
@@ -253,8 +262,8 @@ class _TestAccounts extends AccountsNotifier {
   @override
   Future<void> loadAccounts() async {}
 
-  void setAccounts(List<Account> accounts) {
-    state = AccountsState(accounts: accounts);
+  void setAccounts(List<Account> accounts, {List<int> order = const []}) {
+    state = AccountsState(accounts: accounts, activeAccountOrder: order);
   }
 }
 

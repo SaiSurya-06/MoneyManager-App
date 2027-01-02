@@ -9,6 +9,8 @@ import '../../../providers/accounts_provider.dart';
 import '../../../providers/transactions_provider.dart';
 import '../../../providers/budgets_provider.dart';
 import '../../../providers/categories_provider.dart';
+import '../../../providers/partner_sync_provider.dart';
+import '../partners/widgets/join_consent.dart';
 import '../../../providers/transaction_templates_provider.dart';
 import '../../../widgets/common/toast_notification.dart';
 import '../../../core/utils/ai_categorization_helper.dart';
@@ -1796,6 +1798,7 @@ class _TransactionFormState extends ConsumerState<TransactionForm> {
     final balanceController = _ownedController('0');
     String selectedType = 'Bank';
     String selectedColor = '1E88E5'; // default Blue
+    bool? sharedChoice; // null follows the partner connection, as on the account form
 
     final types = ['Bank', 'Credit Card', 'Cash', 'Investment', 'Other'];
 
@@ -1843,6 +1846,16 @@ class _TransactionFormState extends ConsumerState<TransactionForm> {
                         labelText: 'Initial Balance',
                       ),
                     ),
+                    const SizedBox(height: 8),
+                    Consumer(
+                      builder: (context, ref, _) => SwitchListTile(
+                        key: const Key('quick-account-shared-switch'),
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text('Share with partner'),
+                        value: sharedChoice ?? watchDefaultShare(ref),
+                        onChanged: (val) => setDialogState(() => sharedChoice = val),
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -1862,7 +1875,13 @@ class _TransactionFormState extends ConsumerState<TransactionForm> {
                       return;
                     }
                     final balance = double.parse(balanceController.text.trim());
-                    const isShared = false;
+                    var isShared = sharedChoice ?? false;
+                    if (sharedChoice == null && ref.read(partnerSyncProvider).isConnected) {
+                      final answer = await confirmDefaultShare(context, ref.read(partnerSyncProvider));
+                      if (answer == null || !mounted) return;
+                      isShared = answer;
+                      sharedChoice = answer;
+                    }
 
                     final newId = await ref.read(accountsProvider.notifier).addAccount(
                       name,

@@ -14,7 +14,7 @@ A personal finance app for Android that keeps your money records on your phone a
 
 - **Assistant.** Ask about your own money, or add a record by typing it. It works on the phone without any key; connect your own AI service key for fuller answers. You can give it a name.
 - **New look** on every screen, in dark and light, and on the home screen widget.
-- **Google Drive backup.** Connect once; your data is saved to your own Google Drive and comes back on a new phone.
+- **Google Drive backup.** Connect once and choose a backup password; your data is saved encrypted to your own Google Drive and comes back on a new phone.
 - **Screenshots and screen sharing** are allowed.
 - **Restore** from JSON and CSV keeps old amounts and says what happened.
 - **Net worth** also shows what is left after credit card dues.

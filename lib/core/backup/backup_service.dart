@@ -2,6 +2,7 @@ import '../utils/csv_safe.dart';
 import '../utils/currency_formatter.dart';
 import 'dart:io';
 import 'dart:convert';
+import 'dart:typed_data';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart' show compute;
 import 'package:google_sign_in/google_sign_in.dart';
@@ -18,6 +19,8 @@ import '../constants/app_constants.dart';
 import '../database/category_rules.dart';
 import '../credit_cards/card_billing.dart';
 import '../utils/app_logger.dart';
+import 'backup_key.dart';
+import 'backup_key_store.dart';
 
 class GoogleAuthClient extends http.BaseClient {
   final Map<String, String> _headers;
@@ -169,29 +172,25 @@ class BackupService {
     final authenticateClient = GoogleAuthClient(authHeaders);
     final driveApi = drive.DriveApi(authenticateClient);
 
-    // Search for existing file
+    final key = await BackupKeyStore.load();
+    if (key == null) throw const BackupExportException('Set a backup password first.');
+    final content = await key.lock(await localFile.readAsBytes());
+
     final fileList = await driveApi.files.list(
       q: "name = '$driveFileName' and trashed = false",
       spaces: 'appDataFolder',
     );
-
-    final media = drive.Media(localFile.openRead(), await localFile.length());
-    final driveFile = drive.File()
-      ..name = driveFileName
-      ..parents = ['appDataFolder'];
-
-    if (fileList.files != null && fileList.files!.isNotEmpty) {
-      final existingFileId = fileList.files!.first.id!;
-      await driveApi.files.update(
-        drive.File()..name = driveFileName,
-        existingFileId,
-        uploadMedia: media,
-      );
-    } else {
-      await driveApi.files.create(
-        driveFile,
-        uploadMedia: media,
-      );
+    await driveApi.files.create(
+      drive.File()
+        ..name = driveFileName
+        ..parents = ['appDataFolder']
+        ..appProperties = {'lock': key.salt},
+      uploadMedia: drive.Media(Stream.value(content), content.length),
+    );
+    // Deleted, not updated: Drive keeps the earlier content of an updated file for a while, and that
+    // may not be encrypted.
+    for (final old in fileList.files ?? const <drive.File>[]) {
+      await driveApi.files.delete(old.id!);
     }
     return true;
   }
@@ -216,6 +215,7 @@ class BackupService {
     final fileList = await driveApi.files.list(
       q: "name = '$driveFileName' and trashed = false",
       spaces: 'appDataFolder',
+      orderBy: 'modifiedTime desc',
     );
 
     if (fileList.files == null || fileList.files!.isEmpty) {
@@ -228,11 +228,13 @@ class BackupService {
       downloadOptions: drive.DownloadOptions.fullMedia,
     ) as drive.Media;
 
-    final List<int> dataStore = [];
-    await response.stream.forEach((data) {
-      dataStore.addAll(data);
-    });
-    await localDestinationFile.writeAsBytes(dataStore);
+    final bytes = BytesBuilder(copy: false);
+    await response.stream.forEach(bytes.add);
+    var content = bytes.takeBytes();
+    if (BackupKey.isLocked(content)) {
+      content = await (await BackupKeyStore.load() ?? (throw const BackupLockedException())).open(content);
+    }
+    await localDestinationFile.writeAsBytes(content);
     return true;
   }
 
@@ -1565,6 +1567,8 @@ class BackupService {
         );
       }
       return await restoreFromFile(downloaded, format: format, confirmNewAccounts: confirmNewAccounts);
+    } on BackupLockedException {
+      rethrow; // the user is asked for the password
     } catch (e) {
       AppLogger.e('Restore failed (${e.runtimeType})', tag: 'BackupService');
       return const RestoreResult(
